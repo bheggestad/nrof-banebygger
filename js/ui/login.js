@@ -40,7 +40,7 @@ export function renderLogin(host, api) {
         try { await api.verifyCode(email, i.value.replace(/\s/g, '')); }
         catch (err) { toast(err.message, 'err', 6000); go.disabled = false; }
       } }, h('label', { for: 'loginCode', text: 'Kode fra e-posten' }), i, go),
-      h('p.muted.small', { text: 'Ikke fått noe? Sjekk søppelpost. Koden varer i en time. Får du «ikke registrert», må en administrator invitere adressen.' }),
+      h('p.muted.small', { text: 'Ikke fått noe? Sjekk søppelpost. Koden varer i en time. Får du «ikke invitert», må en administrator invitere adressen.' }),
       h('button.link', { type: 'button', text: '← Bruk en annen adresse / send ny kode', onclick: () => emailStep() }));
     i.focus();
   };

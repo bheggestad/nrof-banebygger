@@ -46,7 +46,10 @@ class SupabaseApi {
 
   // --- Innlogging ---
   async sendCode(email) {
-    const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+    // Første innlogging oppretter kontoen. Hvem som slipper inn avgjøres i databasen:
+    // kroken «Before User Created» avviser adresser som ikke er invitert, og
+    // handle_new_user gjør ikke-inviterte kontoer inaktive (om kroken ikke er slått på).
+    const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
     if (error) throw friendly(error);
   }
   async verifyCode(email, token) { const { error } = await this.sb.auth.verifyOtp({ email, token, type: 'email' }); if (error) throw friendly(error); }
@@ -213,7 +216,7 @@ function friendly(err) {
   const m = String(err?.message || err);
   let text = m;
   if (/row-level security|permission denied|violates row-level/i.test(m)) text = 'Du har ikke tilgang til denne handlingen.';
-  else if (/Signups not allowed|not allowed for otp|User not found/i.test(m)) text = 'E-postadressen er ikke registrert. Be en administrator om å invitere deg.';
+  else if (/Signups not allowed|not allowed for otp|User not found|ikke invitert/i.test(m)) text = 'E-postadressen er ikke invitert. Be en administrator om å invitere deg.';
   else if (/Token has expired|invalid/i.test(m) && /otp|token/i.test(m)) text = 'Koden er ugyldig eller utløpt. Be om en ny kode.';
   else if (/Invalid login credentials/i.test(m)) text = 'Feil e-post eller passord.';
   else if (/rate limit|too many/i.test(m)) text = 'For mange forsøk. Vent litt og prøv igjen.';
