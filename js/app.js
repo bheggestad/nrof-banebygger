@@ -1,0 +1,369 @@
+// Appskall: innlogging, sider, verktøylinje, paneler, lagring og hurtigtaster.
+import { store } from './core/store.js';
+import { newStage, normalizeStage, serialize, FORMAT } from './core/stage.js';
+import { isLegacy, importLegacy } from './core/legacy.js';
+import { Editor } from './editor.js';
+import { Plan2D } from './view/plan2d.js';
+import { api } from './data/api.js';
+import { can } from './data/perms.js';
+import { CONFIG } from './config.js';
+import { $, $$, h, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
+import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets } from './ui/panels.js';
+import { openPrint } from './ui/print.js';
+import { openLibrary, openFacilities } from './ui/library.js';
+import { renderLogin, renderInactive, openAccount } from './ui/login.js';
+
+const DRAFT = 'nrof-banebygger-draft-v1';
+let editor, plan, view3d = null, view3dLoading = null;
+let viewMode = new URLSearchParams(location.search).get('view') || localStorage.getItem('nrof-view') || '2d';
+if (!['2d', '3d', 'split'].includes(viewMode)) viewMode = '2d';
+let rightTab = 'props';
+
+// ======================= Oppstart =======================
+async function boot() {
+  document.title = CONFIG.appName;
+  try { await api.init(); } catch (e) { console.error(e); toast('Kunne ikke koble til serveren: ' + e.message, 'err', 10000); }
+  api.onAuth((event) => {
+    if (event === 'PASSWORD_RECOVERY') { showApp(); openAccount(api, { forceNewPassword: true }); return; }
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') route();
+  });
+  route();
+}
+
+let started = false;
+function route() {
+  const gate = $('#gate');
+  if (!api.user) { gate.hidden = false; $('#app').hidden = true; renderLogin(gate, api); return; }
+  if (!api.user.active) { gate.hidden = false; $('#app').hidden = true; renderInactive(gate, api); return; }
+  showApp();
+}
+
+function showApp() {
+  $('#gate').hidden = true;
+  $('#app').hidden = false;
+  if (!started) { started = true; startEditor(); }
+  updateUserUi();
+}
+
+function updateUserUi() {
+  const u = api.user;
+  $('#userBtn').textContent = '👤 ' + (u.full_name || u.email || 'Konto');
+  $('#adminBtn').hidden = !can(u, 'manage_users');
+  $('#modeBadge').hidden = api.mode !== 'local';
+  updateTitle();
+}
+
+// ======================= Editor =======================
+function startEditor() {
+  editor = new Editor(store, $('#status'));
+  editor.coordEl = $('#coords');
+  plan = new Plan2D($('#v2d'), store, editor);
+  editor.views = [plan];
+  editor.onView3dMode = (m) => { $('#fpHelp').hidden = m !== 'shooter'; $$('[data-3d="shooter"]').forEach((b) => b.classList.toggle('on', m === 'shooter')); };
+  buildPalette($('#palette'), editor);
+  bindToolbar();
+  bindMenus();
+  bindKeys();
+
+  store.addEventListener('change', (e) => { if (!e.detail?.preview) scheduleSide(); updateTitle(); saveDraft(); });
+  store.addEventListener('select', () => { if (store.selection.size && rightTab !== 'props') setRightTab('props'); else renderSide(); });
+  store.addEventListener('saved', updateTitle);
+  editor.addEventListener('tool', updateToolUi);
+
+  // Gjenopprett utkast fra forrige økt.
+  const draft = readDraft();
+  if (new URLSearchParams(location.search).has('demo')) loadDemo(false);
+  else if (draft) {
+    try { store.load(normalizeStage(draft.stage), draft.doc); store.dirty = !!draft.dirty; toast(draft.dirty ? 'Ulagrede endringer fra forrige gang er gjenopprettet.' : 'Fortsetter der du slapp.'); }
+    catch { store.load(newStage()); }
+  } else store.load(newStage());
+  setView(viewMode);
+  setRightTab('props');
+  requestAnimationFrame(() => plan.fit());
+  window.addEventListener('beforeunload', (e) => { if (store.dirty && api.mode === 'supabase') { e.preventDefault(); e.returnValue = ''; } });
+}
+
+let sideTimer = null;
+function scheduleSide() { clearTimeout(sideTimer); sideTimer = setTimeout(renderSide, 60); }
+function renderSide() {
+  // Ikke tegn panelet på nytt mens brukeren skriver i det (fokus og markør ville forsvunnet).
+  const host = $('#side');
+  const a = document.activeElement;
+  const typing = host.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|email)$/.test(a.type)));
+  if (rightTab === 'checks') { renderChecks(host, store, $('#checkBadge')); return; }
+  renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
+  if (typing) return;
+  if (rightTab === 'props') renderProps(host, store, editor);
+  else if (rightTab === 'stage') renderStagePanel(host, store, { onFacility: () => openFacilities({ api, store }) });
+  else if (rightTab === 'targets') renderTargets(host, store);
+}
+function setRightTab(t) {
+  rightTab = t;
+  $$('#sideTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  renderSide();
+}
+
+function updateTitle() {
+  const s = store.stage, d = store.doc;
+  const name = s.meta.title || 'Ny stage';
+  $('#docTitle').textContent = (d?.kind === 'template' ? 'Mal: ' : '') + name;
+  $('#docState').textContent = store.dirty ? '● ikke lagret' : d?.id ? 'lagret' : '';
+  $('#docState').className = store.dirty ? 'dirty' : 'clean';
+  $('#readOnly').hidden = !isReadOnly();
+  document.title = (store.dirty ? '● ' : '') + name + ' – ' + CONFIG.appName;
+}
+function isReadOnly() { const d = store.doc; return !!(d?.id && !can(api.user, 'edit', d)); }
+
+// ---------- Visning ----------
+async function setView(m) {
+  viewMode = m;
+  localStorage.setItem('nrof-view', m);
+  const views = $('#views');
+  views.dataset.mode = m;
+  $$('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === m));
+  $$('.only3d').forEach((el) => (el.hidden = m === '2d'));
+  if (m !== '2d') {
+    await ensure3d();
+    view3d?.setActive(true);
+  } else view3d?.setActive(false);
+  requestAnimationFrame(() => plan.render());
+}
+async function ensure3d() {
+  if (view3d) return view3d;
+  if (!view3dLoading) {
+    $('#v3d').append(h('p.muted.pad#load3d', { text: 'Laster 3D …' }));
+    view3dLoading = import('./view/view3d.js').then(({ View3D }) => {
+      $('#load3d')?.remove();
+      view3d = new View3D($('#v3d'), store, editor);
+      editor.views.push(view3d);
+      return view3d;
+    }).catch((e) => { $('#load3d')?.remove(); $('#v3d').append(h('p.warn.pad', { text: '3D kunne ikke lastes: ' + e.message })); console.error(e); });
+  }
+  return view3dLoading;
+}
+
+// ---------- Verktøylinje ----------
+function bindToolbar() {
+  $$('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  $$('#sideTabs button').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.tab)));
+  const act = {
+    select: () => editor.setTool({ kind: 'select' }),
+    measure: () => editor.startMeasure(),
+    snap: () => { editor.snapOn = !editor.snapOn; editor.emitTool(); },
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    fit: () => { plan.fit(); if (view3d?.active) view3d.frame(); },
+    zoomIn: () => plan.zoom(1.25),
+    zoomOut: () => plan.zoom(0.8),
+    rotL: () => editor.rotateSelected(-15),
+    rotR: () => editor.rotateSelected(15),
+    del: () => editor.deleteSelected(),
+  };
+  $$('[data-act]').forEach((b) => b.addEventListener('click', () => act[b.dataset.act]?.()));
+  const v3 = {
+    orbit: () => view3d?.frame(),
+    top: () => view3d?.topView(),
+    shooter: () => { view3d?.shooterView(); view3d?.renderer.domElement.focus(); },
+    labels: () => { if (!view3d) return; view3d.labelsOn = !view3d.labelsOn; view3d.labels.domElement.hidden = !view3d.labelsOn; },
+    shot: () => { const url = view3d?.snapshot(1600, 1000); if (url) { const a = h('a', { href: url, download: (store.stage.meta.title || 'stage') + '-3d.png' }); document.body.append(a); a.click(); a.remove(); } },
+  };
+  $$('[data-3d]').forEach((b) => b.addEventListener('click', async () => { await ensure3d(); v3[b.dataset['3d']]?.(); }));
+  updateToolUi();
+}
+function updateToolUi() {
+  const t = editor.tool.kind;
+  $$('[data-act="select"]').forEach((b) => b.classList.toggle('on', t === 'select'));
+  $$('[data-act="measure"]').forEach((b) => b.classList.toggle('on', t === 'measure'));
+  $$('[data-act="snap"]').forEach((b) => { b.classList.toggle('on', editor.snapOn); b.title = 'Snapping ' + (editor.snapOn ? 'på' : 'av') + ' (S). Hold Alt for å slå av midlertidig.'; });
+  $('#views').dataset.tool = t;
+}
+
+// ---------- Menyer ----------
+function bindMenus() {
+  const on = (id, fn) => $(id).addEventListener('click', (e) => { closeMenus(); fn(e); });
+  on('#newBtn', newStageFlow);
+  on('#libBtn', () => openLibrary({ api, open: openFromLibrary }));
+  on('#saveBtn', () => save());
+  on('#saveAsBtn', () => saveAs());
+  on('#saveTplBtn', () => saveAs('template'));
+  on('#facBtn', () => openFacilities({ api, store }));
+  on('#exportBtn', exportJson);
+  on('#importBtn', importJson);
+  on('#printBtn', printFlow);
+  on('#userBtn', () => openAccount(api));
+  on('#adminBtn', async () => { const { openAdmin } = await import('./ui/admin.js'); openAdmin(api); });
+  on('#matchBtn', () => showPage('match'));
+  on('#builderBtn', () => showPage('editor'));
+  on('#helpBtn', showHelp);
+  $$('.menu > button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const m = b.parentElement; const open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); }));
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+}
+function closeMenus() { $$('.menu.open').forEach((m) => m.classList.remove('open')); }
+
+async function showPage(p) {
+  $('#page-editor').hidden = p !== 'editor';
+  $('#page-match').hidden = p !== 'match';
+  $('#builderBtn').classList.toggle('on', p === 'editor');
+  $('#matchBtn').classList.toggle('on', p === 'match');
+  if (p === 'match') { const { renderMatches } = await import('./ui/match.js'); renderMatches($('#page-match'), api); }
+  else { plan.render(); if (viewMode !== '2d') view3d?.setActive(true); }
+  if (p === 'match') view3d?.setActive(false);
+}
+
+async function guardDirty() {
+  if (!store.dirty) return true;
+  return confirmBox('Du har endringer som ikke er lagret i biblioteket. Forkaste dem?', 'Forkast endringene');
+}
+
+async function newStageFlow() {
+  if (!(await guardDirty())) return;
+  const s = newStage();
+  store.load(s, null);
+  plan.fit();
+  setRightTab('stage');
+  toast('Ny stage. Start med navn og øvelsestype, legg inn anlegg (voll) og dra inn mål fra paletten.');
+}
+
+function openFromLibrary(row, stage, opts = {}) {
+  (async () => {
+    if (!(await guardDirty())) return;
+    let doc = row ? { id: row.id, revision: row.revision, kind: row.kind, created_by: row.created_by, title: row.title } : null;
+    if (opts.asCopy) { doc = null; stage.meta.title = stage.meta.title.endsWith(')') ? stage.meta.title : (stage.meta.title || 'Stage') + ' (kopi)'; }
+    if (opts.asNewFromTemplate) { doc = null; stage.meta.title = ''; stage.meta.tags = stage.meta.tags.filter((t) => t !== 'mal'); }
+    store.load(stage, doc);
+    store.dirty = !!(opts.asCopy || opts.asNewFromTemplate);
+    updateTitle();
+    plan.fit();
+    if (view3d?.active) view3d.frame();
+    if (opts.asNewFromTemplate) { setRightTab('stage'); toast('Ny stage fra mal. Gi den et navn og lagre.'); }
+    else if (isReadOnly()) toast('Du kan se og skrive ut denne, men ikke endre originalen. Bruk «Lagre som ny» for en egen kopi.', 'warn', 6000);
+  })();
+}
+
+// ---------- Lagring ----------
+let saving = false;
+async function save() {
+  if (saving) return;
+  const d = store.doc;
+  if (!d?.id || isReadOnly()) return saveAs(d?.kind || 'stage');
+  if (!store.stage.meta.title.trim()) { setRightTab('stage'); toast('Gi stagen et navn før du lagrer.', 'warn'); $('#side input')?.focus(); return; }
+  saving = true;
+  try {
+    const row = await api.saveStage({ id: d.id, baseRevision: d.revision, kind: d.kind, stage: serialize(store.stage), facilityId: validFacilityId() });
+    store.markSaved({ id: row.id, revision: row.revision, kind: row.kind, created_by: row.created_by, title: row.title });
+    saveDraft();
+    toast('Lagret (versjon ' + row.revision + ').', 'ok');
+  } catch (e) {
+    if (e.code === 'CONFLICT') {
+      if (await confirmBox(e.message + '\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(d.kind, true);
+    } else toast(e.message, 'err', 7000);
+  } finally { saving = false; }
+}
+
+async function saveAs(kind = 'stage', fromConflict = false) {
+  const u = api.user;
+  if (!can(u, 'create', { kind })) return toast(kind === 'template' ? 'Du har ikke tilgang til å lage maler.' : 'Du har ikke tilgang til å lage stager. Be administrator om tilgang.', 'warn', 6000);
+  const title = h('input#saveTitle', { type: 'text', maxlength: '120', required: true, value: store.stage.meta.title || '' });
+  const kindSel = h('select#saveKind', {}, h('option', { value: 'stage', text: 'Stage' }), can(u, 'create', { kind: 'template' }) ? h('option', { value: 'template', text: 'Mal (utgangspunkt for nye stager)' }) : null);
+  kindSel.value = kind;
+  const body = h('form.pad', { onsubmit: async (e) => {
+    e.preventDefault();
+    const t = title.value.trim();
+    if (!t) return;
+    store.mutate((s) => (s.meta.title = t), 'title');
+    try {
+      const row = await api.saveStage({ kind: kindSel.value, stage: serialize(store.stage), facilityId: validFacilityId() });
+      store.markSaved({ id: row.id, revision: row.revision, kind: row.kind, created_by: row.created_by, title: row.title });
+      saveDraft();
+      m.close();
+      toast((kindSel.value === 'template' ? 'Malen' : 'Stagen') + ' er lagret i biblioteket.', 'ok');
+    } catch (err) { toast(err.message, 'err', 7000); }
+  } },
+  fromConflict ? h('p.notice', { text: 'Din versjon lagres som en ny, egen stage. Originalen er uendret.' }) : null,
+  h('div.field', {}, h('label', { for: 'saveTitle', text: 'Navn' }), title),
+  h('div.field', {}, h('label', { for: 'saveKind', text: 'Lagre som' }), kindSel),
+  h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lagre' })));
+  const m = modal(kind === 'template' ? 'Lagre som mal' : 'Lagre som ny', body);
+  title.focus(); title.select();
+}
+function validFacilityId() { const id = store.stage.facility?.id; return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null; }
+
+// Lokalt utkast: ingenting går tapt ved krasj eller lukket fane.
+let draftTimer = null;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try { localStorage.setItem(DRAFT, JSON.stringify({ stage: store.stage, doc: store.doc, dirty: store.dirty, at: Date.now() })); } catch { /* full lagring – ignorer */ }
+  }, 400);
+}
+function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d?.stage?.format === FORMAT ? d : null; } catch { return null; } }
+
+// ---------- Fil ----------
+function exportJson() {
+  const name = (store.stage.meta.title || 'stage').replace(/[^\wæøåÆØÅ -]/g, '').trim() || 'stage';
+  download(name + '.nrof.json', JSON.stringify(serialize(store.stage), null, 1));
+}
+async function importJson() {
+  const f = await pickFile('.json,application/json');
+  if (!f) return;
+  if (f.size > 5e6) return toast('Filen er for stor.', 'err');
+  if (!(await guardDirty())) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (isLegacy(data)) {
+      const { stage, notes } = importLegacy(data);
+      store.load(stage, null); store.dirty = true; updateTitle(); plan.fit();
+      modal('Importert fra gammel banebygger', h('div.pad', {}, h('ul', {}, ...notes.map((n) => h('li', { text: n }))), h('p.muted', { text: 'Lagre stagen i biblioteket når du har kontrollert den.' })));
+      return;
+    }
+    const stage = normalizeStage(data);
+    store.load(stage, null); store.dirty = true; updateTitle(); plan.fit();
+    toast('Stagen er importert. Lagre den i biblioteket for å dele.');
+  } catch (e) { toast('Kunne ikke lese filen: ' + e.message, 'err', 7000); }
+}
+
+async function printFlow() {
+  // Smalere «virtuell bredde» gir større symboler og tekst på A4 (minstestørrelsene regnes i piksler).
+  const { svg } = plan.exportSvg(640);
+  openPrint({ stage: store.stage, planSvg: svg, view3d: view3d ? () => view3d.snapshot(1600, 900) : null });
+}
+
+async function loadDemo(ask = true) {
+  if (ask && !(await guardDirty())) return;
+  const { demoStage } = await import('./data/demo.js');
+  store.load(demoStage(), null);
+  store.dirty = true;
+  updateTitle();
+  requestAnimationFrame(() => plan.fit());
+}
+
+function showHelp() {
+  const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
+    <ol>
+      <li><strong>Stage-fanen</strong> (til høyre): gi stagen navn og velg rifle, pistol eller kombinert.</li>
+      <li><strong>Anlegg</strong>: Fil → Anleggsmaler, f.eks. Ulven 11B. Eller tegn en voll selv (Anlegg i paletten).</li>
+      <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. NS sluppet på en papp-figur blir overlegg foran den.</li>
+      <li><strong>Linjer</strong> (AO, skytelinje, merkebånd …): klikk typen, klikk punkter i skissen, dobbeltklikk/Enter for å avslutte.</li>
+      <li><strong>Snapping</strong>: objekter og punkter fester seg til hjørner, midtpunkter, kanter og rutenett (oransje markør). Hold <kbd>Alt</kbd> for fri plassering, <kbd>Shift</kbd> for 45°.</li>
+      <li><strong>3D</strong>: velg 3D eller Delt. Høyre mus roterer, midtre panorerer. «Skytterens øye» lar deg gå rundt med WASD (C = kne, X = ligg).</li>
+      <li><strong>Kontroll</strong>-fanen sjekker stagen mot reglementet (skuddtall, AO, startposisjon, avstander …).</li>
+      <li><strong>Lagre</strong> (Ctrl+S) til klubbens bibliotek. Skriv ut A4-brief og skåringsskjema med 🖨.</li>
+    </ol>
+    <p class="muted">2D og 3D bruker samme modell i meter. Det du ser ovenfra stemmer med 3D.</p>` }),
+    h('div.actions', {}, h('button', { type: 'button', text: 'Åpne eksempelstage', onclick: () => { m.close(); loadDemo(); } }))));
+}
+
+// ---------- Tastatur ----------
+function bindKeys() {
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (!$('#page-editor').hidden) save(); return; }
+    if (mod && e.key.toLowerCase() === 'p' && !$('#page-editor').hidden) { e.preventDefault(); printFlow(); return; }
+    if ($('#page-editor').hidden || document.querySelector('dialog[open]')) return;
+    const el = document.activeElement;
+    if (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable)) return;
+    if (editor.key(e, plan)) e.preventDefault();
+  });
+}
+
+boot();

@@ -1,0 +1,7 @@
+# Reglementet er NROF sitt dokument – ligger lokalt som referanse, publiseres ikke.
+*.pdf
+# Lokale filer
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp

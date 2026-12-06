@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NROF Banebygger</title>
+  <meta name="description" content="Stagebygger for NROF nivå 3 – 2D/3D, regelkontroll, A4-brief og skåring.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23234d33'/%3E%3Cpath d='M50 14c-10 0-15 7-15 15 0 6 3 10 6 12l-14 7-4 38h54l-4-38-14-7c3-2 6-6 6-12 0-8-5-15-15-15z' fill='%23d9b98a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+      "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"
+    }
+  }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <noscript>Banebyggeren krever JavaScript.</noscript>
+  <div id="gate" class="gate" hidden></div>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="logo" aria-hidden="true">◎</span><span>Banebygger</span><span id="modeBadge" class="badge warn" title="Ikke koblet til Supabase – alt lagres bare i denne nettleseren." hidden>Lokal modus</span></div>
+      <nav class="pages" aria-label="Sider">
+        <button id="builderBtn" type="button" class="on">Bygger</button>
+        <button id="matchBtn" type="button">Stevne</button>
+      </nav>
+      <div class="doc"><span id="docTitle">Ny stage</span> <span id="docState"></span> <span id="readOnly" class="badge" hidden title="Du kan ikke endre originalen. Lagre som ny for en egen kopi.">Kun visning</span></div>
+      <div class="menus">
+        <button id="newBtn" type="button" title="Ny stage">＋ Ny</button>
+        <button id="libBtn" type="button" title="Åpne fra klubbens bibliotek">📚 Bibliotek</button>
+        <button id="saveBtn" type="button" class="primary" title="Lagre (Ctrl+S)">💾 Lagre</button>
+        <div class="menu">
+          <button type="button" aria-haspopup="true">Fil ▾</button>
+          <div class="menu-list" role="menu">
+            <button id="saveAsBtn" type="button" role="menuitem">Lagre som ny …</button>
+            <button id="saveTplBtn" type="button" role="menuitem">Lagre som mal …</button>
+            <button id="facBtn" type="button" role="menuitem">Anleggsmaler (voll, trekasse) …</button>
+            <hr>
+            <button id="exportBtn" type="button" role="menuitem">Eksporter fil (.json)</button>
+            <button id="importBtn" type="button" role="menuitem">Importer fil (ny eller gammel banebygger) …</button>
+          </div>
+        </div>
+        <button id="printBtn" type="button" title="A4-brief og skåringsskjema (Ctrl+P)">🖨 Skriv ut</button>
+        <button id="helpBtn" type="button" title="Hjelp">?</button>
+        <button id="adminBtn" type="button" hidden>⚙ Admin</button>
+        <button id="userBtn" type="button">👤</button>
+      </div>
+    </header>
+
+    <main id="page-editor" class="editor">
+      <aside id="palette" class="palette" aria-label="Objekter"></aside>
+
+      <section class="center">
+        <div class="toolbar" role="toolbar" aria-label="Verktøy">
+          <div class="seg" role="group" aria-label="Visning">
+            <button type="button" data-view="2d">2D</button>
+            <button type="button" data-view="split">Delt</button>
+            <button type="button" data-view="3d">3D</button>
+          </div>
+          <div class="seg">
+            <button type="button" data-act="select" title="Velg og flytt (V)">↖ Velg</button>
+            <button type="button" data-act="measure" title="Målebånd (D)">📏 Mål</button>
+            <button type="button" data-act="snap" title="Snapping (S)">🧲 Snap</button>
+          </div>
+          <div class="seg">
+            <button type="button" data-act="undo" title="Angre (Ctrl+Z)">↶</button>
+            <button type="button" data-act="redo" title="Gjør om (Ctrl+Y)">↷</button>
+            <button type="button" data-act="rotL" title="Roter −15° (Shift+R)">⟲</button>
+            <button type="button" data-act="rotR" title="Roter +15° (R)">⟳</button>
+            <button type="button" data-act="del" title="Slett (Delete)">🗑</button>
+          </div>
+          <div class="seg">
+            <button type="button" data-act="zoomOut" title="Zoom ut">−</button>
+            <button type="button" data-act="fit" title="Vis alt">⤢</button>
+            <button type="button" data-act="zoomIn" title="Zoom inn">+</button>
+          </div>
+          <div class="seg only3d" hidden>
+            <button type="button" data-3d="orbit" title="Oversikt">🛰 Oversikt</button>
+            <button type="button" data-3d="top" title="Rett ovenfra">⬇ Ovenfra</button>
+            <button type="button" data-3d="shooter" title="Gå rundt som skytter (WASD)">👁 Skytterens øye</button>
+            <button type="button" data-3d="labels" title="Vis/skjul navn i 3D">🏷</button>
+            <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷</button>
+          </div>
+        </div>
+        <div id="views" class="views" data-mode="2d">
+          <div id="v2d" class="view v2d"></div>
+          <div id="v3d" class="view v3d">
+            <div id="fpHelp" class="fp-help" hidden>WASD/piler: gå · dra med musa: se rundt · C: kne · X: ligg · Esc: tilbake</div>
+          </div>
+        </div>
+        <footer class="statusbar"><span id="status" aria-live="polite"></span><span id="coords"></span></footer>
+      </section>
+
+      <aside class="side">
+        <div id="sideTabs" class="tabs" role="tablist">
+          <button type="button" data-tab="props">Egenskaper</button>
+          <button type="button" data-tab="stage">Stage / brief</button>
+          <button type="button" data-tab="checks">Kontroll <span id="checkBadge" class="badge">✓</span></button>
+          <button type="button" data-tab="targets">Mål</button>
+        </div>
+        <div id="side" class="side-body"></div>
+      </aside>
+    </main>
+
+    <main id="page-match" class="page" hidden></main>
+  </div>
+</body>
+</html>

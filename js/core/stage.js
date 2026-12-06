@@ -1,0 +1,306 @@
+// Datamodell for en stage. Én sannhet i meter; 2D og 3D leser de samme funksjonene her.
+import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint } from './catalog.js';
+import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist } from './geometry.js';
+
+export const FORMAT = 'nrof-stage-1';
+export const MAX_ITEMS = 600;
+
+export const BRIEF_FIELDS = [
+  ['angles', 'Sikkerhetsvinkler og andre begrensninger', 'H/V-side, peke over kulefang … osv.'],
+  ['area', 'Operasjonsområde og spesielle begrensninger', 'Sperrebånd, vegger, lekter, skytelinje …'],
+  ['targets', 'Antall og typer mål, minimum antall skudd', 'Fylles ut automatisk fra målene. Legg til eventuelle tillegg her.'],
+  ['signals', 'Start- og sluttsignal', 'Signal fra timer, siste skudd … osv.'],
+  ['start', 'Startposisjon', 'Sittende, stående, våpen i svak/sterk hånd … osv.'],
+  ['weapon', 'Utgangstilstand for våpenet', 'Ladd og sikret, tomt og nedspent, halvladd … osv.'],
+];
+
+export function newStage(overrides = {}) {
+  return {
+    format: FORMAT,
+    meta: { title: '', stageNo: '', facility: '', range: '', description: '', tags: [] },
+    mode: 'rifle',
+    site: { width: 30, depth: 30, gridStep: 1, showGrid: true },
+    facility: null, // { id, name, revision } når stagen bygger på en anleggsmal
+    brief: {
+      angles: 'Venstrebegrensning: rødt skilt.\nHøyrebegrensning: rødt skilt.\nAlle skudd skal gå i voll.',
+      area: '',
+      targets: '',
+      signals: 'Start: pip fra timer.\nSlutt: siste skudd.',
+      start: '',
+      weapon: '',
+      sequence: '',
+      magazine: '',
+      extra: '',
+    },
+    rules: { forcedMagChange: false, allMagsCarried: false, magsRifle: null, magsPistol: null },
+    view: { symbolScale: 1, labelScale: 1 },
+    items: [],
+    ...overrides,
+  };
+}
+
+/** Lager et nytt objekt med fornuftige standardverdier. */
+export function makeItem(stage, type, at = { x: 0, y: 0 }, extra = {}) {
+  const c = CATALOG[type];
+  if (!c) throw new Error('Ukjent objekttype: ' + type);
+  const base = { id: uid(), type, label: autoLabel(stage, type), note: '', locked: false, layer: 'stage' };
+  if (c.kind === 'line') {
+    return { ...base, points: extra.points || [at, { x: at.x + 2, y: at.y }], closed: c.mustClose ? true : !!extra.closed, ...extra };
+  }
+  const o = { ...base, x: at.x, y: at.y, rot: 0, mirror: false, labelDx: 0, labelDy: 0 };
+  if (isScored(type)) {
+    const w = stage.mode === 'combined' ? 'optional' : stage.mode;
+    const n = defaultHits(type);
+    Object.assign(o, { weapon: w, rifleHits: n, pistolHits: n, optionalHits: n });
+  }
+  if (c.panel && c.opening && c.opening !== 'none') o.opening = c.opening;
+  if (type === 'barricade') o.openings = [];
+  if (c.stackable) o.stack = 1;
+  return Object.assign(o, extra); // verdier som sendes inn vinner over standardverdiene
+}
+
+export function autoLabel(stage, type) {
+  const c = CATALOG[type];
+  const count = (pred) => stage.items.filter(pred).length + 1;
+  if (isScored(type)) {
+    if (c.steel || c.fragment) return 'S' + count((o) => CATALOG[o.type]?.steel || CATALOG[o.type]?.fragment);
+    return 'T' + count((o) => isScored(o.type) && !CATALOG[o.type].steel && !CATALOG[o.type].fragment);
+  }
+  if (isNoShoot(type)) return 'NS' + count((o) => isNoShoot(o.type));
+  if (type === 'text') return String(count((o) => o.type === 'text'));
+  if (c.single || type === 'start') return c.name;
+  return c.name + ' ' + count((o) => o.type === type);
+}
+
+// ---------- Posisjon og geometri ----------
+
+/** Faktisk plassering (håndterer NS-overlegg som følger målet sitt). */
+export function pose(stage, item) {
+  if (item.parent) {
+    const p = stage.items.find((o) => o.id === item.parent);
+    if (p && !p.parent) {
+      const pd = dims(p).d;
+      const at = toWorld({ ...p, mirror: false }, { x: item.ox || 0, y: pd / 2 + 0.04 });
+      return { x: at.x, y: at.y, rot: p.rot || 0, mirror: !!item.mirror, parent: p };
+    }
+  }
+  return { x: item.x, y: item.y, rot: item.rot || 0, mirror: !!item.mirror };
+}
+
+export function worldFootprint(stage, item) {
+  if (item.points) return item.points.slice();
+  const p = pose(stage, item);
+  return localFootprint(item).map((q) => toWorld(p, q));
+}
+
+/** Festepunkter i banekoordinater: noder for linjer, hjørner/midtpunkter/ender for objekter. */
+export function worldAnchors(stage, item) {
+  if (item.points) {
+    const pts = item.points.map((p, i) => ({ x: p.x, y: p.y, k: 'node', i }));
+    const segs = segmentsOf(item);
+    for (const [a, b] of segs) pts.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, k: 'mid' });
+    return pts;
+  }
+  const p = pose(stage, item);
+  return localAnchors(item).map((q) => ({ ...toWorld(p, q), k: q.k }));
+}
+
+export function segmentsOf(item) {
+  const pts = item.points || [];
+  const out = [];
+  for (let i = 1; i < pts.length; i++) out.push([pts[i - 1], pts[i]]);
+  if (item.closed && pts.length > 2) out.push([pts[pts.length - 1], pts[0]]);
+  return out;
+}
+
+/** Kanter for kantsnapping. Objekter gir fotavtrykkskanter (og senterlinje for paneler). */
+export function worldEdges(stage, item) {
+  if (item.points) return segmentsOf(item);
+  const c = CATALOG[item.type];
+  if (c?.noFootprint) return [];
+  const f = worldFootprint(stage, item);
+  const edges = f.map((p, i) => [p, f[(i + 1) % f.length]]);
+  if (c?.panel) {
+    const p = pose(stage, item), { w } = dims(item);
+    edges.push([toWorld(p, { x: -w / 2, y: 0 }), toWorld(p, { x: w / 2, y: 0 })]);
+  }
+  return edges;
+}
+
+/** Høyde på underkant: mål som står på en trekasse løftes opp på den. Samme regel i 2D-tekst og 3D. */
+export function elevation(stage, item) {
+  if (typeof item.z === 'number') return item.z;
+  const c = CATALOG[item.type];
+  if (!c || c.kind === 'line') return 0;
+  if (!(c.scoring || c.noShoot) || item.parent) return 0;
+  const p = pose(stage, item);
+  for (const t of stage.items) {
+    if (!CATALOG[t.type]?.supports || !t.points) continue;
+    const { d, h } = dims(t);
+    for (const [a, b] of segmentsOf(t)) if (distToSegment(p, a, b) <= d / 2 + 1e-6) return h;
+  }
+  return 0;
+}
+
+export function center(stage, item) {
+  if (item.points) {
+    const pts = item.points;
+    return { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+  }
+  const p = pose(stage, item);
+  return { x: p.x, y: p.y };
+}
+
+/** Treffsjekk i banekoordinater. tol = toleranse i meter. */
+export function hitTest(stage, item, p, tol) {
+  const c = CATALOG[item.type];
+  if (item.points) {
+    const segs = segmentsOf(item);
+    const halfW = Math.max(tol, (dims(item).d || 0) / 2);
+    if (segs.some(([a, b]) => distToSegment(p, a, b) <= halfW)) return true;
+    if (item.closed && item.points.length > 2 && c?.fillArea && pointInPolygon(p, item.points)) return 'inside';
+    return false;
+  }
+  const f = worldFootprint(stage, item);
+  if (pointInPolygon(p, f)) return true;
+  const ctr = pose(stage, item);
+  return dist(p, ctr) <= tol;
+}
+
+export function moveItem(item, dx, dy) {
+  if (item.points) item.points = item.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  else if (!item.parent) { item.x += dx; item.y += dy; }
+}
+
+/** Plasser NS-overlegg langs målet ut fra et ønsket punkt. */
+export function overlayOffset(stage, nsItem, target, p) {
+  const { w } = dims(target);
+  const t = toWorld({ ...target, mirror: false }, { x: -w / 2, y: 0 }), u = toWorld({ ...target, mirror: false }, { x: w / 2, y: 0 });
+  const r = closestOnSegment(p, t, u);
+  return clamp((r.t - 0.5) * w, -w / 2, w / 2);
+}
+
+// ---------- Skudd og mål ----------
+
+export function requiredHits(item) {
+  const w = item.weapon;
+  if (w === 'rifle') return { rifle: item.rifleHits || 0, pistol: 0, optional: 0 };
+  if (w === 'pistol') return { rifle: 0, pistol: item.pistolHits || 0, optional: 0 };
+  if (w === 'both') return { rifle: item.rifleHits || 0, pistol: item.pistolHits || 0, optional: 0 };
+  if (w === 'optional') return { rifle: 0, pistol: 0, optional: item.optionalHits || 0 };
+  return { rifle: 0, pistol: 0, optional: 0 };
+}
+
+export function totals(stage) {
+  let rifle = 0, pistol = 0, optional = 0;
+  const unresolved = [];
+  const counts = {};
+  for (const o of stage.items) {
+    const c = CATALOG[o.type];
+    if (c?.scoring || c?.noShoot) counts[o.type] = (counts[o.type] || 0) + (c.figures || 1);
+    if (!c?.scoring) continue;
+    const h = requiredHits(o);
+    rifle += h.rifle; pistol += h.pistol; optional += h.optional;
+    if (!o.weapon) unresolved.push(o.label || c.name);
+  }
+  return { rifle, pistol, optional, total: rifle + pistol + optional, unresolved, counts };
+}
+
+export function targetSummaryText(stage) {
+  const t = totals(stage);
+  const parts = Object.entries(t.counts).map(([type, n]) => n + ' × ' + CATALOG[type].name);
+  const min = [];
+  if (t.rifle) min.push('rifle ' + t.rifle);
+  if (t.pistol) min.push('pistol ' + t.pistol);
+  if (t.optional) min.push('valgfritt våpen ' + t.optional);
+  let s = parts.length ? parts.join(', ') : 'Ingen mål satt inn';
+  s += '. Minimum ' + t.total + ' skudd' + (min.length ? ' (' + min.join(', ') + ')' : '') + '.';
+  if (stage.items.some((o) => CATALOG[o.type]?.scoring && !CATALOG[o.type].scoring.startsWith('self'))) s += ' Papp skal ha minimum 2 treff';
+  if (stage.items.some((o) => CATALOG[o.type]?.scoring === 'self')) s += (s.endsWith('treff') ? ', stål' : ' Stål') + ' må falle for å telle';
+  if (!s.endsWith('.')) s += '.';
+  return s;
+}
+
+/** Liste over enkeltfigurer for skåring (en dobbel svinger gir to kolonner). */
+export function scoringTargets(stage) {
+  const out = [];
+  for (const o of stage.items) {
+    const c = CATALOG[o.type];
+    if (!c?.scoring && !c?.noShoot) continue;
+    const n = c.figures || 1;
+    for (let i = 0; i < n; i++) {
+      const suffix = n > 1 ? String.fromCharCode(97 + i) : '';
+      const req = c.scoring ? Math.round(sumHits(o) / n) : 0;
+      out.push({ key: o.id + (suffix ? ':' + suffix : ''), itemId: o.id, label: (o.label || c.name) + suffix, type: o.type, scoring: c.noShoot ? 'ns' : c.scoring, required: req, weapon: o.weapon || '' });
+    }
+  }
+  return out;
+}
+
+function sumHits(o) { const h = requiredHits(o); return h.rifle + h.pistol + h.optional; }
+
+// ---------- Normalisering av lagret data ----------
+
+const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, lo, hi) : d; };
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+export function normalizeStage(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('Ugyldig stage-fil.');
+  if (raw.format !== FORMAT) throw new Error('Ukjent format: ' + String(raw.format || 'mangler') + '. Bruk «Importer gammel stage» for filer fra den gamle banebyggeren.');
+  const s = newStage();
+  s.meta = { title: str(raw.meta?.title, 120), stageNo: str(raw.meta?.stageNo, 20), facility: str(raw.meta?.facility, 100), range: str(raw.meta?.range, 80), description: str(raw.meta?.description, 1500), tags: Array.isArray(raw.meta?.tags) ? raw.meta.tags.map((t) => str(t, 40)).filter(Boolean).slice(0, 20) : [] };
+  s.mode = ['rifle', 'pistol', 'combined'].includes(raw.mode) ? raw.mode : 'rifle';
+  s.site = { width: num(raw.site?.width, 5, 500, 30), depth: num(raw.site?.depth, 5, 500, 30), gridStep: num(raw.site?.gridStep, 0.25, 50, 1), showGrid: raw.site?.showGrid !== false };
+  s.facility = raw.facility && typeof raw.facility === 'object' ? { id: str(raw.facility.id, 80), name: str(raw.facility.name, 120), revision: num(raw.facility.revision, 0, 1e7, 0) } : null;
+  for (const k of Object.keys(s.brief)) s.brief[k] = str(raw.brief?.[k], 3000);
+  s.rules = { forcedMagChange: !!raw.rules?.forcedMagChange, allMagsCarried: !!raw.rules?.allMagsCarried, magsRifle: raw.rules?.magsRifle == null ? null : num(raw.rules.magsRifle, 0, 20, null), magsPistol: raw.rules?.magsPistol == null ? null : num(raw.rules.magsPistol, 0, 20, null) };
+  s.view = { symbolScale: num(raw.view?.symbolScale, 0.2, 4, 1), labelScale: num(raw.view?.labelScale, 0.4, 3, 1) };
+  const ids = new Set();
+  for (const r of (Array.isArray(raw.items) ? raw.items : []).slice(0, MAX_ITEMS)) {
+    const o = normalizeItem(r);
+    if (!o || ids.has(o.id)) continue;
+    ids.add(o.id);
+    s.items.push(o);
+  }
+  for (const o of s.items) if (o.parent && !s.items.some((p) => p.id === o.parent && !p.parent && CATALOG[p.type]?.scoring)) delete o.parent;
+  return s;
+}
+
+export function normalizeItem(r) {
+  if (!r || !CATALOG[r.type]) return null;
+  const c = CATALOG[r.type];
+  const o = { id: /^[\w-]{1,80}$/.test(r.id) ? r.id : uid(), type: r.type, label: str(r.label, 60), note: str(r.note, 300), locked: !!r.locked, layer: r.layer === 'facility' ? 'facility' : 'stage' };
+  for (const k of ['w', 'd', 'h', 'z', 'top']) if (r[k] != null && Number.isFinite(Number(r[k]))) o[k] = num(r[k], 0, 200, undefined);
+  if (c.kind === 'line') {
+    const pts = (Array.isArray(r.points) ? r.points : []).slice(0, 400).map((p) => ({ x: num(p?.x, -2000, 2000, 0), y: num(p?.y, -2000, 2000, 0) }));
+    if (pts.length < 2) return null;
+    o.points = pts;
+    o.closed = c.noClose ? false : (c.mustClose ? pts.length >= 3 : !!r.closed && pts.length >= 3);
+    if (r.type === 'tape') o.tapeColor = r.tapeColor === 'yellow' ? 'yellow' : 'red';
+    if (r.type === 'transport' && r.carried) o.carried = str(r.carried, 80);
+    return o;
+  }
+  Object.assign(o, { x: num(r.x, -2000, 2000, 0), y: num(r.y, -2000, 2000, 0), rot: num(r.rot, -360, 360, 0), mirror: !!r.mirror, labelDx: num(r.labelDx, -100, 100, 0), labelDy: num(r.labelDy, -100, 100, 0) });
+  if (c.scoring) {
+    o.weapon = ['rifle', 'pistol', 'both', 'optional', ''].includes(r.weapon) ? r.weapon : '';
+    const n = defaultHits(r.type);
+    for (const k of ['rifleHits', 'pistolHits', 'optionalHits']) o[k] = Math.round(num(r[k], 0, 100, n));
+  }
+  if (c.noShoot && r.parent) { o.parent = str(r.parent, 80); o.ox = num(r.ox, -5, 5, 0); }
+  if (c.panel) {
+    o.opening = ['none', 'window', 'door', 'both'].includes(r.opening) ? r.opening : (c.opening || 'none');
+    for (const k of ['openW', 'openH', 'openX', 'openZ']) if (r[k] != null) o[k] = num(r[k], -10, 10, undefined);
+    if (r.skyHigh) o.skyHigh = true;
+  }
+  if (r.type === 'barricade') o.openings = Array.isArray(r.openings) ? [...new Set(r.openings.filter((x) => typeof x === 'string').slice(0, 12))] : [];
+  if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
+  if (r.link) o.link = str(r.link, 80);
+  return o;
+}
+
+/** Ren kopi for lagring (fjerner udefinerte felter). */
+export function serialize(stage) {
+  return JSON.parse(JSON.stringify(stage));
+}
+
+export function clone(o) { return JSON.parse(JSON.stringify(o)); }

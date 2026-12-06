@@ -1,0 +1,550 @@
+// 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
+// og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
+import { CATALOG, dims } from '../core/catalog.js';
+import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, makeItem, overlayOffset, elevation } from '../core/stage.js';
+import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
+import { panelOpenings } from '../core/shapes.js';
+import { snapLabel } from '../core/snap.js';
+import { esc } from '../ui/dom.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+
+export class Plan2D {
+  constructor(host, store, editor) {
+    this.host = host;
+    this.store = store;
+    this.editor = editor; // felles: snapper, verktøy, statuslinje
+    this.svg = document.createElementNS(NS, 'svg');
+    this.svg.setAttribute('class', 'plan2d');
+    this.svg.setAttribute('tabindex', '0');
+    this.svg.setAttribute('aria-label', 'Baneskisse sett ovenfra');
+    this.svg.innerHTML = '<g class="content"></g><g class="overlay"></g>';
+    host.append(this.svg);
+    this.content = this.svg.querySelector('.content');
+    this.overlay = this.svg.querySelector('.overlay');
+    this.view = { cx: 15, cy: 15, scale: 20 };
+    this.g = null; // pågående gest
+    this.hover = null; // { p, snap }
+    this.vertexSel = null; // { id, i }
+    this.box = null;
+    this.spaceDown = false;
+    this.#bind();
+    new ResizeObserver(() => this.#applyView()).observe(host);
+    store.addEventListener('change', () => this.render());
+    store.addEventListener('select', () => { this.vertexSel = null; this.render(); });
+  }
+
+  // ---------- Koordinater ----------
+  get size() { const r = this.svg.getBoundingClientRect(); return { w: r.width || 800, h: r.height || 500, left: r.left, top: r.top }; }
+  #origin() { const { w, h } = this.size; return { x: this.view.cx - w / 2 / this.view.scale, y: this.view.cy - h / 2 / this.view.scale }; }
+  /** Banepunkt → lokale piksler i SVG-elementet (brukes av snapping). */
+  project = (p) => { const o = this.#origin(); return { x: (p.x - o.x) * this.view.scale, y: (p.y - o.y) * this.view.scale }; };
+  toWorld(e) { const { left, top } = this.size; const o = this.#origin(); return { x: o.x + (e.clientX - left) / this.view.scale, y: o.y + (e.clientY - top) / this.view.scale }; }
+  cursorPx(e) { const { left, top } = this.size; return { x: e.clientX - left, y: e.clientY - top }; }
+  px(n) { return n / this.view.scale; } // piksler → meter
+
+  #applyView() {
+    const { w, h } = this.size, o = this.#origin();
+    this.svg.setAttribute('viewBox', `${o.x} ${o.y} ${w / this.view.scale} ${h / this.view.scale}`);
+    this.renderOverlay();
+  }
+
+  fit() {
+    const s = this.store.stage;
+    const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
+    for (const o of s.items) pts.push(...worldFootprint(s, o));
+    const b = bounds(pts);
+    const pad = 2;
+    const { w, h } = this.size;
+    this.view.cx = (b.minX + b.maxX) / 2;
+    this.view.cy = (b.minY + b.maxY) / 2;
+    this.view.scale = clamp(Math.min(w / (b.maxX - b.minX + 2 * pad), h / (b.maxY - b.minY + 2 * pad)), 1, 400);
+    this.render();
+  }
+  zoom(f, at) {
+    const before = at ? this.toWorld(at) : { x: this.view.cx, y: this.view.cy };
+    this.view.scale = clamp(this.view.scale * f, 1, 400);
+    if (at) { const after = this.toWorld(at); this.view.cx += before.x - after.x; this.view.cy += before.y - after.y; }
+    this.render();
+  }
+
+  /** Symbolstørrelse i meter: følger baneområdet, men aldri mindre enn ca. 22 px på skjermen. */
+  iconSize() { const s = this.store.stage, k = s.view?.symbolScale || 1; return Math.max(k * clamp(Math.max(s.site.width, s.site.depth) / 32, 0.35, 3), this.px(22 * k)); }
+
+  // ---------- Tegning ----------
+  render() {
+    const s = this.store.stage;
+    const sel = this.store.selection;
+    const out = [];
+    out.push(this.#siteSvg(s));
+    const order = (o) => (o.type === 'berm' ? 0 : o.layer === 'facility' ? 1 : o.type === 'ao' ? 2 : o.points ? 3 : CATALOG[o.type]?.noShoot && o.parent ? 5 : 4);
+    const items = s.items.slice().sort((a, b) => order(a) - order(b));
+    for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id)) : this.#objectSvg(s, o, sel.has(o.id)));
+    for (const o of items) if (!o.points || o.type === 'transport') out.push(this.#labelSvg(s, o, sel.has(o.id)));
+    this.content.innerHTML = out.join('');
+    this.#applyView();
+  }
+
+  #siteSvg(s) {
+    const { width: W, depth: D, gridStep, showGrid } = s.site;
+    const p = this.px(1);
+    let g = `<rect x="0" y="0" width="${W}" height="${D}" fill="#f7f8f3" stroke="#b7c3bd" stroke-width="${p}" stroke-dasharray="${4 * p} ${3 * p}"/>`;
+    if (showGrid) {
+      const step = gridStep || 1;
+      const lines = [];
+      const x0 = Math.floor(-10 / step) * step, x1 = W + 10, y0 = Math.floor(-10 / step) * step, y1 = D + 10;
+      const major = Math.max(1, Math.round(5 / step));
+      for (let x = x0, i = Math.round(x0 / step); x <= x1; x += step, i++) lines.push(`<path d="M${x} ${y0}V${y1}" stroke="${i % major ? '#e6ebe6' : '#cfd8d2'}" stroke-width="${p}"/>`);
+      for (let y = y0, i = Math.round(y0 / step); y <= y1; y += step, i++) lines.push(`<path d="M${x0} ${y}H${x1}" stroke="${i % major ? '#e6ebe6' : '#cfd8d2'}" stroke-width="${p}"/>`);
+      g = `<g pointer-events="none">${lines.join('')}</g>` + g;
+      const fs = 11 * p, labels = [];
+      for (let x = 0; x <= W + 1e-6; x += step * major) labels.push(`<text x="${x}" y="${-4 * p}" font-size="${fs}" text-anchor="middle" fill="#6d7b6e">${round(x)}</text>`);
+      for (let y = 0; y <= D + 1e-6; y += step * major) labels.push(`<text x="${-5 * p}" y="${y + fs / 3}" font-size="${fs}" text-anchor="end" fill="#6d7b6e">${round(y)}</text>`);
+      g += `<g pointer-events="none" class="axis">${labels.join('')}</g>`;
+    }
+    return `<g class="site" data-bg="1">${g}</g>`;
+  }
+
+  #lineSvg(o, selected) {
+    const c = CATALOG[o.type];
+    const { d, top } = dims(o);
+    const pts = o.points.map((p) => `${p.x},${p.y}`).join(' ');
+    const tag = o.closed ? 'polygon' : 'polyline';
+    const p = this.px(1);
+    let body = '';
+    if (c.solid) {
+      body += `<${tag} points="${pts}" fill="none" stroke="${c.stroke}" stroke-width="${d + 2 * p}" stroke-linejoin="round"/>`;
+      body += `<${tag} points="${pts}" fill="none" stroke="${c.fillStroke}" stroke-width="${d}" stroke-linejoin="round"/>`;
+      if (o.type === 'berm' && top > 0) body += `<${tag} points="${pts}" fill="none" stroke="#b9ae98" stroke-width="${top}" stroke-linejoin="round"/>`;
+    } else if (o.type === 'tape') {
+      const [a, b] = o.tapeColor === 'yellow' ? ['#232323', '#ffdb25'] : ['#be292e', '#ffffff'];
+      body += `<${tag} points="${pts}" fill="none" stroke="${a}" stroke-width="${5 * p}" stroke-linejoin="round"/><${tag} points="${pts}" fill="none" stroke="${b}" stroke-width="${5 * p}" stroke-dasharray="${8 * p} ${8 * p}"/>`;
+    } else {
+      const dash = c.dash ? `stroke-dasharray="${c.dash[0]} ${c.dash[1]}"` : '';
+      const fill = o.closed && c.fillArea ? c.fillArea : 'none';
+      body += `<${tag} points="${pts}" fill="${fill}" stroke="${c.stroke}" stroke-width="${(c.widthPx || 3) * p}" ${dash} stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (o.type === 'transport') body += this.#arrowSvg(o, c.stroke);
+    }
+    const hit = `<${tag} points="${pts}" fill="${o.closed && c.fillArea ? 'transparent' : 'none'}" stroke="transparent" stroke-width="${Math.max(d, 14 * p)}" pointer-events="${o.closed && c.fillArea ? 'all' : 'stroke'}"/>`;
+    return `<g data-id="${esc(o.id)}" class="item line ${o.layer === 'facility' ? 'facility' : ''} ${selected ? 'sel' : ''}">${body}${hit}</g>`;
+  }
+
+  #arrowSvg(o, color) {
+    const pts = o.points, b = pts[pts.length - 1], a = pts[pts.length - 2], A = pts[0];
+    const ang = Math.atan2(b.y - a.y, b.x - a.x), k = this.iconSize() * 0.3;
+    const p1 = { x: b.x - Math.cos(ang - 0.45) * k, y: b.y - Math.sin(ang - 0.45) * k }, p2 = { x: b.x - Math.cos(ang + 0.45) * k, y: b.y - Math.sin(ang + 0.45) * k };
+    const r = this.iconSize() * 0.2, fs = r * 1.2, sw = this.px(1.5);
+    const circ = (p, t) => `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="${sw}"/><text x="${p.x}" y="${p.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" font-weight="700" fill="#5d3e8a">${t}</text>`;
+    return `<path d="M${p1.x} ${p1.y}L${b.x} ${b.y}L${p2.x} ${p2.y}" fill="none" stroke="${color}" stroke-width="${sw * 2}"/>` + circ(A, 'A') + circ(b, 'B');
+  }
+
+  #objectSvg(s, o, selected) {
+    const c = CATALOG[o.type];
+    const ps = pose(s, o);
+    const { w, d } = dims(o);
+    const p = this.px(1);
+    let body = '';
+    if (!c.noFootprint) {
+      body += `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" fill="${c.fill}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
+      if (c.panel) body += this.#openingsSvg(o, w, d);
+      if (c.facing && !c.panel) {
+        const a = Math.max(Math.min(w / 3, this.iconSize() * 0.14), this.px(4));
+        body += `<path d="M${-a} ${d / 2}L${a} ${d / 2}L0 ${d / 2 + a * 1.3}Z" fill="#1f6f5c"/>`;
+      }
+    }
+    const hitPad = Math.max(0, this.px(6));
+    body += `<rect x="${-w / 2 - hitPad}" y="${-d / 2 - hitPad}" width="${w + 2 * hitPad}" height="${d + 2 * hitPad}" fill="transparent"/>`;
+    const tr = `translate(${ps.x} ${ps.y}) rotate(${ps.rot || 0}) scale(${ps.mirror ? -1 : 1} 1)`;
+    let out = `<g data-id="${esc(o.id)}" class="item obj ${o.layer === 'facility' ? 'facility' : ''} ${selected ? 'sel' : ''}"><g transform="${tr}">${body}</g>`;
+    // Ikon (rettvendt) – lesbar markør. Ikke for paneler og store objekter.
+    const size = this.iconSize();
+    if (o.type === 'text') {
+      out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
+    } else if (!c.panel && Math.max(w, d) < size * 1.5) {
+      const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
+      const k = (o.parent ? 0.75 : 1) * size / 100;
+      out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y}) scale(${k})" class="icon">${c.icon}</g>`;
+      if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
+    } else if (c.panel && o.type === 'barricade') {
+      out += `<g transform="translate(${ps.x} ${ps.y}) scale(${size * 0.6 / 100})" class="icon">${c.icon}</g>`;
+    }
+    const z = elevation(s, o);
+    if (z > 0 && !o.points) out += `<text x="${ps.x - size * 0.5}" y="${ps.y - size * 0.35}" font-size="${size * 0.2}" fill="#70573d">+${round(z)}</text>`;
+    return out + '</g>';
+  }
+
+  #openingsSvg(o, w, d) {
+    let s = '';
+    for (const op of panelOpenings(o)) {
+      if (op.kind === 'door') s += `<rect x="${op.x0}" y="${-d / 2}" width="${op.x1 - op.x0}" height="${d}" fill="#fafbf8" stroke="#806440" stroke-width="${this.px(1)}" stroke-dasharray="${this.px(3)} ${this.px(2)}"/>`;
+      else s += `<rect x="${op.x0}" y="${-d / 2}" width="${op.x1 - op.x0}" height="${d}" fill="#7fb4d8"/>`;
+    }
+    return s;
+  }
+
+  #labelSvg(s, o, selected) {
+    if (o.type === 'text' || (o.layer === 'facility' && o.type === 'berm')) return '';
+    const size = this.iconSize();
+    const fs = Math.max(size * 0.34, this.px(11)) * (s.view?.labelScale || 1);
+    let at;
+    if (o.points) { const a = o.points[0]; at = { x: a.x, y: a.y - size * 0.45 }; if (o.type === 'transport') return ''; }
+    else {
+      const ps = pose(s, o), { w, d } = dims(o);
+      const showIcon = !CATALOG[o.type].panel && Math.max(w, d) < size * 1.5;
+      const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
+      at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
+      at = { x: at.x + (o.labelDx || 0), y: at.y + (o.labelDy || 0) };
+    }
+    if (!o.label) return '';
+    return `<text data-lbl="${esc(o.id)}" class="lbl ${selected ? 'sel' : ''}" x="${at.x}" y="${at.y}" font-size="${fs}" text-anchor="middle" stroke="#fff" stroke-width="${this.px(3)}" paint-order="stroke">${esc(o.label)}</text>`;
+  }
+
+  /** Utvalg, håndtak, snapmarkør, tegning og måling. Tegnes uten å bygge resten på nytt. */
+  renderOverlay() {
+    const s = this.store.stage, p = this.px(1);
+    const out = [];
+    const single = this.store.selection.size === 1 ? this.store.primary : null;
+    for (const o of this.store.selected) {
+      if (o.points) {
+        const pts = o.points.map((q) => `${q.x},${q.y}`).join(' ');
+        out.push(`<${o.closed ? 'polygon' : 'polyline'} points="${pts}" fill="none" stroke="#0b7bd6" stroke-width="${2 * p}" stroke-dasharray="${5 * p} ${3 * p}" pointer-events="none"/>`);
+      } else {
+        const f = worldFootprint(s, o).map((q) => `${q.x},${q.y}`).join(' ');
+        out.push(`<polygon points="${f}" fill="none" stroke="#0b7bd6" stroke-width="${2 * p}" pointer-events="none"/>`);
+      }
+    }
+    if (single && !single.locked && this.editor.tool.kind === 'select') {
+      if (single.points) {
+        segmentsOf(single).forEach(([a, b], i) => {
+          const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          out.push(`<rect data-h="m:${i}" x="${m.x - 4 * p}" y="${m.y - 4 * p}" width="${8 * p}" height="${8 * p}" fill="#fff" stroke="#0b7bd6" stroke-width="${1.5 * p}" class="hmid"><title>Dra for å legge til et hjørnepunkt</title></rect>`);
+        });
+        single.points.forEach((q, i) => {
+          const on = this.vertexSel?.id === single.id && this.vertexSel.i === i;
+          out.push(`<circle data-h="v:${i}" cx="${q.x}" cy="${q.y}" r="${6.5 * p}" fill="${on ? '#ff8b16' : '#fff'}" stroke="#0b7bd6" stroke-width="${2 * p}" class="hv"/>`);
+        });
+      } else if (!single.parent) {
+        const ps = pose(s, single), { w, d } = dims(single);
+        const R = Math.max(w, d) / 2 + Math.max(this.iconSize() * 0.55, 26 * p);
+        const hp = toWorld({ ...ps, mirror: false }, { x: 0, y: -R });
+        out.push(`<line x1="${ps.x}" y1="${ps.y}" x2="${hp.x}" y2="${hp.y}" stroke="#217398" stroke-width="${1.5 * p}" pointer-events="none"/>`);
+        out.push(`<g data-h="rot" class="hrot"><circle cx="${hp.x}" cy="${hp.y}" r="${10 * p}" fill="#fff" stroke="#217398" stroke-width="${2 * p}"/><text x="${hp.x}" y="${hp.y + 5 * p}" font-size="${15 * p}" text-anchor="middle" fill="#154761" pointer-events="none">↻</text><title>Dra for å rotere. Shift: trinn på 15°.</title></g>`);
+      }
+    }
+    // Pågående tegning.
+    const t = this.editor.tool;
+    if (t.kind === 'draw' && t.points.length) {
+      const pts = [...t.points, ...(this.hover ? [this.hover.p] : [])];
+      out.push(`<polyline points="${pts.map((q) => `${q.x},${q.y}`).join(' ')}" fill="none" stroke="#0084bc" stroke-width="${2.5 * p}" stroke-dasharray="${6 * p} ${4 * p}" pointer-events="none"/>`);
+      t.points.forEach((q, i) => out.push(`<circle cx="${q.x}" cy="${q.y}" r="${4.5 * p}" fill="#0084bc" pointer-events="none"/><text x="${q.x + 7 * p}" y="${q.y - 7 * p}" font-size="${12 * p}" fill="#0b4f72" pointer-events="none">${i + 1}</text>`));
+      if (this.hover) {
+        const last = t.points[t.points.length - 1], m = { x: (last.x + this.hover.p.x) / 2, y: (last.y + this.hover.p.y) / 2 };
+        out.push(this.#tag(m, round(dist(last, this.hover.p)) + ' m'));
+      }
+    }
+    if (t.kind === 'measure' && t.a) {
+      const b = t.b || this.hover?.p;
+      out.push(`<circle cx="${t.a.x}" cy="${t.a.y}" r="${5 * p}" fill="#1451a7" pointer-events="none"/>`);
+      if (b) {
+        out.push(`<line x1="${t.a.x}" y1="${t.a.y}" x2="${b.x}" y2="${b.y}" stroke="#1451a7" stroke-width="${2.5 * p}" stroke-dasharray="${7 * p} ${3 * p}" pointer-events="none"/><circle cx="${b.x}" cy="${b.y}" r="${5 * p}" fill="#1451a7" pointer-events="none"/>`);
+        out.push(this.#tag({ x: (t.a.x + b.x) / 2, y: (t.a.y + b.y) / 2 }, round(dist(t.a, b)) + ' m'));
+      }
+    }
+    if (this.box) {
+      const { a, b } = this.box;
+      out.push(`<rect x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(a.x - b.x)}" height="${Math.abs(a.y - b.y)}" fill="#0b7bd611" stroke="#0b7bd6" stroke-width="${p}" stroke-dasharray="${4 * p} ${3 * p}" pointer-events="none"/>`);
+    }
+    if (this.hover?.snap) {
+      const q = this.hover.snapAt || this.hover.p, k = this.hover.snap;
+      const shape = k === 'edge' ? `<rect x="${q.x - 5 * p}" y="${q.y - 5 * p}" width="${10 * p}" height="${10 * p}" transform="rotate(45 ${q.x} ${q.y})"` : k === 'grid' ? `<rect x="${q.x - 4 * p}" y="${q.y - 4 * p}" width="${8 * p}" height="${8 * p}"` : `<circle cx="${q.x}" cy="${q.y}" r="${6 * p}"`;
+      out.push(`${shape} fill="none" stroke="#ea7b0b" stroke-width="${2.5 * p}" pointer-events="none"/>`);
+    }
+    this.overlay.innerHTML = out.join('');
+  }
+
+  #tag(at, text) {
+    const p = this.px(1);
+    return `<text x="${at.x}" y="${at.y - 8 * p}" font-size="${13 * p}" font-weight="700" text-anchor="middle" fill="#143564" stroke="#fff" stroke-width="${3 * p}" paint-order="stroke" pointer-events="none">${esc(text)}</text>`;
+  }
+
+  // ---------- Interaksjon ----------
+  #bind() {
+    const svg = this.svg;
+    svg.addEventListener('pointerdown', (e) => this.#down(e));
+    svg.addEventListener('pointermove', (e) => this.#move(e));
+    svg.addEventListener('pointerup', (e) => this.#up(e));
+    svg.addEventListener('pointercancel', (e) => this.#up(e, true));
+    svg.addEventListener('dblclick', (e) => { if (this.editor.tool.kind === 'draw') { e.preventDefault(); this.editor.finishDrawing(); } });
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0015), e); }, { passive: false });
+    svg.addEventListener('contextmenu', (e) => e.preventDefault());
+    svg.addEventListener('pointerleave', () => { if (!this.g) { this.hover = null; this.renderOverlay(); } });
+    svg.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('application/x-nrof-type')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+    svg.addEventListener('drop', (e) => {
+      const type = e.dataTransfer.getData('application/x-nrof-type');
+      if (!CATALOG[type]) return;
+      e.preventDefault();
+      const r = this.#snapPoint(e, { noGrid: false });
+      this.editor.placeAt(type, r.p);
+    });
+    window.addEventListener('keydown', (e) => { if (e.code === 'Space' && document.activeElement === svg) { this.spaceDown = true; e.preventDefault(); } });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Space') this.spaceDown = false; });
+  }
+
+  #capture(e) { try { this.svg.setPointerCapture(e.pointerId); } catch { /* ugyldig peker-ID */ } }
+
+  #snapPoint(e, opt = {}) {
+    const raw = this.toWorld(e);
+    if (e.altKey || !this.editor.snapOn) return { p: raw, kind: null };
+    const ignore = opt.ignore || new Set();
+    const sn = this.editor.snapper.build(this.store.stage, ignore);
+    if (opt.extraNodes) for (const n of opt.extraNodes) sn.nodes.push(n);
+    return sn.point(raw, { project: this.project, cursor: this.cursorPx(e), from: opt.from, shift: e.shiftKey && !!opt.from, noGrid: opt.noGrid });
+  }
+
+  #down(e) {
+    const s = this.store.stage;
+    this.svg.focus({ preventScroll: true });
+    const t = this.editor.tool;
+    // Panorering: midtknapp, høyreknapp eller mellomrom + dra.
+    if (e.button === 1 || e.button === 2 || this.spaceDown) {
+      this.g = { kind: 'pan', x: e.clientX, y: e.clientY, cx: this.view.cx, cy: this.view.cy };
+      this.#capture(e);
+      return;
+    }
+    if (e.button !== 0) return;
+    if (t.kind === 'draw') {
+      const last = t.points[t.points.length - 1];
+      const r = this.#snapPoint(e, { from: last });
+      if (!last || dist(last, r.p) > 0.01) t.points.push({ x: round(r.p.x, 0.001), y: round(r.p.y, 0.001) });
+      this.editor.drawStatus();
+      this.renderOverlay();
+      return;
+    }
+    if (t.kind === 'place') {
+      const r = this.#snapPoint(e);
+      this.editor.placeAt(t.type, r.p, e.shiftKey);
+      return;
+    }
+    if (t.kind === 'measure') {
+      const r = this.#snapPoint(e);
+      if (!t.a || t.b) { t.a = r.p; t.b = null; } else t.b = r.p;
+      this.editor.measureStatus();
+      this.renderOverlay();
+      return;
+    }
+    // Velg-verktøy.
+    const handle = e.target.closest('[data-h]')?.dataset.h;
+    const single = this.store.selection.size === 1 ? this.store.primary : null;
+    if (handle && single && !single.locked) {
+      this.#capture(e);
+      if (handle === 'rot') {
+        const ps = pose(s, single);
+        const w = this.toWorld(e);
+        this.g = { kind: 'rot', id: single.id, cx: ps.x, cy: ps.y, a0: Math.atan2(w.y - ps.y, w.x - ps.x), r0: single.rot || 0 };
+      } else {
+        const [k, iStr] = handle.split(':');
+        let i = +iStr;
+        this.store.beginGesture();
+        if (k === 'm') {
+          const [a, b] = segmentsOf(single)[i];
+          this.store.preview((st) => { const o = st.items.find((x) => x.id === single.id); o.points.splice(i + 1, 0, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); });
+          i = i + 1;
+        }
+        this.vertexSel = { id: single.id, i };
+        this.g = { kind: 'vertex', id: single.id, i, moved: false };
+      }
+      this.store.beginGesture();
+      return;
+    }
+    const lbl = e.target.closest('[data-lbl]')?.dataset.lbl;
+    if (lbl) {
+      const o = this.store.item(lbl);
+      this.store.select([lbl]);
+      if (o && !o.locked && !o.points) {
+        this.#capture(e);
+        this.store.beginGesture();
+        this.g = { kind: 'label', id: lbl, start: this.toWorld(e), dx: o.labelDx || 0, dy: o.labelDy || 0 };
+      }
+      return;
+    }
+    const id = this.#pick(e);
+    if (id) {
+      const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (additive) { this.store.select([id], true); return; }
+      if (!this.store.selection.has(id)) this.store.select([id]);
+      const movers = this.store.selected.filter((o) => !o.locked);
+      if (!movers.length) return;
+      this.#capture(e);
+      this.store.beginGesture();
+      const start = this.toWorld(e);
+      const primary = this.store.item(id);
+      this.g = { kind: 'move', id, start, orig: movers.map((o) => JSON.parse(JSON.stringify(o))), primary: JSON.parse(JSON.stringify(primary)), moved: false, px: this.cursorPx(e) };
+      return;
+    }
+    // Tomt område: boksvalg.
+    if (!(e.shiftKey || e.ctrlKey)) this.store.clearSelection();
+    this.#capture(e);
+    this.g = { kind: 'box', additive: e.shiftKey || e.ctrlKey };
+    this.box = { a: this.toWorld(e), b: this.toWorld(e) };
+  }
+
+  /** Velger øverste objekt under markøren; låste anleggsobjekter velges sist. */
+  #pick(e) {
+    const el = e.target.closest('[data-id]');
+    if (el) return el.dataset.id;
+    const s = this.store.stage, p = this.toWorld(e), tol = this.px(6);
+    const hits = s.items.filter((o) => hitTest(s, o, p, tol));
+    hits.sort((a, b) => (a.layer === 'facility') - (b.layer === 'facility'));
+    return hits[0]?.id || null;
+  }
+
+  #move(e) {
+    const s = this.store.stage, g = this.g, t = this.editor.tool;
+    const w = this.toWorld(e);
+    this.editor.cursorStatus(w, this.hover?.snap);
+    if (!g) {
+      if (t.kind === 'draw' || t.kind === 'measure' || t.kind === 'place') {
+        const from = t.kind === 'draw' ? t.points[t.points.length - 1] : t.kind === 'measure' && t.a && !t.b ? t.a : null;
+        const r = this.#snapPoint(e, { from });
+        this.hover = { p: r.p, snap: r.kind };
+        this.editor.cursorStatus(r.p, r.kind);
+        this.renderOverlay();
+      } else if (this.hover) { this.hover = null; this.renderOverlay(); }
+      return;
+    }
+    if (g.kind === 'pan') {
+      this.view.cx = g.cx - (e.clientX - g.x) / this.view.scale;
+      this.view.cy = g.cy - (e.clientY - g.y) / this.view.scale;
+      this.#applyView();
+      return;
+    }
+    if (g.kind === 'box') { this.box.b = w; this.renderOverlay(); return; }
+    if (g.kind === 'label') {
+      this.store.preview((st) => { const o = st.items.find((x) => x.id === g.id); o.labelDx = round(g.dx + w.x - g.start.x, 0.01); o.labelDy = round(g.dy + w.y - g.start.y, 0.01); });
+      return;
+    }
+    if (g.kind === 'rot') {
+      let a = g.r0 + (Math.atan2(w.y - g.cy, w.x - g.cx) - g.a0) / DEG;
+      if (e.shiftKey) a = Math.round(a / 15) * 15;
+      else if (this.editor.snapOn && !e.altKey) { const q = Math.round(a / 90) * 90; if (Math.abs(a - q) < 4) a = q; else a = Math.round(a); }
+      this.store.preview((st) => { const o = st.items.find((x) => x.id === g.id); o.rot = normAngle(a); });
+      this.editor.statusText(`Rotasjon ${normAngle(a)}°`);
+      return;
+    }
+    if (g.kind === 'vertex') {
+      const o = s.items.find((x) => x.id === g.id);
+      const prev = o.points[g.i - 1] || (o.closed ? o.points[o.points.length - 1] : null);
+      const extra = o.points.filter((_, j) => j !== g.i).map((q) => ({ x: q.x, y: q.y, k: 'node', owner: o.id }));
+      const r = this.#snapPoint(e, { ignore: new Set([o.id]), extraNodes: extra, from: prev });
+      this.hover = { p: r.p, snap: r.kind };
+      g.moved = true;
+      this.store.preview((st) => { const it = st.items.find((x) => x.id === g.id); it.points[g.i] = { x: round(r.p.x, 0.001), y: round(r.p.y, 0.001) }; });
+      if (prev) this.editor.statusText(`Segment ${round(dist(prev, r.p))} m`);
+      return;
+    }
+    if (g.kind === 'move') {
+      if (!g.moved && Math.hypot(e.clientX - g.px.x - this.size.left, e.clientY - g.px.y - this.size.top) < 3) return;
+      g.moved = true;
+      let dx = w.x - g.start.x, dy = w.y - g.start.y;
+      let snapKind = null, snapAt = null;
+      const prim = g.primary;
+      // NS-overlegg glir langs målet sitt.
+      if (prim.parent) {
+        const target = s.items.find((x) => x.id === prim.parent);
+        if (target) this.store.preview((st) => { const it = st.items.find((x) => x.id === prim.id); it.ox = round(overlayOffset(st, it, target, w), 0.01); });
+        return;
+      }
+      if (this.editor.snapOn && !e.altKey) {
+        const ignore = new Set(g.orig.map((o) => o.id));
+        const sn = this.editor.snapper.build(s, ignore);
+        const moved = JSON.parse(JSON.stringify(prim));
+        moveItem(moved, dx, dy);
+        const anchors = worldAnchors(s, moved);
+        const r = sn.move(anchors, center(s, moved), this.project);
+        if (r.kind) { dx += r.dx; dy += r.dy; snapKind = r.kind; snapAt = r.at; }
+      }
+      this.hover = snapKind ? { p: w, snap: snapKind, snapAt } : null;
+      this.store.preview((st) => {
+        for (const o0 of g.orig) {
+          const it = st.items.find((x) => x.id === o0.id);
+          if (!it) continue;
+          if (o0.points) it.points = o0.points.map((q) => ({ x: round(q.x + dx, 0.001), y: round(q.y + dy, 0.001) }));
+          else if (!o0.parent) { it.x = round(o0.x + dx, 0.001); it.y = round(o0.y + dy, 0.001); }
+        }
+      });
+      const c = center(s, s.items.find((x) => x.id === prim.id));
+      this.editor.statusText(`x ${round(c.x)} m · y ${round(c.y)} m` + (snapKind ? ' · snapper til ' + snapLabel[snapKind].toLowerCase() : ''));
+    }
+  }
+
+  #up(e, cancel = false) {
+    const g = this.g;
+    this.g = null;
+    if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
+    if (!g) return;
+    if (g.kind === 'box') {
+      const { a, b } = this.box;
+      this.box = null;
+      const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+      if (maxX - minX > this.px(4) || maxY - minY > this.px(4)) {
+        const s = this.store.stage;
+        const ids = s.items.filter((o) => o.layer !== 'facility').filter((o) => { const c = center(s, o); return c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY; }).map((o) => o.id);
+        this.store.select(ids, g.additive);
+      }
+      this.renderOverlay();
+      return;
+    }
+    if (g.kind === 'pan') return;
+    this.hover = null;
+    this.store.endGesture(!cancel);
+  }
+
+  /** Piltaster flytter utvalget. */
+  nudge(dx, dy) {
+    const movers = this.store.selected.filter((o) => !o.locked);
+    if (!movers.length) return false;
+    this.store.mutate((st) => { for (const m of movers) { const it = st.items.find((x) => x.id === m.id); moveItem(it, dx, dy); } }, 'nudge');
+    return true;
+  }
+
+  deleteVertex() {
+    const v = this.vertexSel;
+    if (!v) return false;
+    const o = this.store.item(v.id);
+    if (!o?.points || o.locked) return false;
+    const min = o.closed ? 3 : 2;
+    if (o.points.length <= min) return false;
+    this.store.mutate((st) => { st.items.find((x) => x.id === v.id).points.splice(v.i, 1); });
+    this.vertexSel = null;
+    return true;
+  }
+
+  /** SVG-kopi for utskrift og forhåndsvisning (uten håndtak). */
+  exportSvg(widthPx = 1000) {
+    const s = this.store.stage;
+    const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
+    for (const o of s.items) pts.push(...worldFootprint(s, o));
+    const b = bounds(pts), pad = 1.5;
+    const W = b.maxX - b.minX + 2 * pad, H = b.maxY - b.minY + 2 * pad;
+    const saveView = { ...this.view };
+    const saveSel = new Set(this.store.selection);
+    this.store.selection.clear();
+    this.view = { cx: b.minX - pad + W / 2, cy: b.minY - pad + H / 2, scale: widthPx / W };
+    const html = this.content.innerHTML;
+    // Tegn på nytt med utskriftsskala uten å endre skjermen synlig.
+    const tmpContent = document.createElementNS(NS, 'g');
+    const real = this.content;
+    this.content = tmpContent;
+    this.render();
+    const out = `<svg xmlns="${NS}" viewBox="${b.minX - pad} ${b.minY - pad} ${W} ${H}" class="plan-print" preserveAspectRatio="xMidYMid meet">${tmpContent.innerHTML}</svg>`;
+    this.content = real;
+    this.view = saveView;
+    for (const id of saveSel) this.store.selection.add(id);
+    real.innerHTML = html;
+    this.#applyView();
+    return { svg: out, aspect: W / H };
+  }
+}
+
+const round = (n, step = 0.01) => Number((Math.round(n / step) * step).toFixed(4));
+export { polylineLength };

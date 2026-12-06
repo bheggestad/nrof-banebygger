@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>UI-test – NROF Banebygger</title>
+<style>
+  body { margin: 0; font: 12px monospace; }
+  iframe { width: 1400px; height: 860px; border: 0; display: block; }
+  #out { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<iframe id="f" src="../index.html?test=1"></iframe>
+<pre id="out">Kjører …</pre>
+<script type="module">
+const out = []; let fails = 0;
+const ok = (c, n, x = '') => { out.push((c ? 'PASS ' : 'FAIL ') + n + (x ? ' — ' + x : '')); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function wait(fn, ms = 6000) { const t0 = performance.now(); while (performance.now() - t0 < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(50); } return null; }
+const f = document.getElementById('f');
+f.contentWindow.localStorage.clear();
+await new Promise((r) => f.addEventListener('load', r, { once: true }));
+const w = f.contentWindow, d = w.document, $ = (s) => d.querySelector(s), $$ = (s) => [...d.querySelectorAll(s)];
+const errors = [];
+w.addEventListener('error', (e) => errors.push(e.message));
+w.addEventListener('unhandledrejection', (e) => errors.push('promise: ' + (e.reason?.message || e.reason)));
+const click = (el) => { el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true })); };
+const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); el.dispatchEvent(new w.Event('change', { bubbles: true })); };
+const ptr = (el, kind, x, y, extra = {}) => el.dispatchEvent(new w.PointerEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: kind === 'pointerup' ? 0 : 1, pointerId: 1, pointerType: 'mouse', ...extra }));
+const closeModal = () => { const x = $('dialog[open] header button'); if (x) click(x); };
+const btnText = (root, t) => [...root.querySelectorAll('button')].find((b) => b.textContent.includes(t));
+
+try {
+  ok(await wait(() => !$('#app').hidden), 'appen starter (lokal modus)');
+  ok(!$('#modeBadge').hidden, 'merket «Lokal modus» vises');
+  ok($$('.pal').length > 40, 'paletten har objekter: ' + $$('.pal').length);
+
+  // Plasser mål fra paletten
+  const svg = $('.plan2d'), r = svg.getBoundingClientRect();
+  const pal = (name) => $$('.pal').find((b) => b.textContent.trim() === name);
+  click(pal('Helfigur'));
+  ptr(svg, 'pointerdown', r.left + r.width / 2, r.top + r.height / 2); ptr(svg, 'pointerup', r.left + r.width / 2, r.top + r.height / 2);
+  ok(await wait(() => $('#side .props-head')), 'plassert helfigur, egenskaper vises');
+  ok($('#side').textContent.includes('Våpen og treffkrav'), 'egenskaper viser treffkrav');
+
+  // Tegn AO
+  click(pal('AO (operasjonsområde)') || $$('.pal').find((b) => b.textContent.includes('AO')));
+  for (const [x, y] of [[300, 600], [500, 600], [500, 700]]) { ptr(svg, 'pointerdown', r.left + x, r.top + y); ptr(svg, 'pointerup', r.left + x, r.top + y); }
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  ok(await wait(() => $('#status').textContent.includes('lagt inn')), 'AO tegnet med klikk + Enter', $('#status').textContent);
+
+  // Angre / gjør om via tastatur
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+
+  // Stage-fanen: navn
+  click($('#sideTabs [data-tab="stage"]'));
+  const title = await wait(() => $('#side input[type=text]'));
+  type(title, 'Testøvelse 1');
+  title.blur();
+  ok(await wait(() => $('#docTitle').textContent.includes('Testøvelse 1')), 'tittel oppdateres i toppfeltet');
+  click(btnText($('#side'), 'eksempelbrief'));
+  click($('#sideTabs [data-tab="checks"]'));
+  ok(await wait(() => $('#side .checks li')), 'kontroll-fanen viser funn: ' + $$('#side .checks li').length);
+  click($('#sideTabs [data-tab="targets"]'));
+  ok(await wait(() => $('#side .totals')), 'mål-fanen viser skuddtall');
+
+  // Lagre
+  click($('#saveBtn'));
+  const form = await wait(() => $('dialog[open] form'));
+  ok(form, 'lagre-dialog åpnes for ny stage');
+  form.requestSubmit();
+  ok(await wait(() => $('#docState').textContent === 'lagret'), 'stagen er lagret', $('#docState').textContent);
+
+  // Bibliotek
+  click($('#libBtn'));
+  ok(await wait(() => $$('dialog[open] .lib-card').length >= 1), 'biblioteket viser lagret stage');
+  click(btnText($('dialog[open]'), 'Dupliser'));
+  ok(await wait(() => $('#docTitle').textContent.includes('(kopi)')), 'dupliser åpner kopi');
+
+  // Anleggsmal
+  click($('#facBtn'));
+  const useBtn = await wait(() => btnText($('dialog[open]') || d.body, 'Bruk i stagen'));
+  click(useBtn);
+  ok(await wait(() => $('#toast').textContent.includes('Ulven')), 'Ulven 11B lagt inn', $('#toast').textContent);
+
+  // Utskrift-forhåndsvisning
+  click($('#printBtn'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief')), 'utskrift: A4-brief i forhåndsvisning');
+  const scoreChk = [...$('dialog[open]').querySelectorAll('label.check')].find((l) => l.textContent.includes('Skåringsskjema')).querySelector('input');
+  scoreChk.checked = true; scoreChk.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .sheet.score')), 'utskrift: skåringsskjema kan legges til');
+  closeModal();
+
+  // 3D
+  click($('[data-view="split"]'));
+  ok(await wait(() => $('#v3d canvas'), 15000), '3D lastes i delt visning');
+  click($('[data-3d="shooter"]'));
+  ok(await wait(() => !$('#fpHelp').hidden), 'skytterens øye aktiveres');
+  click($('[data-3d="orbit"]'));
+  click($('[data-view="2d"]'));
+
+  // Admin i lokal modus
+  click($('#adminBtn'));
+  ok(await wait(() => $('dialog[open]')?.textContent.includes('Supabase')), 'admin forklarer at Supabase trengs');
+  closeModal();
+
+  // Lagre kopien (trengs for stevnet)
+  click($('#saveBtn'));
+  (await wait(() => $('dialog[open] form')))?.requestSubmit();
+  await wait(() => $('#docState').textContent === 'lagret');
+
+  // Stevne
+  click($('#matchBtn'));
+  click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));
+  ok(await wait(() => $('#page-match .match-setup')), 'nytt stevne – oppsett');
+  click(btnText($('#page-match'), 'Legg til stage'));
+  click(await wait(() => btnText($('dialog[open]'), 'Legg til')));
+  ok(await wait(() => $$('#page-match .list-row').length === 1), 'stage lagt til stevnet');
+  const ta = $('#page-match textarea'); ta.value = 'Ola Nordmann; T1\nKari Nordmann; Åpen';
+  click(btnText($('#page-match'), 'Legg til skyttere'));
+  ok(await wait(() => $$('#page-match .match-setup tbody tr').length === 2), 'to skyttere lagt til');
+  click(btnText($('#page-match'), 'Skåring'));
+  click(await wait(() => $('#page-match .comp')));
+  const time = await wait(() => $('#page-match input.time'));
+  type(time, '25,5');
+  const zones = $$('#page-match .zone input'); if (zones[0]) type(zones[0], '2');
+  ok($('#page-match .score-sum').textContent.includes('25.50') || $('#page-match .score-sum').textContent.includes('25,50'), 'totaltid beregnes', $('#page-match .score-sum').textContent);
+  click(btnText($('#page-match'), 'Lagre og neste'));
+  ok(await wait(() => $('#page-match .comp.done')), 'resultat lagret');
+  click(btnText($('#page-match'), 'Resultater'));
+  ok(await wait(() => $('#page-match table.results')?.textContent.includes('Ola')), 'resultatliste viser skytter');
+  click($('#builderBtn'));
+  ok(await wait(() => !$('#page-editor').hidden), 'tilbake til byggeren');
+} catch (e) { ok(false, 'testkjøring', e.stack); }
+ok(!errors.length, 'ingen ufangede feil i appen', errors.join(' | '));
+document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');
+</script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+# NROF Banebygger
+
+Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se den i 3D, få regelkontroll, skriv ut A4-brief og skåringsskjema, og kjør stevner med skåring og resultatliste. Klubben deler et felles bibliotek med stager, maler og anlegg, med innlogging og tilgangsstyring.
+
+## Innhold
+
+- **2D og 3D med samme modell.** Alt lagres i meter. Fotavtrykket i 2D er i riktig målestokk og er det samme som 3D bygger på. Symbolene oppå er bare lesbare markører.
+- **Snapping** til hjørner, midtpunkter, kanter, kryss og rutenett, i både 2D og 3D (samme motor). Hold `Alt` for fri plassering og `Shift` for 45°-trinn.
+- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade med pålagte åpninger, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse, oppgaver og rekvisitter.
+- **Regelkontroll** mot 8.10–8.14, 9.2, 9.5, 9.7, 10.1, 5.3 og 2.3: skuddtall (maks 60/50), magasiner, minsteavstand til stål (10/50 m), NS bak mål, mål som vender bort, AO og briefens seks punkter.
+- **A4-brief** med baneskisse, de seks punktene fra 8.14, måloversikt og forklaringer. **Skåringsskjema** (liggende A4) med A/B/C/bom per mål.
+- **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV.
+- **Bibliotek:** stager, maler, arkiv, versjonshistorikk, «Bare mine», søk. **Anleggsmaler** med Ulven 11B innebygd.
+- **Import** av filer fra den gamle banebyggeren (Copilot-versjonen).
+
+## Prøv lokalt (uten server-oppsett)
+
+Appen er vanlige filer uten byggesteg. Den må likevel åpnes via en webserver (nettleseren tillater ikke moduler fra `file://`).
+
+```powershell
+cd Claude
+py -m http.server 8000
+```
+
+Åpne <http://localhost:8000>. Uten Supabase-oppsett kjører appen i **lokal modus**: du er alene, har alle rettigheter, og alt lagres bare i denne nettleseren. Eksempelstage: <http://localhost:8000/?demo=1> (eller **?** → «Åpne eksempelstage»).
+
+3D og Supabase-biblioteket lastes fra jsDelivr, så du trenger nett.
+
+## Oppsett for klubben (Supabase)
+
+Supabase er en gratis database med innlogging. Gratisnivået holder godt for en klubb.
+
+1. Opprett et prosjekt på <https://supabase.com> (region: EU, f.eks. Frankfurt eller Stockholm).
+2. **Database:** SQL Editor → New query. Lim inn hele [supabase/schema.sql](supabase/schema.sql). **Bytt ut `din.epost@example.com` nederst med din egen adresse.** Kjør.
+3. **Innlogging:** Authentication → Sign In / Providers → Email:
+   - «Enable Email provider»: på. «Confirm email»: på.
+   - Authentication → URL Configuration: sett **Site URL** til adressen appen skal ligge på (f.eks. `https://<bruker>.github.io/nrof-banebygger/`), og legg samme adresse og `http://localhost:8000/` til under **Redirect URLs**.
+4. **E-postmaler:** Authentication → Emails. I malene **Magic Link** og **Confirm signup**, sørg for at både koden og lenken står i teksten, f.eks.:
+
+   ```html
+   <h2>Innlogging til NROF Banebygger</h2>
+   <p>Koden din er: <strong style="font-size:22px">{{ .Token }}</strong></p>
+   <p>Eller klikk: <a href="{{ .ConfirmationURL }}">Logg inn</a></p>
+   <p>Koden varer i en time. Har du ikke bedt om dette, kan du se bort fra e-posten.</p>
+   ```
+
+5. **Egen e-postavsender (anbefalt):** Supabase sin innebygde e-post er begrenset til noen få e-poster i timen. Sett opp SMTP under Authentication → Emails → SMTP Settings (f.eks. klubbens e-postleverandør, Brevo eller Resend).
+6. **Stopp ukjente kontoer (anbefalt):** Authentication → Hooks → «Before User Created» → Postgres → velg `public.hook_before_user_created`. Da kan bare inviterte adresser få konto.
+7. **Koble appen:** Project Settings → API. Kopier «Project URL» og «anon public»-nøkkelen inn i [js/config.js](js/config.js). Sett gjerne `clubName`.
+   - `anon`-nøkkelen er laget for å ligge i nettleseren. Tilgangen styres av databasen.
+   - **Bruk aldri `service_role`-nøkkelen i appen.**
+8. Åpne appen, skriv inn adressen din og logg inn med koden fra e-posten. Du er administrator. Inviter resten under **⚙ Admin**.
+
+## Brukere og tilganger
+
+Innlogging skjer med en engangskode eller lenke på e-post. Det finnes ikke noe passord å huske (men hver bruker kan lage et i **Min konto** om de vil). Sikkerheten ligger i e-postkontoen: bare den som kan lese e-posten, kan logge inn. Bare inviterte adresser slipper inn, og en administrator kan sperre en bruker når som helst. Innloggingen huskes på enheten til man logger ut.
+
+| Tilgang | Administrator | Redaktør | Leser |
+|---|---|---|---|
+| Se og skrive ut alle stager | ✓ | ✓ | ✓ |
+| Lage nye stager | ✓ | ✓ | – |
+| Endre egne stager | ✓ | ✓ | – |
+| Slette (arkivere) egne stager | ✓ | ✓ | – |
+| Endre andres stager | ✓ | – | – |
+| Slette (arkivere) andres stager | ✓ | – | – |
+| Lage og endre maler | ✓ | – | – |
+| Slette maler | ✓ | – | – |
+| Administrere anlegg | ✓ | – | – |
+| Opprette stevner og føre skåring | ✓ | ✓ | – |
+| Administrere brukere | ✓ | – | – |
+
+Hver bryter kan overstyres per person (f.eks. en redaktør som også får slette maler). «Slette» betyr arkivere – det kan angres. Bare administrator kan slette permanent. Reglene håndheves i databasen ([supabase/schema.sql](supabase/schema.sql)), ikke bare i appen.
+
+Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan lagre sin versjon som ny – ingenting overskrives i stillhet. Hver lagring tar vare på forrige versjon (Bibliotek → Historikk). Ulagret arbeid huskes i nettleseren også ved krasj.
+
+## Publisering (GitHub Pages)
+
+> Venter til du har gått gjennom løsningen.
+
+1. Opprett et repo på GitHub og last opp innholdet i `Claude/` (ikke `Copilot/`).
+2. Settings → Pages → Deploy from a branch → `main` / root.
+3. Legg Pages-adressen inn som Site URL og Redirect URL i Supabase (steg 3 over).
+
+## Import fra den gamle banebyggeren
+
+Fil → «Importer fil». Gamle `stagebygger-*`-filer gjenkjennes og regnes om til meter med samme formler som den gamle 3D-visningen brukte. Ulven 11B-bakgrunnen blir til voll og trekasse. Kontroller plasseringen etterpå – de gamle symbolene var ikke målestokkriktige.
+
+## Tidtaker (senere)
+
+Nå føres tiden inn manuelt. Datamodellen (`match_entries.data`) har plass til rådata fra timeren (skuddtider) senere. Mulige veier:
+
+- **Bluetooth (Web Bluetooth):** flere nyere skuddtimere har Bluetooth LE. Web Bluetooth virker i Chrome og Edge på Android, Windows, Mac og ChromeOS, men **ikke** i Safari/iPhone/iPad. Protokollene er sjelden offentlig dokumentert, så dette må avklares per timermodell (hvilke timere klubben har).
+- **Import av fil:** mange timer-apper kan eksportere CSV. En import per skytter/stage er enkel å lage og virker på alle enheter.
+- **Manuelt (nå):** rask inntasting på mobil/nettbrett med beregning av totaltid med en gang.
+
+## Tester
+
+Med webserveren i gang:
+
+- <http://localhost:8000/tests/smoke.html> – modell, 2D↔3D-samsvar, snapping med mus i 2D og 3D, skåring, regler, utskrift, import, lagring/konflikt.
+- <http://localhost:8000/tests/ui.html> – klikker gjennom hele appen (plassere, tegne, lagre, bibliotek, anlegg, utskrift, 3D, stevne, skåring, resultater).
+
+Begge skal vise «ALT OK». Testene bruker lokal modus i nettleseren.
+
+## Filer
+
+```
+index.html            appen
+css/app.css           utseende og utskrift
+js/app.js             appskall: sider, menyer, lagring, hurtigtaster
+js/editor.js          verktøy, plassering, utklippstavle (felles for 2D og 3D)
+js/core/              datamodell (meter), katalog, snapping, regler, skåring, import
+js/view/plan2d.js     2D-skisse (SVG)
+js/view/view3d.js     3D (three.js), skytterens øye
+js/view/models3d.js   3D-modeller bygget fra de samme målene som 2D
+js/ui/                paneler, utskrift, bibliotek, admin, stevne, innlogging
+js/data/              Supabase/lokal lagring, roller, eksempelstage
+supabase/schema.sql   database, tilgangsregler, historikk
+tests/                automatiske tester
+```

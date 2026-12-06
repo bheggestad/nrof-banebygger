@@ -1,0 +1,392 @@
+-- =====================================================================
+-- NROF Banebygger – databaseskjema for Supabase
+-- Kjør hele filen i Supabase: SQL Editor → New query → lim inn → Run.
+-- Filen kan kjøres på nytt (idempotent) etter oppdateringer.
+--
+-- Sikkerhetsprinsipp: nettleseren bruker bare «anon»-nøkkelen. All tilgang
+-- styres her med radnivåsikkerhet (RLS) og triggere. Appens egne sjekker er
+-- bare for brukervennlighet – databasen har siste ord.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- Brukere
+-- ---------------------------------------------------------------------
+-- Inviterte adresser. Bare disse kan opprette konto og få tilgang.
+create table if not exists public.allowed_emails (
+  email       text primary key check (email = lower(email) and position('@' in email) > 1),
+  full_name   text not null default '' check (char_length(full_name) <= 80),
+  role        text not null default 'editor' check (role in ('admin', 'editor', 'viewer')),
+  perms       jsonb not null default '{}'::jsonb,
+  invited_by  uuid references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users(id) on delete cascade,
+  email       text not null,
+  full_name   text not null default '' check (char_length(full_name) <= 80),
+  role        text not null default 'viewer' check (role in ('admin', 'editor', 'viewer')),
+  perms       jsonb not null default '{}'::jsonb,   -- egne brytere som overstyrer rollen, f.eks. {"delete_templates": true}
+  active      boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Rettigheter. Speiler js/data/perms.js.
+-- ---------------------------------------------------------------------
+create or replace function public.has_perm(p text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((
+    select case
+      when not pr.active then false
+      when pr.role = 'admin' then true
+      when jsonb_typeof(pr.perms -> p) = 'boolean' then (pr.perms ->> p)::boolean
+      when pr.role = 'editor' then p in ('create_stages', 'edit_own', 'delete_own', 'run_matches')
+      else false
+    end
+    from public.profiles pr where pr.id = auth.uid()
+  ), false);
+$$;
+
+create or replace function public.is_active() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select active from public.profiles where id = auth.uid()), false);
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select active and role = 'admin' from public.profiles where id = auth.uid()), false);
+$$;
+
+-- Ny konto → profil. Aktiv bare hvis adressen er invitert.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare a public.allowed_emails;
+begin
+  select * into a from public.allowed_emails where email = lower(new.email);
+  insert into public.profiles (id, email, full_name, role, perms, active)
+  values (new.id, lower(new.email), coalesce(a.full_name, ''), coalesce(a.role, 'viewer'), coalesce(a.perms, '{}'::jsonb), a.email is not null)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Invitasjon av en adresse som allerede har (inaktiv) konto aktiverer den.
+create or replace function public.allowed_email_added() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.profiles set active = true, role = new.role, perms = new.perms,
+         full_name = case when full_name = '' then new.full_name else full_name end
+   where email = new.email and active = false;
+  return new;
+end $$;
+
+drop trigger if exists allowed_email_added on public.allowed_emails;
+create trigger allowed_email_added after insert on public.allowed_emails
+  for each row execute function public.allowed_email_added();
+
+-- Vern: bare brukeradministratorer kan endre rolle/tilganger/aktiv, og bare administrator kan gi eller endre administrator.
+create or replace function public.guard_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if; -- SQL Editor / serveren (eier) er betrodd
+  new.id := old.id;
+  new.email := old.email;
+  new.created_at := old.created_at;
+  if (new.role, new.perms, new.active) is distinct from (old.role, old.perms, old.active) then
+    if not public.has_perm('manage_users') then
+      raise exception 'Bare administratorer kan endre roller og tilganger.';
+    end if;
+    if (new.role = 'admin' or old.role = 'admin') and not public.is_admin() then
+      raise exception 'Bare en administrator kan gi eller endre administratortilgang.';
+    end if;
+    if old.id = auth.uid() and (not new.active or new.role <> old.role) then
+      raise exception 'Du kan ikke sperre deg selv eller endre din egen rolle.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists guard_profile on public.profiles;
+create trigger guard_profile before update on public.profiles
+  for each row execute function public.guard_profile();
+
+create or replace function public.guard_allowed() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op <> 'DELETE' then
+    new.email := lower(trim(new.email));
+    if auth.uid() is null then return new; end if; -- SQL Editor (første administrator)
+    new.invited_by := auth.uid();
+    if new.role = 'admin' and not public.is_admin() then
+      raise exception 'Bare en administrator kan invitere administratorer.';
+    end if;
+    return new;
+  end if;
+  return old;
+end $$;
+
+drop trigger if exists guard_allowed on public.allowed_emails;
+create trigger guard_allowed before insert or update on public.allowed_emails
+  for each row execute function public.guard_allowed();
+
+-- Valgfritt, men anbefalt: stopp kontoopprettelse for adresser som ikke er invitert.
+-- Aktiveres i Supabase: Authentication → Hooks → «Before User Created» → Postgres → public.hook_before_user_created
+create or replace function public.hook_before_user_created(event jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.allowed_emails where email = lower(event -> 'user' ->> 'email')) then
+    return '{}'::jsonb;
+  end if;
+  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'E-postadressen er ikke invitert.'));
+end $$;
+grant execute on function public.hook_before_user_created(jsonb) to supabase_auth_admin;
+revoke execute on function public.hook_before_user_created(jsonb) from authenticated, anon, public;
+
+-- ---------------------------------------------------------------------
+-- Anlegg (voller, trekasser, faste vegger)
+-- ---------------------------------------------------------------------
+create table if not exists public.facilities (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null check (char_length(name) between 1 and 120),
+  description  text not null default '' check (char_length(description) <= 400),
+  data         jsonb not null check (pg_column_size(data) < 1000000),
+  revision     int not null default 1,
+  archived     boolean not null default false,
+  created_by   uuid references auth.users(id) on delete set null,
+  updated_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------
+-- Stager og maler
+-- ---------------------------------------------------------------------
+create table if not exists public.stages (
+  id           uuid primary key default gen_random_uuid(),
+  kind         text not null default 'stage' check (kind in ('stage', 'template')),
+  title        text not null default '' check (char_length(title) <= 200),
+  summary      jsonb not null default '{}'::jsonb,
+  tags         text[] not null default '{}',
+  data         jsonb not null check (pg_column_size(data) < 2000000),
+  facility_id  uuid references public.facilities(id) on delete set null,
+  revision     int not null default 1,
+  archived     boolean not null default false,
+  created_by   uuid references auth.users(id) on delete set null,
+  updated_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists stages_updated_idx on public.stages (updated_at desc);
+
+create table if not exists public.stage_revisions (
+  stage_id  uuid not null references public.stages(id) on delete cascade,
+  revision  int not null,
+  data      jsonb not null,
+  title     text not null default '',
+  saved_at  timestamptz not null,
+  saved_by  uuid references auth.users(id) on delete set null,
+  primary key (stage_id, revision)
+);
+
+-- Felles: sett eier/tidspunkt ved innsetting.
+create or replace function public.stamp_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_by := auth.uid();
+  new.updated_by := auth.uid();
+  new.created_at := now();
+  new.updated_at := now();
+  if tg_table_name in ('stages', 'facilities') then new.revision := 1; new.archived := false; end if;
+  return new;
+end $$;
+
+-- Stager: tilgangskontroll per handling, versjonsnummer og historikk.
+create or replace function public.stage_before_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  mine boolean := old.created_by = auth.uid();
+  can_edit boolean;
+  can_archive boolean;
+  content_changed boolean;
+begin
+  can_edit := case when old.kind = 'template' then public.has_perm('edit_templates')
+                   else (mine and public.has_perm('edit_own')) or public.has_perm('edit_others') end;
+  can_archive := case when old.kind = 'template' then public.has_perm('delete_templates')
+                      else (mine and public.has_perm('delete_own')) or public.has_perm('delete_others') end;
+  content_changed := (new.data, new.title, new.kind, new.summary, new.tags, new.facility_id)
+                     is distinct from (old.data, old.title, old.kind, old.summary, old.tags, old.facility_id);
+
+  if new.archived is distinct from old.archived and not can_archive then
+    raise exception 'Du har ikke tilgang til å arkivere eller gjenopprette denne.';
+  end if;
+  if content_changed and not can_edit then
+    raise exception 'Du har ikke tilgang til å endre denne. Lagre som ny i stedet.';
+  end if;
+  if new.kind is distinct from old.kind and not public.has_perm('edit_templates') then
+    raise exception 'Du har ikke tilgang til å gjøre om stager til maler.';
+  end if;
+
+  new.id := old.id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  if content_changed then
+    insert into public.stage_revisions (stage_id, revision, data, title, saved_at, saved_by)
+    values (old.id, old.revision, old.data, old.title, old.updated_at, old.updated_by)
+    on conflict do nothing;
+    new.revision := old.revision + 1;
+    new.updated_at := now();
+    new.updated_by := auth.uid();
+  else
+    new.revision := old.revision;
+    new.updated_at := old.updated_at;
+    new.updated_by := old.updated_by;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists stages_insert on public.stages;
+create trigger stages_insert before insert on public.stages for each row execute function public.stamp_insert();
+drop trigger if exists stages_update on public.stages;
+create trigger stages_update before update on public.stages for each row execute function public.stage_before_update();
+
+create or replace function public.facility_before_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.id := old.id;
+  new.created_by := old.created_by;
+  new.created_at := old.created_at;
+  if (new.data, new.name, new.description) is distinct from (old.data, old.name, old.description) then
+    new.revision := old.revision + 1;
+  else
+    new.revision := old.revision;
+  end if;
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  return new;
+end $$;
+
+drop trigger if exists facilities_insert on public.facilities;
+create trigger facilities_insert before insert on public.facilities for each row execute function public.stamp_insert();
+drop trigger if exists facilities_update on public.facilities;
+create trigger facilities_update before update on public.facilities for each row execute function public.facility_before_update();
+
+-- ---------------------------------------------------------------------
+-- Stevner og skåring
+-- ---------------------------------------------------------------------
+create table if not exists public.matches (
+  id           uuid primary key default gen_random_uuid(),
+  name         text not null default 'Stevne' check (char_length(name) <= 120),
+  match_date   date,
+  stages       jsonb not null default '[]'::jsonb check (pg_column_size(stages) < 5000000),  -- låste kopier av stagene
+  competitors  jsonb not null default '[]'::jsonb,
+  archived     boolean not null default false,
+  created_by   uuid references auth.users(id) on delete set null,
+  updated_by   uuid references auth.users(id) on delete set null,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+
+create table if not exists public.match_entries (
+  id             uuid primary key default gen_random_uuid(),
+  match_id       uuid not null references public.matches(id) on delete cascade,
+  competitor_id  text not null,
+  stage_id       text not null,
+  data           jsonb not null,   -- { time, hits, pe, dnf, dq, note } – senere også rådata fra timer
+  entered_by     uuid references auth.users(id) on delete set null,
+  updated_at     timestamptz not null default now(),
+  unique (match_id, competitor_id, stage_id)
+);
+
+create or replace function public.touch_row() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'match_entries' then new.entered_by := auth.uid();
+  else
+    if tg_op = 'UPDATE' then new.created_by := old.created_by; new.created_at := old.created_at;
+    else new.created_by := auth.uid(); new.created_at := now(); end if;
+    new.updated_by := auth.uid();
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists matches_touch on public.matches;
+create trigger matches_touch before insert or update on public.matches for each row execute function public.touch_row();
+drop trigger if exists entries_touch on public.match_entries;
+create trigger entries_touch before insert or update on public.match_entries for each row execute function public.touch_row();
+
+-- ---------------------------------------------------------------------
+-- Radnivåsikkerhet (RLS)
+-- ---------------------------------------------------------------------
+alter table public.allowed_emails  enable row level security;
+alter table public.profiles        enable row level security;
+alter table public.facilities      enable row level security;
+alter table public.stages          enable row level security;
+alter table public.stage_revisions enable row level security;
+alter table public.matches         enable row level security;
+alter table public.match_entries   enable row level security;
+
+-- Ingenting for anonyme (ikke innloggede).
+revoke all on all tables in schema public from anon;
+
+-- Innloggede får tabelltilgang via Data API; hva de faktisk ser og kan endre
+-- styres av RLS-reglene under. Gis eksplisitt, så oppsettet virker selv om
+-- «Grant API access to new tables automatically» er slått av i prosjektet.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.allowed_emails, public.profiles, public.facilities, public.stages,
+  public.stage_revisions, public.matches, public.match_entries
+  to authenticated;
+
+do $$ declare r record; begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public'
+    and tablename in ('allowed_emails','profiles','facilities','stages','stage_revisions','matches','match_entries') loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+-- Invitasjoner: bare brukeradministratorer.
+create policy allowed_all on public.allowed_emails for all to authenticated
+  using (public.has_perm('manage_users')) with check (public.has_perm('manage_users'));
+
+-- Profiler: alle aktive ser navn og e-post; egen rad alltid. Endring av egen rad (navn) eller som administrator.
+create policy profiles_select on public.profiles for select to authenticated using (id = auth.uid() or public.is_active());
+create policy profiles_update on public.profiles for update to authenticated
+  using (id = auth.uid() or public.has_perm('manage_users')) with check (id = auth.uid() or public.has_perm('manage_users'));
+
+-- Anlegg
+create policy facilities_select on public.facilities for select to authenticated using (public.is_active());
+create policy facilities_insert on public.facilities for insert to authenticated with check (public.has_perm('manage_facilities'));
+create policy facilities_update on public.facilities for update to authenticated using (public.has_perm('manage_facilities')) with check (public.has_perm('manage_facilities'));
+create policy facilities_delete on public.facilities for delete to authenticated using (public.is_admin());
+
+-- Stager: alle aktive kan se og skrive ut. Oppretting etter type. Endring/arkivering kontrolleres i triggeren.
+create policy stages_select on public.stages for select to authenticated using (public.is_active());
+create policy stages_insert on public.stages for insert to authenticated with check (
+  (kind = 'stage' and public.has_perm('create_stages')) or (kind = 'template' and public.has_perm('edit_templates')));
+create policy stages_update on public.stages for update to authenticated using (public.is_active()) with check (public.is_active());
+create policy stages_delete on public.stages for delete to authenticated using (public.is_admin());
+create policy revisions_select on public.stage_revisions for select to authenticated using (public.is_active());
+
+-- Stevner
+create policy matches_select on public.matches for select to authenticated using (public.is_active());
+create policy matches_insert on public.matches for insert to authenticated with check (public.has_perm('run_matches'));
+create policy matches_update on public.matches for update to authenticated using (public.has_perm('run_matches')) with check (public.has_perm('run_matches'));
+create policy matches_delete on public.matches for delete to authenticated using (public.is_admin());
+create policy entries_select on public.match_entries for select to authenticated using (public.is_active());
+create policy entries_write on public.match_entries for all to authenticated using (public.has_perm('run_matches')) with check (public.has_perm('run_matches'));
+
+-- ---------------------------------------------------------------------
+-- Første administrator.
+-- BYTT UT adressen under med din egen før du kjører filen første gang.
+-- Logg deretter inn i appen med den adressen (du får kode på e-post).
+-- ---------------------------------------------------------------------
+insert into public.allowed_emails (email, full_name, role)
+values ('din.epost@example.com', 'Administrator', 'admin')
+on conflict (email) do nothing;

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>Røyktest – NROF Banebygger</title>
+<link rel="stylesheet" href="../css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"
+} }
+</script>
+<style>
+  body { overflow: auto; height: auto; }
+  #host2d, #host3d { position: fixed; left: 0; top: 0; width: 1000px; height: 700px; }
+  #host3d { left: 1000px; width: 400px; height: 300px; }
+  #out { position: relative; z-index: 10; background: #fff; margin-top: 720px; white-space: pre-wrap; font: 12px monospace; }
+</style>
+</head>
+<body>
+<div id="host2d"></div><div id="host3d"></div>
+<pre id="out">Kjører …</pre>
+<script type="module">
+const out = [];
+let fails = 0;
+const ok = (cond, name, extra = '') => { out.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' — ' + extra : '')); if (!cond) fails++; };
+const near = (a, b, t = 1e-3) => Math.abs(a - b) <= t;
+// OrbitControls kaster for syntetiske pekere (ingen ekte peker-ID) – ikke en feil i appen.
+window.addEventListener('error', (e) => { if (/setPointerCapture/.test(e.message)) return; out.push('UNCAUGHT ' + e.message); fails++; });
+try {
+  const { CATALOG, dims } = await import('../js/core/catalog.js');
+  const S = await import('../js/core/stage.js');
+  const { Snapper } = await import('../js/core/snap.js');
+  const { store } = await import('../js/core/store.js');
+  const { Editor } = await import('../js/editor.js');
+  const { Plan2D } = await import('../js/view/plan2d.js');
+  const { scoreEntry, results } = await import('../js/core/scoring.js');
+  const { checkStage } = await import('../js/core/rules.js');
+  const { briefHtml, scoreSheetHtml } = await import('../js/ui/print.js');
+  const { importLegacy, isLegacy } = await import('../js/core/legacy.js');
+  const { api } = await import('../js/data/api.js');
+  const { ulven11B, applyFacility } = await import('../js/ui/library.js');
+  const { bounds } = await import('../js/core/geometry.js');
+
+  // ---------- 1. Alle typer: lag, normaliser, footprint ----------
+  const st = S.newStage({ mode: 'combined' });
+  let n = 0;
+  for (const [type, c] of Object.entries(CATALOG)) {
+    try {
+      const it = S.makeItem(st, type, { x: 5 + (n % 10) * 2.5, y: 5 + Math.floor(n / 10) * 3 }, c.kind === 'line' ? { points: [{ x: 2, y: 2 + n * .3 }, { x: 6, y: 2 + n * .3 }, { x: 6, y: 4 + n * .3 }] } : { rot: 30 });
+      st.items.push(it);
+      const back = S.normalizeItem(JSON.parse(JSON.stringify(it)));
+      if (!back) throw new Error('normalizeItem ga null');
+      S.worldFootprint(st, it); S.worldAnchors(st, it); S.worldEdges(st, it); S.elevation(st, it);
+      n++;
+    } catch (e) { ok(false, 'type ' + type, e.message); }
+  }
+  ok(n === Object.keys(CATALOG).length, `alle ${n} objekttyper kan lages og normaliseres`);
+  ok(S.makeItem(st, 'full', { x: 0, y: 0 }, { weapon: 'pistol' }).weapon === 'pistol', 'makeItem beholder innsendt våpenvalg');
+  const round = S.normalizeStage(JSON.parse(JSON.stringify(st)));
+  ok(round.items.length === st.items.length, 'normalizeStage rundtur beholder alle objekter');
+
+  // ---------- 2. 2D ↔ 3D samsvar ----------
+  store.load(st);
+  const editor = new Editor(store, null);
+  let view3d = null;
+  try {
+    const { View3D } = await import('../js/view/view3d.js');
+    const THREE = await import('three');
+    view3d = new View3D(document.getElementById('host3d'), store, editor);
+    if (!view3d.ready) ok(true, '3D: WebGL mangler i testnettleseren – 3D-samsvar hoppet over');
+    else {
+      view3d.setActive(true);
+      let checked = 0; const bad = [];
+      for (const o of st.items) {
+        const c = CATALOG[o.type];
+        if (c.noFootprint || o.points || c.kind === 'line') continue;
+        const obj = view3d.cache.get(o.id)?.obj;
+        if (!obj) { bad.push(o.type + ': mangler'); continue; }
+        obj.updateMatrixWorld(true);
+        const b3 = new THREE.Box3().setFromObject(obj);
+        const fb = bounds(S.worldFootprint(st, o));
+        const d = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
+        checked++;
+        if (d > 0.12) bad.push(`${o.type} avvik ${d.toFixed(2)} m (3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
+      }
+      ok(!bad.length, `3D-modell innenfor 2D-fotavtrykk (±12 cm) for ${checked} objekter, rotert 30°`, bad.join('\n   '));
+      // Linjer: voll og vegglinje
+      const lineBad = [];
+      for (const o of st.items.filter((x) => x.points && ['berm', 'wallLine', 'holderTrack'].includes(x.type))) {
+        const obj = view3d.cache.get(o.id)?.obj; obj.updateMatrixWorld(true);
+        // Forventet: samme som 2D-streken (bredde d, rette ender, runde skjøter).
+        const b3 = new THREE.Box3().setFromObject(obj), { d } = dims(o), ex = [];
+        for (const [a, b] of S.segmentsOf(o)) { const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L * d / 2, ny = (b.x - a.x) / L * d / 2; ex.push({ x: a.x + nx, y: a.y + ny }, { x: a.x - nx, y: a.y - ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }); }
+        for (const p of o.points.slice(1, -1)) ex.push({ x: p.x - d / 2, y: p.y - d / 2 }, { x: p.x + d / 2, y: p.y + d / 2 });
+        const fb = bounds(ex);
+        const dd = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
+        if (dd > 0.12) lineBad.push(`${o.type} ${dd.toFixed(2)} m`);
+      }
+      ok(!lineBad.length, '3D-linjer (voll, vegg, trekasse) følger 2D-bredden', lineBad.join(', '));
+      ok(!!view3d.snapshot(400, 300), '3D-bilde (snapshot) kan lages');
+    }
+  } catch (e) { ok(false, '3D', e.stack); }
+
+  // ---------- 3. Snapping (motor) ----------
+  const s2 = S.newStage();
+  const A = S.makeItem(s2, 'wall', { x: 10, y: 10 });
+  s2.items.push(A);
+  const sn = new Snapper().build(s2);
+  const proj = (p) => ({ x: p.x * 40, y: p.y * 40 });
+  const wA = dims(A).w, dA = dims(A).d;
+  const corner = { x: 10 + wA / 2, y: 10 - dA / 2 };
+  const r1 = sn.point({ x: corner.x + 0.1, y: corner.y - 0.08 }, { project: proj });
+  ok(r1.kind === 'node' && near(r1.p.x, corner.x) && near(r1.p.y, corner.y), 'punkt nær hjørne snapper eksakt til hjørnet', JSON.stringify(r1));
+  const r2 = sn.point({ x: 10.3, y: 10 + dA / 2 + 0.1 }, { project: proj });
+  ok(r2.kind === 'edge' && near(r2.p.y, 10 + dA / 2), 'punkt nær kant snapper til kanten', JSON.stringify(r2));
+  const r3 = sn.point({ x: 3.1, y: 4.05 }, { project: proj });
+  ok(r3.kind === 'grid' && near(r3.p.x, 3) && near(r3.p.y, 4), 'rutenett-snapping', JSON.stringify(r3));
+
+  // ---------- 4. Snapping med mus i 2D (ekte hendelser) ----------
+  const s3 = S.newStage();
+  const W1 = S.makeItem(s3, 'wall', { x: 10, y: 10 }), W2 = S.makeItem(s3, 'wall', { x: 16, y: 12 });
+  s3.items.push(W1, W2);
+  store.load(s3);
+  const plan = new Plan2D(document.getElementById('host2d'), store, editor);
+  editor.views = [plan];
+  plan.fit();
+  const rect = plan.svg.getBoundingClientRect();
+  const scr = (p) => { const q = plan.project(p); return { x: rect.left + q.x, y: rect.top + q.y }; };
+  const fire = (el, type, at, extra = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, pointerType: 'mouse', ...extra }));
+  const w = dims(W1).w;
+  const want = { x: 10 + w, y: 10 }; // W2 rett inntil høyre ende av W1
+  const from = scr({ x: 16, y: 12 });
+  const to = scr({ x: want.x + 0.06, y: want.y + 0.05 });
+  const target = document.elementFromPoint(from.x, from.y);
+  fire(target, 'pointerdown', from);
+  for (let i = 1; i <= 6; i++) fire(plan.svg, 'pointermove', { x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 });
+  fire(plan.svg, 'pointerup', to);
+  const W2b = store.item(W2.id);
+  ok(near(W2b.x, want.x, 0.002) && near(W2b.y, want.y, 0.002), 'dra vegg inntil vegg i 2D: hjørnene snapper sammen', `x ${W2b.x} y ${W2b.y}, ønsket ${want.x} ${want.y}, scale ${plan.view.scale.toFixed(1)}`);
+  store.undo();
+  ok(near(store.item(W2.id).x, 16), 'angre setter flyttingen tilbake');
+  store.redo();
+  // Alt = uten snapping
+  store.undo();
+  const from2 = scr({ x: 16, y: 12 }), to2 = scr({ x: want.x + 0.06, y: want.y + 0.05 });
+  fire(document.elementFromPoint(from2.x, from2.y), 'pointerdown', from2, { altKey: true });
+  fire(plan.svg, 'pointermove', to2, { altKey: true }); fire(plan.svg, 'pointerup', to2, { altKey: true });
+  ok(!near(store.item(W2.id).x, want.x, 0.01), 'Alt + dra: ingen snapping', 'x ' + store.item(W2.id).x);
+  store.undo();
+  store.clearSelection();
+
+  // Snapping i 3D med de samme reglene.
+  if (view3d?.ready) {
+    view3d.setActive(true); view3d.topView(); view3d.controls.update(); view3d.camera.updateMatrixWorld(true);
+    const cv = view3d.renderer.domElement, cr = cv.getBoundingClientRect();
+    const s3d = (p) => { const q = view3d.project(p); return { x: cr.left + q.x, y: cr.top + q.y }; };
+    const f3 = s3d({ x: 16, y: 12, z: 1 }), t3 = s3d({ x: want.x + 0.06, y: want.y + 0.05, z: 1 });
+    const fireC = (type, at) => cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 2, pointerType: 'mouse' }));
+    fireC('pointerdown', f3);
+    for (let i = 1; i <= 6; i++) fireC('pointermove', { x: f3.x + (t3.x - f3.x) * i / 6, y: f3.y + (t3.y - f3.y) * i / 6 });
+    fireC('pointerup', t3);
+    const w3 = store.item(W2.id);
+    ok(near(w3.x, want.x, 0.002) && near(w3.y, want.y, 0.002), 'dra vegg inntil vegg i 3D: hjørnene snapper sammen', `x ${w3.x} y ${w3.y}`);
+    store.undo();
+    view3d.setActive(false);
+  }
+
+  // Tegne AO med klikk; siste punkt snapper til veggens hjørne.
+  editor.startDraw('ao');
+  const c1 = { x: 4, y: 20 }, c2 = { x: 8, y: 24 }, c3 = { x: 10 - w / 2 + 0.04, y: 10 + dims(W1).d / 2 + 0.03 };
+  for (const p of [c1, c2, c3]) { const q = scr(p); fire(plan.svg, 'pointerdown', q); fire(plan.svg, 'pointerup', q); }
+  editor.finishDrawing();
+  const ao = store.stage.items.find((o) => o.type === 'ao');
+  ok(ao && ao.points.length === 3 && near(ao.points[2].x, 10 - w / 2) && near(ao.points[2].y, 10 + dims(W1).d / 2), 'tegnet AO: punkt snapper til veggens hjørne', ao ? JSON.stringify(ao.points) : 'ingen AO');
+  ok(ao?.closed === true, 'AO er lukket');
+
+  // 2D-tegnet rektangel = fotavtrykk
+  const g = plan.svg.querySelector(`[data-id="${W1.id}"] rect`);
+  const m = g.getScreenCTM(), inv = plan.svg.getScreenCTM().inverse();
+  const pts = [[g.x.baseVal.value, g.y.baseVal.value], [g.x.baseVal.value + g.width.baseVal.value, g.y.baseVal.value + g.height.baseVal.value]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m).matrixTransform(inv));
+  const fb = bounds(S.worldFootprint(store.stage, store.item(W1.id)));
+  ok(near(Math.min(pts[0].x, pts[1].x), fb.minX, 0.01) && near(Math.max(pts[0].y, pts[1].y), fb.maxY, 0.01), '2D-rektangelet tegnes nøyaktig på fotavtrykket');
+
+  // NS sluppet på papp blir overlegg.
+  store.load(S.newStage());
+  editor.placeAt('full', { x: 10, y: 10 });
+  const T1 = store.stage.items[0];
+  editor.placeAt('ns', { x: 10.1, y: 10 });
+  const ns = store.stage.items.find((o) => o.type === 'ns');
+  ok(ns.parent === T1.id, 'NS sluppet på pappfigur festes som overlegg');
+  editor.placeAt('left', { x: 2, y: 2 });
+  editor.placeAt('left', { x: 3, y: 2 });
+  ok(store.stage.items.filter((o) => o.type === 'left').length === 1 && store.stage.items.find((o) => o.type === 'left').x === 3, 'bare én venstrebegrensning (flyttes)');
+  editor.placeAt('start', { x: 10, y: 25 });
+  const T1b = store.item(T1.id), stp = store.stage.items.find((o) => o.type === 'start');
+  editor.placeAt('full', { x: 14, y: 8 });
+  const T2 = store.stage.items[store.stage.items.length - 1];
+  ok(checkStage(store.stage).every((r) => r.ref !== '8.10' || !r.ids.includes(T2.id)), 'nytt mål vendes automatisk mot startposisjonen');
+
+  // ---------- 5. Skåring ----------
+  const tg = [{ key: 'a', scoring: 'paper3', required: 2 }, { key: 'b', scoring: 'self', required: 1 }, { key: 'n', scoring: 'ns' }, { key: 'c', scoring: 'paper2', required: 2 }];
+  const e1 = scoreEntry(tg, { time: 20, hits: { a: { A: 1, C: 1 }, b: { down: 1 }, c: { A: 2 } } });
+  ok(e1.penalty === 3 && e1.total === 23, 'skåring: A+C = 3 s', JSON.stringify(e1.lines));
+  const e2 = scoreEntry(tg, { time: 20, hits: { a: { A: 3, B: 2 }, b: { down: 0 }, n: { ns: true }, c: {} }, pe: 1 });
+  ok(e2.penalty === 0 + 10 + 10 + 20 + 10, 'skåring: beste treff teller, stål ikke falt, NS, 2 bom, PF', 'penalty ' + e2.penalty);
+  const e3 = scoreEntry(tg, { time: 20, hits: { a: { B: 1 } } });
+  ok(e3.lines.find((l) => l.key === 'a').sec === 11, 'skåring: B + 1 bom = 11 s');
+  const res = results([{ id: 's1', minShots: 10, targets: tg }], [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }], [{ competitorId: 'x', stageId: 's1', time: 30, hits: {} }, { competitorId: 'y', stageId: 's1', dnf: true }]);
+  ok(res[0].competitor.id === 'x' && res[1].per.s1 === res[0].per.s1 + 5, 'brutt øvelse = dårligste + 5 s', JSON.stringify(res.map((r) => r.per)));
+
+  // ---------- 6. Regler, brief, skjema ----------
+  const issues = checkStage(st);
+  ok(Array.isArray(issues) && issues.length > 0, 'regelkontroll kjører (' + issues.length + ' funn)');
+  const empty = checkStage(S.newStage());
+  ok(empty.some((r) => r.ref === '10.1') && empty.some((r) => r.text.includes('Ingen skytbare mål')), 'tom stage: kontrollen savner AO og mål');
+  const over = S.newStage({ mode: 'pistol' });
+  for (let i = 0; i < 26; i++) over.items.push(S.makeItem(over, 'full', { x: i, y: 5 }));
+  ok(checkStage(over).some((r) => r.level === 'error' && r.ref === '8.12'), '52 pistolskudd gir feil (maks 50, 8.12)');
+  store.load(st);
+  const svg = plan.exportSvg(1200).svg;
+  ok(svg.startsWith('<svg') && svg.length > 1000, 'baneskisse for utskrift');
+  ok(briefHtml(st, svg, { targets: true }).includes('Minimum antall skudd'), 'A4-brief lages');
+  ok(scoreSheetHtml(st).includes('Skåringsskjema'), 'skåringsskjema lages');
+
+  // ---------- 7. Anleggsmal ----------
+  store.load(S.newStage());
+  applyFacility(store, { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', data: ulven11B(30, 25) });
+  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2 && store.stage.meta.facility === 'Ulven 11B', 'Ulven 11B-mal legges inn som låst anleggslag');
+  applyFacility(store, { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', data: ulven11B(30, 25) });
+  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2, 'ny mal erstatter gammelt anleggslag');
+
+  // ---------- 8. Import fra gammel banebygger ----------
+  const legacy = { format: 'stagebygger-12', state: { bw: 30, bd: 20, title: 'Gammel', stageMode: 'rifle', layout11b: { strip: 2.25 }, items: [
+    { id: 'a1', type: 'full', x: 10, y: 8, rot: 0, label: 'T1' }, { id: 'a2', type: 'ns', x: 0.2, y: 0, parent: 'a1' }, { id: 'a3', type: 'barr', x: 15, y: 12, rot: 90, active: ['a'] },
+    { id: 'a4', type: 'ao', x: 0, y: 0, points: [{ x: 5, y: 15 }, { x: 10, y: 15 }, { x: 10, y: 19 }], closed: true }, { id: 'a5', type: 'xyz', x: 1, y: 1 } ] } };
+  ok(isLegacy(legacy), 'gammelt format gjenkjennes');
+  const imp = importLegacy(legacy);
+  ok(imp.stage.items.some((o) => o.type === 'berm') && imp.stage.items.some((o) => o.type === 'ns' && o.parent === 'a1') && imp.notes.some((x) => x.includes('xyz')), 'import: voll, NS-overlegg, ukjent type rapportert', imp.notes.join(' | '));
+
+  // ---------- 9. Lokal lagring med versjonskonflikt ----------
+  const saved = await api.saveStage({ kind: 'stage', stage: Object.assign(S.newStage(), { meta: { ...S.newStage().meta, title: 'Test' } }) });
+  const saved2 = await api.saveStage({ id: saved.id, baseRevision: saved.revision, kind: 'stage', stage: S.newStage() });
+  let conflict = false;
+  try { await api.saveStage({ id: saved.id, baseRevision: saved.revision, kind: 'stage', stage: S.newStage() }); } catch (e) { conflict = e.code === 'CONFLICT'; }
+  ok(saved2.revision === 2 && conflict, 'lagring øker versjon, gammel versjon gir konflikt');
+  ok((await api.revisions(saved.id)).length === 1, 'historikk tar vare på forrige versjon');
+  await api.deleteStage(saved.id);
+
+  // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------
+  const { CONFIG } = await import('../js/config.js');
+  const { SupabaseApi, friendly } = await import('../js/data/api.js');
+  const { renderLogin } = await import('../js/ui/login.js');
+  Object.assign(CONFIG, { supabaseUrl: 'http://127.0.0.1:9', supabaseAnonKey: 'test' });
+  const sb = new SupabaseApi();
+  await sb.init();
+  ok(!!sb.sb && sb.user === null, 'Supabase-klienten lastes, ingen bruker uten innlogging');
+  const host = document.createElement('div'); document.body.append(host);
+  renderLogin(host, sb);
+  ok(!!host.querySelector('#loginEmail') && host.textContent.includes('Send innloggingskode') && !/\bnull\b|undefined/.test(host.textContent), 'innloggingsskjerm vises (uten «null»)');
+  let msg = '';
+  try { await sb.sendCode('test@example.com'); } catch (e) { msg = e.message; }
+  ok(/kontakt|serveren/i.test(msg), 'nettverksfeil gir forståelig melding', msg);
+  ok(friendly({ message: 'new row violates row-level security policy' }).message.includes('ikke tilgang'), 'RLS-feil oversettes');
+  ok(friendly({ message: 'Signups not allowed for otp' }).message.includes('invitere'), 'ikke-invitert adresse forklares');
+  host.remove();
+} catch (e) { ok(false, 'testkjøring', e.stack); }
+document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');
+document.title = fails ? 'FAIL' : 'OK';
+</script>
+</body>
+</html>

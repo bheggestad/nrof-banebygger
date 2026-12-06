@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head><meta charset="utf-8"><title>Visuell sjekk – NROF Banebygger</title>
+<style>body { margin: 0; } iframe { width: 1500px; height: 900px; border: 0; display: block; }</style></head>
+<body>
+<!-- Åpner eksempelstagen og viser valgt dialog: ?show=print | score | brief -->
+<iframe id="f" src="../index.html?local=1&demo=1&view=2d"></iframe>
+<script type="module">
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f = document.getElementById('f');
+await new Promise((r) => f.addEventListener('load', r, { once: true }));
+const d = f.contentWindow.document;
+for (let i = 0; i < 100 && d.getElementById('app').hidden; i++) await sleep(50);
+await sleep(400);
+const show = new URLSearchParams(location.search).get('show');
+if (show === 'print' || show === 'score') {
+  d.getElementById('printBtn').click();
+  await sleep(300);
+  if (show === 'score') { const i = [...d.querySelectorAll('dialog[open] label.check')].find((l) => l.textContent.includes('Skåringsskjema')).querySelector('input'); i.checked = true; i.dispatchEvent(new Event('change')); await sleep(200); d.querySelector('.print-preview .sheet.score').scrollIntoView(); }
+}
+if (show === 'brief') d.querySelector('#sideTabs [data-tab="stage"]').click();
+if (show === 'checks') d.querySelector('#sideTabs [data-tab="checks"]').click();
+</script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+// Datalag med to motorer: Supabase (delt klubbibliotek) og lokal (nettleserens lagring, for testing).
+import { CONFIG } from '../config.js';
+import { totals } from '../core/stage.js';
+import { effectivePerms } from './perms.js';
+
+export function summaryOf(stage) {
+  const t = totals(stage);
+  return {
+    stageNo: stage.meta.stageNo || '', facility: stage.meta.facility || stage.facility?.name || '', range: stage.meta.range || '',
+    description: (stage.meta.description || '').slice(0, 400), mode: stage.mode,
+    minRifle: t.rifle, minPistol: t.pistol, minOptional: t.optional, minTotal: t.total, unresolved: t.unresolved.length,
+    targets: Object.values(t.counts).reduce((a, b) => a + b, 0),
+  };
+}
+
+class Conflict extends Error { constructor(m) { super(m); this.code = 'CONFLICT'; } }
+
+// ======================= Supabase =======================
+class SupabaseApi {
+  constructor() { this.mode = 'supabase'; this.user = null; this.names = new Map(); this.listeners = new Set(); }
+
+  async init() {
+    const { createClient } = await import('@supabase/supabase-js');
+    this.sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+    // supabase-js anbefaler ikke å kalle databasen direkte i denne tilbakekallingen (kan låse seg) – derfor setTimeout.
+    this.sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') this.recovery = true;
+      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+      setTimeout(async () => {
+        await this.#loadProfile(session);
+        for (const f of this.listeners) f(event);
+      }, 0);
+    });
+    const { data } = await this.sb.auth.getSession();
+    await this.#loadProfile(data.session);
+  }
+  onAuth(f) { this.listeners.add(f); }
+
+  async #loadProfile(session) {
+    if (!session?.user) { this.user = null; return; }
+    const { data, error } = await this.sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+    if (error) console.warn(error);
+    this.user = data ? { ...data, email: data.email || session.user.email } : { id: session.user.id, email: session.user.email, role: 'viewer', active: false, perms: {} };
+    this.user.can = effectivePerms(this.user);
+  }
+
+  // --- Innlogging ---
+  async sendCode(email) {
+    const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+    if (error) throw friendly(error);
+  }
+  async verifyCode(email, token) { const { error } = await this.sb.auth.verifyOtp({ email, token, type: 'email' }); if (error) throw friendly(error); }
+  async passwordLogin(email, password) { const { error } = await this.sb.auth.signInWithPassword({ email, password }); if (error) throw friendly(error); }
+  async setPassword(password) { const { error } = await this.sb.auth.updateUser({ password }); if (error) throw friendly(error); this.recovery = false; }
+  async resetPassword(email) { const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw friendly(error); }
+  async signOut() { await this.sb.auth.signOut(); this.user = null; }
+  async updateMyName(full_name) { const { error } = await this.sb.from('profiles').update({ full_name }).eq('id', this.user.id); if (error) throw friendly(error); this.user.full_name = full_name; }
+
+  // --- Navn ---
+  async memberNames() {
+    const { data } = await this.sb.from('profiles').select('id, email, full_name');
+    for (const p of data || []) this.names.set(p.id, p.full_name || p.email);
+    return this.names;
+  }
+  name(id) { return this.names.get(id) || 'Ukjent'; }
+
+  // --- Stager og maler ---
+  async listStages() {
+    const { data, error } = await this.sb.from('stages').select('id, kind, title, summary, tags, created_by, updated_by, created_at, updated_at, revision, archived, facility_id').order('updated_at', { ascending: false }).limit(2000);
+    if (error) throw friendly(error);
+    await this.memberNames();
+    return data;
+  }
+  async getStage(id) { const { data, error } = await this.sb.from('stages').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
+  async saveStage({ id, baseRevision, kind, stage, facilityId }) {
+    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null };
+    if (!id) {
+      const { data, error } = await this.sb.from('stages').insert({ ...row, created_by: this.user.id, updated_by: this.user.id }).select().single();
+      if (error) throw friendly(error);
+      return data;
+    }
+    const { data, error } = await this.sb.from('stages').update({ ...row, updated_by: this.user.id }).eq('id', id).eq('revision', baseRevision).select();
+    if (error) throw friendly(error);
+    if (!data.length) throw new Conflict('Stagen er endret av noen andre siden du åpnet den. Dine endringer er beholdt – lagre som ny stage, eller åpne siste versjon.');
+    return data[0];
+  }
+  async archiveStage(id, archived) { const { error } = await this.sb.from('stages').update({ archived }).eq('id', id); if (error) throw friendly(error); }
+  async deleteStage(id) { const { error } = await this.sb.from('stages').delete().eq('id', id); if (error) throw friendly(error); }
+  async revisions(id) { const { data, error } = await this.sb.from('stage_revisions').select('revision, saved_at, saved_by').eq('stage_id', id).order('revision', { ascending: false }); if (error) throw friendly(error); return data; }
+  async getRevision(id, revision) { const { data, error } = await this.sb.from('stage_revisions').select('data').eq('stage_id', id).eq('revision', revision).single(); if (error) throw friendly(error); return data.data; }
+
+  // --- Anlegg ---
+  async listFacilities() { const { data, error } = await this.sb.from('facilities').select('id, name, description, revision, archived, updated_at, updated_by').order('name'); if (error) throw friendly(error); return data; }
+  async getFacility(id) { const { data, error } = await this.sb.from('facilities').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
+  async saveFacility({ id, baseRevision, name, description, data: payload }) {
+    const row = { name, description, data: payload, updated_by: this.user.id };
+    if (!id) { const { data, error } = await this.sb.from('facilities').insert({ ...row, created_by: this.user.id }).select().single(); if (error) throw friendly(error); return data; }
+    const { data, error } = await this.sb.from('facilities').update(row).eq('id', id).eq('revision', baseRevision).select();
+    if (error) throw friendly(error);
+    if (!data.length) throw new Conflict('Anlegget er endret av noen andre. Last inn på nytt.');
+    return data[0];
+  }
+  async archiveFacility(id, archived) { const { error } = await this.sb.from('facilities').update({ archived }).eq('id', id); if (error) throw friendly(error); }
+
+  // --- Brukere (admin) ---
+  async profiles() { const { data, error } = await this.sb.from('profiles').select('*').order('email'); if (error) throw friendly(error); return data; }
+  async updateProfile(id, patch) { const { error } = await this.sb.from('profiles').update(patch).eq('id', id); if (error) throw friendly(error); }
+  async allowed() { const { data, error } = await this.sb.from('allowed_emails').select('*').order('email'); if (error) throw friendly(error); return data; }
+  async upsertAllowed(row) { const { error } = await this.sb.from('allowed_emails').upsert({ ...row, email: row.email.trim().toLowerCase(), invited_by: this.user.id }); if (error) throw friendly(error); }
+  async removeAllowed(email) { const { error } = await this.sb.from('allowed_emails').delete().eq('email', email); if (error) throw friendly(error); }
+  /** Sender innloggingskode/lenke til en invitert adresse (oppretter kontoen ved første gang). */
+  async invite(email) { const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }); if (error) throw friendly(error); }
+
+  // --- Stevner og skåring ---
+  async listMatches() { const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by').order('match_date', { ascending: false }); if (error) throw friendly(error); return data; }
+  async getMatch(id) { const { data, error } = await this.sb.from('matches').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
+  async saveMatch(m) {
+    const row = { name: m.name, match_date: m.match_date || null, stages: m.stages, competitors: m.competitors, archived: !!m.archived };
+    if (!m.id) { const { data, error } = await this.sb.from('matches').insert({ ...row, created_by: this.user.id }).select().single(); if (error) throw friendly(error); return data; }
+    const { data, error } = await this.sb.from('matches').update(row).eq('id', m.id).select().single(); if (error) throw friendly(error); return data;
+  }
+  async entries(matchId) { const { data, error } = await this.sb.from('match_entries').select('*').eq('match_id', matchId); if (error) throw friendly(error); return data; }
+  async saveEntry(e) {
+    const { data, error } = await this.sb.from('match_entries').upsert({ match_id: e.match_id, competitor_id: e.competitor_id, stage_id: e.stage_id, data: e.data, entered_by: this.user.id }, { onConflict: 'match_id,competitor_id,stage_id' }).select().single();
+    if (error) throw friendly(error); return data;
+  }
+  async deleteEntry(id) { const { error } = await this.sb.from('match_entries').delete().eq('id', id); if (error) throw friendly(error); }
+}
+
+// ======================= Lokal =======================
+const KEY = 'nrof-banebygger-db-v1';
+class LocalApi {
+  constructor() {
+    this.mode = 'local';
+    this.user = { id: 'local-admin', email: 'lokal@bruker', full_name: 'Lokal bruker', role: 'admin', active: true, perms: {} };
+    this.user.can = effectivePerms(this.user);
+    this.listeners = new Set();
+  }
+  async init() {}
+  onAuth(f) { this.listeners.add(f); }
+  #db() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
+  #save(db) { localStorage.setItem(KEY, JSON.stringify(db)); }
+  #table(db, t) { return (db[t] ||= []); }
+  #id() { return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2); }
+  async memberNames() { return new Map([[this.user.id, this.user.full_name]]); }
+  name(id) { return id === this.user.id ? this.user.full_name : 'Ukjent'; }
+  async signOut() {}
+  async updateMyName(n) { this.user.full_name = n; }
+
+  async listStages() { return this.#table(this.#db(), 'stages').map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+  async getStage(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); if (!r) throw new Error('Finner ikke stagen.'); return r; }
+  async saveStage({ id, baseRevision, kind, stage, facilityId }) {
+    const db = this.#db(), rows = this.#table(db, 'stages'), now = new Date().toISOString();
+    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, updated_by: this.user.id, updated_at: now };
+    let out;
+    if (!id) { out = { id: this.#id(), ...row, created_by: this.user.id, created_at: now, revision: 1, archived: false }; rows.push(out); }
+    else {
+      const cur = rows.find((r) => r.id === id);
+      if (!cur || cur.revision !== baseRevision) throw new Conflict('Stagen er endret siden du åpnet den.');
+      this.#table(db, 'revisions').push({ stage_id: id, revision: cur.revision, data: cur.data, saved_at: cur.updated_at, saved_by: cur.updated_by });
+      Object.assign(cur, row, { revision: cur.revision + 1 });
+      out = cur;
+    }
+    this.#save(db);
+    return out;
+  }
+  async archiveStage(id, archived) { const db = this.#db(); const r = this.#table(db, 'stages').find((s) => s.id === id); if (r) r.archived = archived; this.#save(db); }
+  async deleteStage(id) { const db = this.#db(); db.stages = this.#table(db, 'stages').filter((s) => s.id !== id); this.#save(db); }
+  async revisions(id) { return this.#table(this.#db(), 'revisions').filter((r) => r.stage_id === id).map(({ data, ...r }) => r).sort((a, b) => b.revision - a.revision); }
+  async getRevision(id, rev) { return this.#table(this.#db(), 'revisions').find((r) => r.stage_id === id && r.revision === rev)?.data; }
+
+  async listFacilities() { return this.#table(this.#db(), 'facilities').map(({ data, ...r }) => r).sort((a, b) => a.name.localeCompare(b.name, 'nb')); }
+  async getFacility(id) { return this.#table(this.#db(), 'facilities').find((f) => f.id === id); }
+  async saveFacility({ id, baseRevision, name, description, data }) {
+    const db = this.#db(), rows = this.#table(db, 'facilities'), now = new Date().toISOString();
+    let out;
+    if (!id) { out = { id: this.#id(), name, description, data, revision: 1, archived: false, created_by: this.user.id, updated_by: this.user.id, updated_at: now }; rows.push(out); }
+    else { out = rows.find((r) => r.id === id); if (!out || out.revision !== baseRevision) throw new Conflict('Anlegget er endret.'); Object.assign(out, { name, description, data, revision: out.revision + 1, updated_at: now }); }
+    this.#save(db);
+    return out;
+  }
+  async archiveFacility(id, archived) { const db = this.#db(); const r = this.#table(db, 'facilities').find((s) => s.id === id); if (r) r.archived = archived; this.#save(db); }
+
+  async profiles() { return [this.user]; }
+  async updateProfile() { throw new Error('Brukeradministrasjon krever Supabase (se README).'); }
+  async allowed() { return []; }
+  async upsertAllowed() { throw new Error('Brukeradministrasjon krever Supabase (se README).'); }
+  async removeAllowed() {}
+  async invite() { throw new Error('Invitasjoner krever Supabase (se README).'); }
+
+  async listMatches() { return this.#table(this.#db(), 'matches').map(({ stages, competitors, ...r }) => r); }
+  async getMatch(id) { return this.#table(this.#db(), 'matches').find((m) => m.id === id); }
+  async saveMatch(m) {
+    const db = this.#db(), rows = this.#table(db, 'matches'), now = new Date().toISOString();
+    let out = m.id && rows.find((r) => r.id === m.id);
+    if (!out) { out = { ...m, id: this.#id(), created_by: this.user.id, updated_at: now }; rows.push(out); } else Object.assign(out, m, { updated_at: now });
+    this.#save(db);
+    return out;
+  }
+  async entries(matchId) { return this.#table(this.#db(), 'entries').filter((e) => e.match_id === matchId); }
+  async saveEntry(e) {
+    const db = this.#db(), rows = this.#table(db, 'entries');
+    let out = rows.find((r) => r.match_id === e.match_id && r.competitor_id === e.competitor_id && r.stage_id === e.stage_id);
+    if (!out) { out = { id: this.#id(), ...e }; rows.push(out); } else out.data = e.data;
+    out.updated_at = new Date().toISOString();
+    this.#save(db);
+    return out;
+  }
+  async deleteEntry(id) { const db = this.#db(); db.entries = this.#table(db, 'entries').filter((e) => e.id !== id); this.#save(db); }
+}
+
+function friendly(err) {
+  const m = String(err?.message || err);
+  let text = m;
+  if (/row-level security|permission denied|violates row-level/i.test(m)) text = 'Du har ikke tilgang til denne handlingen.';
+  else if (/Signups not allowed|not allowed for otp|User not found/i.test(m)) text = 'E-postadressen er ikke registrert. Be en administrator om å invitere deg.';
+  else if (/Token has expired|invalid/i.test(m) && /otp|token/i.test(m)) text = 'Koden er ugyldig eller utløpt. Be om en ny kode.';
+  else if (/Invalid login credentials/i.test(m)) text = 'Feil e-post eller passord.';
+  else if (/rate limit|too many/i.test(m)) text = 'For mange forsøk. Vent litt og prøv igjen.';
+  else if (/Failed to fetch|NetworkError/i.test(m)) text = 'Får ikke kontakt med serveren. Sjekk nettforbindelsen. Arbeidet ditt er beholdt.';
+  const e = new Error(text);
+  e.raw = m;
+  return e;
+}
+
+// Tester og lokal utprøving: ?local=1 (eller testsidene) tvinger lokal modus – bare på egen maskin.
+const onLocalhost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const forceLocal = onLocalhost && (/[?&](local|test)=1\b/.test(location.search) || location.pathname.includes('/tests/'));
+export const api = CONFIG.supabaseUrl && CONFIG.supabaseAnonKey && !forceLocal ? new SupabaseApi() : new LocalApi();
+export { SupabaseApi, LocalApi, friendly };
