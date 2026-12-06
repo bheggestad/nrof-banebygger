@@ -75,11 +75,12 @@ Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan l
 
 ## Publisering (GitHub Pages)
 
-> Venter til du har gått gjennom løsningen.
+Appen ligger på <https://bheggestad.github.io/nrof-banebygger/> (repo: <https://github.com/bheggestad/nrof-banebygger>).
 
-1. Opprett et repo på GitHub og last opp innholdet i `Claude/` (ikke `Copilot/`).
-2. Settings → Pages → Deploy from a branch → `main` / root.
-3. Legg Pages-adressen inn som Site URL og Redirect URL i Supabase (steg 3 over).
+1. Repoet inneholder bare `Claude/`-mappen (ikke `Copilot/`, og ikke reglementet – se `.gitignore`).
+2. Settings → Pages → Deploy from a branch → `main` / `/ (root)`.
+3. I Supabase (steg 3 over): Site URL = `https://bheggestad.github.io/nrof-banebygger/`, og Redirect URLs = samme adresse + `http://localhost:8000/`.
+4. Endringer publiseres ved å committe og pushe til `main`. Siden oppdateres etter et minutt eller to.
 
 ## Import fra den gamle banebyggeren
 
