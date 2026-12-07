@@ -1,6 +1,6 @@
 // Sidepaneler: palett, egenskaper, stage/brief, regelkontroll og måloversikt.
-import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
-import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf } from '../core/stage.js';
+import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, DRONE_ROLES, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
+import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf, retype } from '../core/stage.js';
 import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
 import { FIG_COLORS } from '../core/figures.js';
@@ -23,7 +23,7 @@ export function buildPalette(host, editor) {
     for (const [cat, title] of CATEGORIES) {
       const types = Object.entries(CATALOG).filter(([, c]) => c.cat === cat && !c.hidden && (!q || c.name.toLowerCase().includes(q)));
       if (!types.length) continue;
-      const det = h('details.pal-group', { open: !['anlegg', 'oppgave'].includes(cat) || !!q }, h('summary', { text: title }));
+      const det = h('details.pal-group', { open: cat !== 'anlegg' || !!q }, h('summary', { text: title }));
       const grid = h('div.pal-grid');
       for (const [type, c] of types) {
         const how = c.kind === 'line' ? 'Klikk, og klikk punkter i skissen. Dobbeltklikk eller Enter avslutter.' : 'Klikk og plasser i skissen, eller dra inn.';
@@ -94,8 +94,10 @@ export function renderProps(host, store, editor) {
   if (o.locked) host.append(h('p.notice', { text: o.gen === 'site' ? 'Vollen lages fra banetypen. Endre størrelse og type under Stage-fanen → Bane.' : 'Objektet er låst. Lås opp for å endre plassering eller form.' }));
   if (c.tip) host.append(h('p.tip', { text: c.tip }));
   host.append(field('Navn / nummer', text(o.label, (v) => upd((x) => (x.label = v.slice(0, 60)), 'label'), { max: 60 })));
-  host.append(field('Forklaring (vises i briefen)', text(o.note, (v) => upd((x) => (x.note = v.slice(0, 300)), 'note'), { area: true, rows: 2, max: 300 })));
+  host.append(field(c.taskPoint ? 'Hva skal gjøres (vises i briefen)' : 'Forklaring (vises i briefen)', text(o.note, (v) => upd((x) => (x.note = v.slice(0, 300)), 'note'), { area: true, rows: 2, max: 300, placeholder: o.type === 'm72' ? 'F.eks. Ta M72 fra kassen, simuler avfyring mot kjøretøyet.' : c.taskPoint ? 'F.eks. Observer dronen og meld retning.' : '' })));
 
+  if (c.drone) host.append(droneBox(o, c, upd));
+  if (c.taskPoint) host.append(taskBox(o, upd));
   if (c.scoring) host.append(targetBox(o, store, upd));
   if (c.colors) host.append(colorField(o, upd));
   if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
@@ -110,7 +112,7 @@ export function renderProps(host, store, editor) {
       host.append(row, h('small.hint', { text: 'Stolper settes i hvert knekkpunkt og på lange strekk. Der det allerede står en kjegle, brukes den.' }));
     }
     if (o.type === 'transport') {
-      const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'propRifle', 'propPistol', 'm72', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
+      const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'propRifle', 'propPistol', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Gjenstand som flyttes fra A til B', select(opts, o.carried || '', (v) => upd((x) => (v ? (x.carried = v) : delete x.carried)))));
     }
     if (c.supports) host.append(trackBox(o, c, upd));
@@ -251,6 +253,33 @@ function tiltField(o, store, upd) {
 }
 
 /** Figurfarge: brun papp (standard) eller grønn. */
+/** Dronen: samme objekt kan være mål, oppgave eller rekvisitt. */
+function droneBox(o, c, upd) {
+  const box = h('fieldset.box', {}, h('legend', { text: 'Drone' }));
+  const seg = h('div.seg', { role: 'group', 'aria-label': 'Bruk dronen som' }, ...DRONE_ROLES.map(([role, l, type]) => h('button' + (c.drone === role ? '.on' : ''), {
+    type: 'button', 'aria-pressed': String(c.drone === role), text: l, disabled: o.locked,
+    onclick: () => upd((x, s) => retype(s, x, type)),
+  })));
+  box.append(h('div.field', {}, h('label', { text: 'Bruk som' }), seg));
+  if (c.drone === 'target') {
+    // Høyden på galgen (h) følger dronen, så navnelapp og fotavtrykk stemmer.
+    const hi = num(o.hang ?? 1.6, { min: 0.3, max: 4, step: 0.1, onchange: (v) => upd((x) => { if (v == null) { delete x.hang; delete x.h; } else { x.hang = clamp(v, 0.3, 4); x.h = Math.round((x.hang + 0.7) * 100) / 100; } }, 'hang') });
+    hi.disabled = o.locked;
+    box.append(field('Dronens høyde over bakken (m)', hi, 'Dronen henger i en galge. Galgen blir høy nok automatisk.'));
+  }
+  box.append(h('small.hint', { text: { target: 'Mål: telles som selvanviser – dronen må falle for å telle.', task: 'Oppgave: beskriv hva skytteren skal gjøre, og sett eventuelt tidstillegg.', prop: 'Rekvisitt: dronen ligger på bakken, uten oppgave eller skåring.' }[c.drone] }));
+  return box;
+}
+
+/** Oppgavepunkt: valgfritt tidstillegg hvis oppgaven ikke utføres (føres på skåringsskjemaet). */
+function taskBox(o, upd) {
+  const box = h('fieldset.box', {}, h('legend', { text: 'Oppgave' }));
+  const pi = num(o.penalty || '', { min: 0, max: 120, step: 1, onchange: (v) => upd((x) => (v ? (x.penalty = Math.round(clamp(v, 0, 120))) : delete x.penalty), 'penalty') });
+  pi.placeholder = 'ingen';
+  box.append(field('Tidstillegg hvis ikke utført (s)', pi, o.penalty > 0 ? 'Får egen kolonne på skåringsskjemaet og i skåringen.' : 'Tomt = ingen tillegg. Skriv oppgaven i feltet «Hva skal gjøres» over.'));
+  return box;
+}
+
 function colorField(o, upd) {
   const cur = o.color === 'green' ? 'green' : 'brown';
   const seg = h('div.seg', { role: 'group' }, ...[['brown', 'Brun papp'], ['green', 'Grønn']].map(([v, l]) => h('button' + (cur === v ? '.on' : ''), {

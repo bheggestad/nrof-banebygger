@@ -43,6 +43,14 @@ try {
   ok(await wait(() => $('#side .props-head')), 'plassert helfigur, egenskaper vises');
   ok($('#side').textContent.includes('Våpen og treffkrav'), 'egenskaper viser treffkrav');
 
+  // Drone: plasser som mål, bytt til oppgave i egenskapene
+  click(pal('Droneskive'));
+  ptr(svg, 'pointerdown', r.left + 220, r.top + 220); ptr(svg, 'pointerup', r.left + 220, r.top + 220);
+  ok(await wait(() => $('#side .props-head')?.textContent.includes('Droneskive')), 'droneskive plassert fra paletten');
+  click(btnText($('#side'), 'Oppgave'));
+  ok(await wait(() => $('#side .props-head')?.textContent.includes('Drone-oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'drone byttet til oppgave i egenskapene');
+  ok($$('.pal').some((b) => b.querySelector('span')?.textContent === 'M72-oppgave' && b.closest('details').open), 'M72-oppgave finnes i paletten (gruppen er åpen)');
+
   // Tegn AO
   click(pal('AO (operasjonsområde)') || $$('.pal').find((b) => b.textContent.includes('AO')));
   for (const [x, y] of [[300, 600], [500, 600], [500, 700]]) { ptr(svg, 'pointerdown', r.left + x, r.top + y); ptr(svg, 'pointerup', r.left + x, r.top + y); }

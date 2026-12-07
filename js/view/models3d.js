@@ -89,7 +89,20 @@ function signTexture(text, bg, fg = '#ffffff', border = true) {
     x.fillStyle = bg; x.fillRect(0, 0, W, H);
     if (border) { x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(9, 9, W - 18, H - 18); }
     x.fillStyle = fg; x.font = '700 84px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const fit = Math.min(84, Math.floor(84 * (W - 26) / Math.max(1, x.measureText(text).width)));
+    x.font = `700 ${fit}px Arial, sans-serif`;
     x.fillText(text, W / 2, H / 2 + 5);
+  }));
+}
+/** Oppgaveskilt med drone-piktogram (hvitt på lilla). */
+function droneSignTexture() {
+  return cachedTex('sign:drone', () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = C.purple; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineCap = 'round';
+    x.lineWidth = 9; x.beginPath(); x.moveTo(30, 34); x.lineTo(98, 94); x.moveTo(98, 34); x.lineTo(30, 94); x.stroke();
+    x.lineWidth = 6;
+    for (const [cx, cy] of [[30, 34], [98, 34], [30, 94], [98, 94]]) { x.beginPath(); x.arc(cx, cy, 15, 0, Math.PI * 2); x.stroke(); }
+    x.beginPath(); x.roundRect(50, 46, 28, 36, 9); x.fill();
   }));
 }
 function numberTexture(n) {
@@ -600,12 +613,31 @@ function ammoCan(o) {
   g.add(box(w * .05, h * .32, d * .5, null, w * .49, h * .55, 0, mat('#4a5238', { roughness: .6, metalness: .3 })));
   return g;
 }
+/**
+ * Oppgavepunkt: lilla skilt på en stake. Store punkter (M72, drone) står i en malt rute på bakken
+ * med pil i skuddretningen (fronten), som startposisjonen.
+ */
 function task(o) {
-  const { w, d, h } = dims(o);
-  const g = new THREE.Group();
+  const c = CATALOG[o.type], { w, d, h } = dims(o);
+  const g = new THREE.Group(), big = w >= .5;
+  const face = c.sign === 'drone' ? droneSignTexture() : signTexture(c.sign || '?', C.purple, '#ffffff', false);
+  const front = mat('#ffffff', { map: face }), side = mat(C.purple);
+  if (big) {
+    const paint = mat('#7a63b8', { roughness: .9 }), t = .04;
+    for (const [bw, bd, x, z] of [[w, t, 0, d / 2 - t / 2], [w, t, 0, -d / 2 + t / 2], [t, d, w / 2 - t / 2, 0], [t, d, -w / 2 + t / 2, 0]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), paint); m.rotation.x = -Math.PI / 2; m.position.set(x, .004, z); m.receiveShadow = true; g.add(m);
+    }
+    const s = new THREE.Shape([[0, .36], [.2, .12], [.07, .12], [.07, -.1], [-.07, -.1], [-.07, .12], [-.2, .12]].map(([x, y]) => new THREE.Vector2(x * w, -y * d)));
+    const arrow = new THREE.Mesh(new THREE.ShapeGeometry(s), paint);
+    arrow.rotation.x = -Math.PI / 2; arrow.position.y = .005; arrow.receiveShadow = true; g.add(arrow);
+    // Staken står bakerst i ruta; skiltet har tekst på begge sider.
+    g.add(box(.045, h - .02, .045, C.wood, 0, 0, -d / 2 + .06));
+    const sw = Math.min(.36, w * .6), sign = shade(new THREE.Mesh(new THREE.BoxGeometry(sw, sw, .015), [side, side, side, side, front, front]));
+    sign.position.set(0, h - sw / 2, -d / 2 + .06 - .03); g.add(sign);
+    return g;
+  }
   g.add(box(w * .9, .02, d * .9, '#5a4a80'));
   g.add(box(.03, h * .55, .03, C.wood, 0, .02, 0));
-  const front = mat('#ffffff', { map: signTexture('?', '#66529a', '#ffffff', false) }), side = mat(C.purple);
   const s = shade(new THREE.Mesh(new THREE.BoxGeometry(w * .8, h * .4, .02), [side, side, side, side, front, side]));
   s.position.set(0, h - h * .2, .01);
   g.add(s);
@@ -635,14 +667,22 @@ function handGrenade(o) {
   g.scale.set(w / .08, h / .105, d / .08);
   return g;
 }
-function m72(o) {
-  const { w, d, h } = dims(o);
-  const g = new THREE.Group(), r = Math.min(d, h) * .42;
-  const tube = cyl(r, r, w * .92, null, 0, 0, 0, 20, mat('#6d7752', { roughness: .7 }));
-  tube.rotation.z = Math.PI / 2; tube.position.set(0, r, 0); g.add(tube);
-  for (const x of [-w / 2 + .03, w / 2 - .03]) { const cap = cyl(r * 1.15, r * 1.15, .06, null, 0, 0, 0, 20, mat('#4c5438', { roughness: .7 })); cap.rotation.z = Math.PI / 2; cap.position.set(x, r, 0); g.add(cap); }
-  for (const x of [-w * .18, w * .14]) { const b = cyl(r * 1.08, r * 1.08, .025, null, 0, 0, 0, 20, mat('#3c4230')); b.rotation.z = Math.PI / 2; b.position.set(x, r, 0); g.add(b); }
-  g.add(box(.05, .03, .03, '#3c4230', -w * .05, r * 1.9, 0));
+/** Droneskive: drone som henger i en tynn line fra en tregalge (stolpe bak, arm fram over midten). */
+function droneTarget(o) {
+  const { w, d } = dims(o);
+  const hang = o.hang ?? 1.6, g = new THREE.Group();
+  const top = Math.max(1.0, hang + .55), pz = -d / 2 + .05;
+  // Firkantet fotramme av lekter (stabil, og fyller fotavtrykket i 2D).
+  const fw = w * .96, fd = d * .96, t = .06;
+  g.add(box(fw, .03, t, C.woodDark, 0, 0, fd / 2 - t / 2), box(fw, .03, t, C.woodDark, 0, 0, -fd / 2 + t / 2));
+  g.add(box(t, .03, fd - 2 * t, C.woodDark, fw / 2 - t / 2, 0, 0), box(t, .03, fd - 2 * t, C.woodDark, -fw / 2 + t / 2, 0, 0));
+  g.add(box(fw - 2 * t, .03, t, C.woodDark, 0, .03, pz));
+  g.add(box(.05, top, .05, C.wood, 0, 0, pz));
+  g.add(box(.045, .045, -pz + .03, C.wood, 0, top - .045, pz / 2 + .015));
+  g.add(beam([0, top - .35, pz], [0, top - .03, pz + .3], .03, .022, C.wood)); // skråstag
+  const body = drone({ type: 'drone' });
+  body.position.y = hang; g.add(body);
+  g.add(box(.004, top - .045 - (hang + .09), .004, '#202326', 0, hang + .09, 0)); // line
   return g;
 }
 function drone(o) {
@@ -708,7 +748,7 @@ const builders = {
   bench, table: (o) => furniture(o, false), chair: (o) => furniture(o, true),
   barrel: (o) => stack(o, () => barrelUnit(o)), tire: (o) => stack(o, () => tireUnit(o)), sandbag: (o) => stack(o, () => sandbagUnit(o)),
   car: amarok,
-  ammo: ammoCan, task, grenadeArea, handGrenade, m72, drone,
+  ammo: ammoCan, task, m72: task, droneTask: task, grenadeArea, handGrenade, drone, droneTarget,
   magPistol: (o) => magazine(o, false), magRifle: (o) => magazine(o, true),
   propRifle: (o) => prop(o), propPistol: (o) => prop(o),
   text: () => new THREE.Group(),

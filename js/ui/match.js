@@ -160,15 +160,18 @@ async function openMatch(host, api, id, startTab = 'score') {
     const body = h('tbody');
     for (const t of stage.targets) {
       const hv = (data.hits[t.key] ||= {});
-      const tr = h('tr', {}, h('td', {}, h('strong', { text: t.label }), h('small.muted', { text: ' ' + (t.scoring === 'ns' ? 'No Shoot' : t.scoring === 'self' ? 'Stål/selvanviser' : 'Papp') })), h('td', { text: t.scoring === 'ns' ? '–' : String(t.required) }));
+      const kind = { ns: 'No Shoot', self: 'Stål/selvanviser', task: 'Oppgave' }[t.scoring] || 'Papp';
+      const tr = h('tr', {}, h('td', {}, h('strong', { text: t.label }), h('small.muted', { text: ' ' + kind })), h('td', { text: t.scoring === 'ns' || t.scoring === 'task' ? '–' : String(t.required) }));
       const miss = h('td.miss');
       const updMiss = () => {
-        if (t.scoring === 'ns') { miss.textContent = ''; return; }
+        if (t.scoring === 'ns' || t.scoring === 'task') { miss.textContent = ''; return; }
         if (t.scoring === 'self') { miss.textContent = String(Math.min(2, Math.max(0, t.required - (hv.down || 0)))); return; }
         const n = PENALTY[t.scoring].zones.reduce((a, z) => a + (hv[z] || 0), 0);
         miss.textContent = String(Math.min(2, Math.max(0, t.required - n)));
       };
-      if (t.scoring === 'ns') tr.append(h('td', { colspan: '3' }, h('label.check', {}, (() => { const c = h('input', { type: 'checkbox', disabled: !mayRun }); c.checked = !!hv.ns; c.addEventListener('change', () => { hv.ns = c.checked; recalc(); }); return c; })(), ' Truffet (+10 s)')));
+      const box = (k, l) => h('td', { colspan: '3' }, h('label.check', {}, (() => { const c = h('input', { type: 'checkbox', disabled: !mayRun }); c.checked = !!hv[k]; c.addEventListener('change', () => { hv[k] = c.checked; recalc(); }); return c; })(), ' ' + l));
+      if (t.scoring === 'ns') tr.append(box('ns', 'Truffet (+10 s)'));
+      else if (t.scoring === 'task') tr.append(box('notDone', `Ikke utført (+${t.penalty} s)`));
       else if (t.scoring === 'self') tr.append(h('td', { colspan: '3' }, h('label', {}, 'Falt: ', numIn(hv.down ?? '', (v) => { hv.down = v; updMiss(); }, { max: String(t.required) }), ` av ${t.required}`)));
       else {
         const zones = PENALTY[t.scoring].zones;

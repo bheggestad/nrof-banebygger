@@ -168,7 +168,7 @@ export class View3D {
 
   #label(c, o) {
     const cat = CATALOG[o.type];
-    const want = this.labelsOn && o.label && !o.points && o.layer !== 'facility' && (cat.scoring || cat.noShoot || ['start', 'left', 'right', 'text', 'task'].includes(o.type));
+    const want = this.labelsOn && o.label && !o.points && o.layer !== 'facility' && (cat.scoring || cat.noShoot || cat.taskPoint || ['start', 'left', 'right', 'text'].includes(o.type));
     if (!want) { if (c.label) { c.label.removeFromParent(); c.label = null; } return; }
     if (!c.label) {
       const div = document.createElement('div');

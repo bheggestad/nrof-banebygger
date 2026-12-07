@@ -19,13 +19,14 @@ export function briefHtml(stage, planSvg, opts = {}) {
     rows += row(label, stage.brief[k] || '— ikke angitt —', stage.brief[k] ? '' : 'missing');
   }
   rows += row('Rekkefølgekrav', stage.brief.sequence) + row('Magasinbytte / begrensninger', [stage.brief.magazine, stage.rules.forcedMagChange ? 'Tvungent magasinbytte (etter første og før siste skudd).' : '', stage.rules.allMagsCarried ? 'Alle magasiner skal medbringes gjennom hele øvelsen.' : ''].filter(Boolean).join('\n'));
-  const tasks = stage.items.filter((o) => o.type === 'transport' || ['ammo', 'task'].includes(o.type)).map((o) => {
+  const isTask = (o) => o.type === 'transport' || o.type === 'ammo' || !!CATALOG[o.type]?.taskPoint;
+  const tasks = stage.items.filter(isTask).map((o) => {
     const c = stage.items.find((x) => x.id === o.carried);
-    return o.label + (o.type === 'transport' ? ' (A → B)' : '') + (c ? ' – ' + c.label : '') + (o.note ? ': ' + o.note : '');
+    return o.label + (o.type === 'transport' ? ' (A → B)' : '') + (c ? ' – ' + c.label : '') + (o.note ? ': ' + o.note : '') + (o.penalty > 0 ? ` (ikke utført: +${o.penalty} s)` : '');
   });
   rows += row('Oppgaver / forflytning', tasks.join('\n'));
   rows += row('Gjennomføring / øvrige opplysninger', stage.brief.extra, 'wide');
-  const notes = stage.items.filter((o) => o.note && !['transport', 'ammo', 'task'].includes(o.type)).map((o) => `${o.label}: ${o.note}`);
+  const notes = stage.items.filter((o) => o.note && !isTask(o)).map((o) => `${o.label}: ${o.note}`);
   const moving = stage.items.filter((o) => CATALOG[o.type]?.moving && o.link).map((o) => `${o.label} utløses av ${stage.items.find((x) => x.id === o.link)?.label || '?'}`);
   const barr = stage.items.filter((o) => o.type === 'barricade' && o.openings?.length).map((o) => `${o.label}: pålagte åpninger ${o.openings.join(', ')}`);
   const legend = [...notes, ...moving, ...barr];
@@ -51,11 +52,12 @@ export function briefHtml(stage, planSvg, opts = {}) {
 export function scoreSheetHtml(stage, competitors = [], blankRows = 14) {
   const targets = scoringTargets(stage);
   const head = targets.map((t) => {
-    const zones = t.scoring === 'ns' ? ['NS'] : t.scoring === 'self' ? ['Falt'] : PENALTY[t.scoring].zones;
+    const zones = t.scoring === 'ns' ? ['NS'] : t.scoring === 'self' ? ['Falt'] : t.scoring === 'task' ? ['Ikke utf.'] : PENALTY[t.scoring].zones;
     return { t, zones };
   });
   const title = [stage.meta.stageNo ? 'Øvelse ' + stage.meta.stageNo : '', stage.meta.title].filter(Boolean).join(' – ');
-  const th1 = head.map(({ t, zones }) => `<th colspan="${zones.length}" class="tg">${esc(t.label)}<small>${t.scoring === 'ns' ? 'NS' : t.required + ' tr'}</small></th>`).join('');
+  const th1 = head.map(({ t, zones }) => `<th colspan="${zones.length}" class="tg">${esc(t.label)}<small>${t.scoring === 'ns' ? 'NS' : t.scoring === 'task' ? '+' + t.penalty + ' s' : t.required + ' tr'}</small></th>`).join('');
+  const tasks = targets.filter((t) => t.scoring === 'task').map((t) => `${t.label} ikke utført = ${t.penalty} s`);
   const th2 = head.map(({ zones }) => zones.map((z) => `<th class="z">${z}</th>`).join('')).join('');
   const names = competitors.length ? competitors : Array.from({ length: blankRows }, () => ({ name: '', cls: '' }));
   const cells = head.reduce((n, x) => n + x.zones.length, 0);
@@ -64,7 +66,7 @@ export function scoreSheetHtml(stage, competitors = [], blankRows = 14) {
   return `<article class="sheet score">
     <header><h1>Skåringsskjema · ${esc(title || 'Stage')}</h1><p>${esc([stage.meta.facility, stage.meta.range ? 'Bane ' + stage.meta.range : '', MODE[stage.mode]].filter(Boolean).join(' · '))} · Minimum ${t.total} skudd</p></header>
     <table class="stable"><thead><tr><th rowspan="2">Skytter</th><th rowspan="2">Klasse</th><th rowspan="2">Tid (s)</th>${th1}<th rowspan="2">PF</th><th rowspan="2">Tillegg (s)</th><th rowspan="2">Totaltid</th><th rowspan="2">Sign.</th></tr><tr>${th2}</tr></thead><tbody>${body}</tbody></table>
-    <p class="key">Tidstillegg per skudd (6.2): A = 0 · B = 1 · C = 3 · bom = 10 s. To beste treff teller per pappskive, maks to bom per skive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil (PF) = 10 s.</p>
+    <p class="key">Tidstillegg per skudd (6.2): A = 0 · B = 1 · C = 3 · bom = 10 s. To beste treff teller per pappskive, maks to bom per skive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil (PF) = 10 s.${tasks.length ? ' Oppgaver (stagens krav): ' + esc(tasks.join(' · ')) + '.' : ''}</p>
     <footer>NROF Banebygger · ${new Date().toLocaleDateString('nb-NO')}</footer>
   </article>`;
 }

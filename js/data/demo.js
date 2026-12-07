@@ -40,7 +40,11 @@ export function demoStage() {
   add('cone', 6, 24);
   add('cone', 6, 13);
   add('tape', 0, 0, { points: [{ x: 6, y: 24 }, { x: 6, y: 13 }], tapeColor: 'red' });
-  add('car', 26.3, 10, { rot: 15 });
+  const car = add('car', 26.3, 10, { rot: 15 });
+  // Oppgavepunkt for M72 rettet mot bilen, og en droneskive som henger over voll-linjen.
+  const toCar = (x, y) => normAngle(Math.atan2(-(car.x - x), car.y - y) * 180 / Math.PI);
+  add('m72', 20.6, 21.6, { rot: toCar(20.6, 21.6), note: 'Ta M72 fra tønna, simuler avfyring mot bilen og legg den tilbake.', penalty: 10 });
+  add('droneTarget', 8, 9, { rot: face(8, 9), weapon: 'rifle', hang: 2, h: 2.7 });
   Object.assign(s.brief, {
     angles: 'Venstrebegrensning: rødt skilt V. Høyrebegrensning: rødt skilt H.\nAlle skudd skal gå i voll.',
     area: 'AO er avgrenset med lekter på bakken og sperrebånd på venstre side. Rifle skytes fra barrikaden (pålagte åpninger merket rødt). Pistol skytes gjennom vinduet.',

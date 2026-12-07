@@ -309,6 +309,30 @@ try {
   const stIcon = plan.svg.querySelector(`[data-id="${store.stage.items[0].id}"] .icon`);
   ok(stIcon && /rotate\(180\)/.test(stIcon.getAttribute('transform')), 'startposisjonens pil roterer i 2D', stIcon?.getAttribute('transform'));
 
+  // ---------- 7c. M72-oppgave og drone (mål / oppgave / rekvisitt) ----------
+  const sD = S.newStage({ mode: 'rifle' });
+  sD.items.push(S.makeItem(sD, 'start', { x: 10, y: 20 }, { rot: 180 }));
+  ok(CATALOG.m72.taskPoint && CATALOG.m72.cat === 'oppgave' && !CATALOG.m72.scoring, 'M72 er et oppgavepunkt, ikke en rekvisitt');
+  const dr = S.makeItem(sD, 'drone', { x: 10, y: 5 }); sD.items.push(dr);
+  S.retype(sD, dr, 'droneTarget');
+  ok(dr.type === 'droneTarget' && dr.label === 'D1' && dr.weapon === 'rifle' && dr.rifleHits === 1 && near(dr.rot, 0, 0.5), 'drone som mål: får D-nummer, våpen, treffkrav og vender mot start', `${dr.label} ${dr.weapon} ${dr.rifleHits} rot ${dr.rot}`);
+  ok(S.totals(sD).rifle === 1 && S.scoringTargets(sD).some((t) => t.itemId === dr.id && t.scoring === 'self'), 'droneskiva telles som selvanviser');
+  S.retype(sD, dr, 'droneTask');
+  ok(dr.type === 'droneTask' && !('weapon' in dr) && dr.label === 'Drone-oppgave 1' && S.totals(sD).total === 0, 'drone som oppgave: ingen skudd, nytt navn', dr.label);
+  dr.label = 'Dronen ved bilen';
+  S.retype(sD, dr, 'drone');
+  ok(dr.type === 'drone' && dr.label === 'Dronen ved bilen', 'drone som rekvisitt: eget navn beholdes');
+  const m72 = S.makeItem(sD, 'm72', { x: 12, y: 18 }, { note: 'Simuler avfyring mot bilen.', penalty: 15 }); sD.items.push(m72);
+  const tT = S.scoringTargets(sD).find((t) => t.itemId === m72.id);
+  ok(tT?.scoring === 'task' && tT.penalty === 15, 'M72 med tidstillegg får egen skåringskolonne');
+  ok(scoreEntry([tT], { time: 20, hits: { [tT.key]: { notDone: true } } }).penalty === 15 && scoreEntry([tT], { time: 20, hits: {} }).penalty === 0, 'ikke utført oppgave gir tidstillegget');
+  const backM = S.normalizeItem(JSON.parse(JSON.stringify(m72)));
+  ok(backM.penalty === 15 && backM.note.includes('Simuler'), 'oppgavens tidstillegg og tekst lagres');
+  const bh = briefHtml(sD, '<svg></svg>'), sh = scoreSheetHtml(sD);
+  ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('Ikke utf.'), 'brief og skåringsskjema viser M72-oppgaven');
+  sD.items.push(S.makeItem(sD, 'droneTask', { x: 3, y: 3 }));
+  ok(checkStage(sD).some((r) => r.text.includes('skriv hva skytteren skal gjøre')), 'kontrollen varsler om oppgave uten beskrivelse');
+
   // ---------- 8. Import fra gammel banebygger ----------
   const legacy = { format: 'stagebygger-12', state: { bw: 30, bd: 20, title: 'Gammel', stageMode: 'rifle', layout11b: { strip: 2.25 }, items: [
     { id: 'a1', type: 'full', x: 10, y: 8, rot: 0, label: 'T1' }, { id: 'a2', type: 'ns', x: 0.2, y: 0, parent: 'a1' }, { id: 'a3', type: 'barr', x: 15, y: 12, rot: 90, active: ['a'] },

@@ -5,7 +5,7 @@ export const MAX_MISS_PER_TARGET = 2; // 5.3: ikke mer enn to bom per skive
 
 /**
  * Regner ut tidstillegg for én skytter på én stage.
- * targets: fra scoringTargets(stage). entry: { time, hits: { [key]: {A,B,C} | {down} | {ns} }, pe, dnf, dq }
+ * targets: fra scoringTargets(stage). entry: { time, hits: { [key]: {A,B,C} | {down} | {ns} | {notDone} }, pe, dnf, dq }
  */
 export function scoreEntry(targets, entry) {
   const lines = [];
@@ -15,6 +15,10 @@ export function scoreEntry(targets, entry) {
     if (t.scoring === 'ns') {
       const hit = h.ns ? 1 : 0;
       if (hit) { penalty += PENALTY.ns; lines.push({ key: t.key, label: t.label, text: 'NS truffet', sec: PENALTY.ns }); }
+      continue;
+    }
+    if (t.scoring === 'task') {
+      if (h.notDone) { penalty += t.penalty || 0; lines.push({ key: t.key, label: t.label, text: 'Ikke utført', sec: t.penalty || 0 }); }
       continue;
     }
     if (t.scoring === 'self') {

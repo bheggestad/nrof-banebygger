@@ -1,6 +1,6 @@
 // Datamodell for en stage. Én sannhet i meter; 2D og 3D leser de samme funksjonene her.
 import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
-import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist } from './geometry.js';
+import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
 import { holderPositions } from './track.js';
 
@@ -64,6 +64,7 @@ export function makeItem(stage, type, at = { x: 0, y: 0 }, extra = {}) {
 export function autoLabel(stage, type) {
   const c = CATALOG[type];
   const count = (pred) => stage.items.filter(pred).length + 1;
+  if (c.prefix) return c.prefix + count((o) => CATALOG[o.type]?.prefix === c.prefix);
   if (isScored(type)) {
     if (c.steel || c.fragment) return 'S' + count((o) => CATALOG[o.type]?.steel || CATALOG[o.type]?.fragment);
     return 'T' + count((o) => isScored(o.type) && !CATALOG[o.type].steel && !CATALOG[o.type].fragment);
@@ -241,7 +242,9 @@ export function targetSummaryText(stage) {
   let s = parts.length ? parts.join(', ') : 'Ingen mål satt inn';
   s += '. Minimum ' + t.total + ' skudd' + (min.length ? ' (' + min.join(', ') + ')' : '') + '.';
   if (stage.items.some((o) => CATALOG[o.type]?.scoring && !CATALOG[o.type].scoring.startsWith('self'))) s += ' Papp skal ha minimum 2 treff';
-  if (stage.items.some((o) => CATALOG[o.type]?.scoring === 'self')) s += (s.endsWith('treff') ? ', stål' : ' Stål') + ' må falle for å telle';
+  const self = stage.items.filter((o) => CATALOG[o.type]?.scoring === 'self');
+  const what = [self.some((o) => !CATALOG[o.type].drone) ? 'stål' : '', self.some((o) => CATALOG[o.type].drone) ? 'droneskiver' : ''].filter(Boolean).join(' og ');
+  if (what) s += (s.endsWith('treff') ? ', ' + what : ' ' + what[0].toUpperCase() + what.slice(1)) + ' må falle for å telle';
   if (!s.endsWith('.')) s += '.';
   return s;
 }
@@ -258,6 +261,11 @@ export function scoringTargets(stage) {
       const req = c.scoring ? Math.round(sumHits(o) / n) : 0;
       out.push({ key: o.id + (suffix ? ':' + suffix : ''), itemId: o.id, label: (o.label || c.name) + suffix, type: o.type, scoring: c.noShoot ? 'ns' : c.scoring, required: req, weapon: o.weapon || '' });
     }
+  }
+  // Oppgaver med tidstillegg får egen kolonne («ikke utført»).
+  for (const o of stage.items) {
+    const c = CATALOG[o.type];
+    if (c?.taskPoint && o.penalty > 0) out.push({ key: o.id, itemId: o.id, label: o.label || c.name, type: o.type, scoring: 'task', required: 0, penalty: o.penalty, weapon: '' });
   }
   return out;
 }
@@ -341,7 +349,33 @@ export function normalizeItem(r) {
   if (r.type === 'barricade') o.openings = Array.isArray(r.openings) ? [...new Set(r.openings.filter((x) => typeof x === 'string').slice(0, 12))] : [];
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);
+  if (c.taskPoint && r.penalty) o.penalty = Math.round(num(r.penalty, 0, 120, 0));
+  if (c.drone === 'target' && r.hang != null) o.hang = num(r.hang, 0.3, 4, 1.6);
   return o;
+}
+
+/**
+ * Bytter type på et objekt (dronen som mål / oppgave / rekvisitt) og beholder id, plassering og forklaring.
+ * Automatiske navn (T3, D1, «Drone (rekvisitt) 2» …) lages på nytt; egne navn beholdes.
+ */
+export function retype(stage, item, type) {
+  const from = CATALOG[item.type], to = CATALOG[type];
+  if (!from || !to || item.type === type) return item;
+  const others = { ...stage, items: stage.items.filter((x) => x.id !== item.id) };
+  const auto = !item.label || item.label === autoLabel(others, item.type) || /^(T|S|D|NS)\d+$/.test(item.label) || item.label.startsWith(from.name);
+  for (const k of ['weapon', 'rifleHits', 'pistolHits', 'optionalHits', 'penalty', 'hang', 'w', 'd', 'h']) delete item[k];
+  item.type = type;
+  if (auto) item.label = autoLabel(others, type);
+  if (to.scoring) {
+    const n = defaultHits(type);
+    Object.assign(item, { weapon: stage.mode === 'combined' ? 'optional' : stage.mode, rifleHits: n, pistolHits: n, optionalHits: n });
+  }
+  // Fra liggende rekvisitt til noe med front: vend mot startposisjonen, som nye mål.
+  const st = to.facing && !from.facing && stage.items.find((x) => x.type === 'start');
+  if (st) { const q = pose(stage, st); item.rot = normAngle(Math.atan2(-(q.x - item.x), q.y - item.y) * 180 / Math.PI); }
+  // NS-overlegg som var festet på et mål blir stående fritt der de var.
+  if (!to.scoring) for (const x of stage.items) if (x.parent === item.id) { const p = pose(stage, x); Object.assign(x, { x: p.x, y: p.y, rot: p.rot }); delete x.parent; delete x.ox; delete x.oz; }
+  return item;
 }
 
 /** Ren kopi for lagring (fjerner udefinerte felter). */

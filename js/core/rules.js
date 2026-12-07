@@ -40,6 +40,11 @@ export function checkStage(stage) {
   }
   if (stage.rules?.forcedMagChange) add('info', '8.12', 'Tvungent magasinbytte skal skje etter første skudd og før siste skudd. Beskriv det i briefen.');
   if (stage.rules?.allMagsCarried) add('info', '2.3', 'Alle magasiner skal medbringes: én prosedyrefeil per etterlatt magasin. Si det tydelig i briefen.');
+  // Oppgavepunkter (M72, drone, annen oppgave) må forklares i briefen.
+  for (const o of stage.items) {
+    const c = CATALOG[o.type];
+    if (c?.taskPoint && !String(o.note || '').trim()) add('warn', '8.14', `${o.label || c.name}: skriv hva skytteren skal gjøre (vises i briefen).`, [o.id]);
+  }
 
   // 8.13 – kombiøvelse: rifle før pistol.
   if (stage.mode === 'combined') {
