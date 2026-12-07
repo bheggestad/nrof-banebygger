@@ -200,6 +200,8 @@ export class Plan2D {
     s += `<rect x="-.8" y="-.45" width="1.6" height=".05" fill="#93b3c2"/>`; // bakrute
     s += `<rect x="-.93" y="-2.66" width="1.86" height="2.2" fill="#2d3426"/><rect x="-.81" y="-2.6" width="1.62" height="2.1" fill="#3b4232"/>`; // lasteplan
     s += Array.from({ length: 7 }, (_, i) => `<path d="M${-.7 + i * .233} -2.55V-.55" stroke="#2f3528" stroke-width="${1.5 * p}"/>`).join('');
+    s += `<path d="M-.8 -.6L-.76 -.66V-.8L-.8 -1.12M.8 -.6L.76 -.66V-.8L.8 -1.12M-.76 -.73H.76" fill="none" stroke="#9ea5ac" stroke-width="${2.2 * p}" stroke-linecap="round"/>`; // styling bar
+    s += `<path d="M-.64 -.33V.43M.64 -.33V.43" stroke="#1f2326" stroke-width="${1.6 * p}"/>`; // takrails
     for (const sx of [-1, 1]) {
       s += `<rect x="${sx * .745 - .125}" y="-1.96" width=".25" height=".86" rx=".05" fill="#2b2e31"/>`; // hjulhus
       s += `<rect x="${sx > 0 ? .93 : -1.06}" y="1.05" width=".13" height=".2" rx=".03" fill="#4b5440" stroke="#2d3426" stroke-width="${.6 * p}"/>`; // speil
@@ -250,7 +252,11 @@ export class Plan2D {
     if (c.topView === 'car') body += this.#carTop(w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);
     else if (board) body += this.#figureTop(s, o, board, w, d);
-    else if (!c.noFootprint) {
+    else if (c.silhouette) {
+      // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse.
+      const [x0, y0, x1, y1] = c.silhouette;
+      body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${c.icon}</g>`;
+    } else if (!c.noFootprint) {
       body += `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" fill="${c.fill}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
       if (c.panel) body += this.#openingsSvg(o, w, d) + (o.type === 'net' ? '' : this.#feetSvg(w));
     }
@@ -267,7 +273,7 @@ export class Plan2D {
     const size = this.iconSize();
     if (o.type === 'text') {
       out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
-    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5) {
+    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(c.silhouette && w >= size * .7)) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
       const k = (o.parent ? 0.75 : 1) * size / 100;
       // Hele symbolet snur med objektet (rett opp = vender mot skytteren). Tiltet NS vises i tillegg skrått.

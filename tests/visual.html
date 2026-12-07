@@ -24,7 +24,7 @@ const { demoStage } = await import('../js/data/demo.js');
 const { makeItem } = await import('../js/core/stage.js');
 const { View3D } = await import('../js/view/view3d.js');
 const s = demoStage();
-const props = ['handGrenade', 'm72', 'droneTask', 'droneTarget', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor'];
+const props = ['handGrenade', 'm72', 'droneTask', 'droneTarget', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor', 'propRifle', 'propPistol'];
 props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 30 + Math.floor(i / 8) * 2.2 }, { rot: 0 })));
 store.load(s);
 const editor = new Editor(store, null);
@@ -40,6 +40,9 @@ const CAMS = {
   kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
   rekvisitter: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
   trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
+  bord: () => look([17.6, 1.45, 22.75], [17.55, 0.75, 21.8]),
+  rifle: () => { const r = s.items.find((o) => o.type === 'propRifle'); look([r.x + 0.15, 0.55, r.y + 0.55], [r.x, 0.02, r.y]); },
+  rifleTopp: () => { const r = s.items.find((o) => o.type === 'propRifle'); look([r.x, 1.1, r.y + 0.02], [r.x, 0, r.y]); },
   holder: () => look([12.2, 1.3, 7], [12.2, 1.0, 0]),
   holderBak: () => look([10.2, 2.2, -3.2], [11.8, 0.8, -0.3]),
   oppgaver: () => look([4.2, 1.9, 34.8], [3.6, 0.8, 30]),

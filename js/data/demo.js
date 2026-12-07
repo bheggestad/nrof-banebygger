@@ -21,6 +21,10 @@ export function demoStage() {
   add('wallWindow', 19.5, 17.6, { rot: 0 });
   add('wall', 22.6, 17.6, { rot: 0 });
   add('barrel', 9, 19.5, { stack: 2 });
+  // Pistolen ligger tom på et bord i startruten, magasinet ved siden av.
+  add('table', 17.6, 21.8, { rot: 0 });
+  add('propPistol', 17.4, 21.8, { rot: 0 });
+  add('magPistol', 17.85, 21.75, { rot: 0 });
   // Rifle: helfigurer i blinkholderne langs bakkanten av trekassen.
   const track = fac.items.find((o) => o.type === 'holderTrack');
   const back = holderPositions(track).filter((q) => q.ny > 0.99);
@@ -50,7 +54,7 @@ export function demoStage() {
     area: 'AO er avgrenset med lekter på bakken og sperrebånd på venstre side. Rifle skytes fra barrikaden (pålagte åpninger merket rødt). Pistol skytes gjennom vinduet.',
     signals: 'Start: pip fra timer.\nSlutt: siste skudd.',
     start: 'Stående i startruten, hendene ned langs siden.',
-    weapon: 'Rifle ladd og sikret i hendene. Pistol halvladd i hylster.',
+    weapon: 'Rifle ladd og sikret i hendene. Pistol uten magasin på bordet, ett magasin ved siden av og ett i magasinholder.',
     sequence: 'Rifle før pistol. Rifla sikres og legges i tønna før pistol trekkes.',
   });
   s.rules.magsRifle = 2; s.rules.magsPistol = 2;

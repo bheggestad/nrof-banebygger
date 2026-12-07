@@ -318,6 +318,31 @@ try {
   const figIcon = plan.svg.querySelector(`[data-id="${figR.id}"] .icon`);
   ok(figIcon && /rotate\(90\)/.test(figIcon.getAttribute('transform')), 'hele figursymbolet roterer med målet i 2D', figIcon?.getAttribute('transform'));
 
+  // ---------- 7d. Våpen som utstyr, oppå bord/tønne/skytebukk ----------
+  ok(!CATALOG.propRifle.hidden && !CATALOG.propPistol.hidden && CATALOG.propRifle.name.includes('AR-15'), 'rifle (AR-15) og pistol finnes som utstyr i paletten');
+  const sE = S.newStage();
+  const tbl = S.makeItem(sE, 'table', { x: 5, y: 5 }, { rot: 30 }); sE.items.push(tbl);
+  const rif = S.makeItem(sE, 'propRifle', { x: 5.1, y: 5.05 }); sE.items.push(rif);
+  ok(near(S.elevation(sE, rif), dims(tbl).h), 'rifle sluppet på bordet ligger oppå bordet', String(S.elevation(sE, rif)));
+  rif.x = 7; ok(S.elevation(sE, rif) === 0, 'rifle ved siden av bordet ligger på bakken');
+  const brl = S.makeItem(sE, 'barrel', { x: 10, y: 5 }, { stack: 2 }); sE.items.push(brl);
+  const pis = S.makeItem(sE, 'propPistol', { x: 10.05, y: 5 }); sE.items.push(pis);
+  ok(near(S.elevation(sE, pis), dims(brl).h * 2), 'pistol på to stablede tønner ligger på toppen', String(S.elevation(sE, pis)));
+  const ammoT = S.makeItem(sE, 'ammo', { x: 5, y: 5 }); sE.items.push(ammoT);
+  const magT = S.makeItem(sE, 'magRifle', { x: 5, y: 5 }); sE.items.push(magT);
+  ok(near(S.elevation(sE, magT), dims(tbl).h + dims(ammoT).h), 'magasin på ammokasse på bordet', String(S.elevation(sE, magT)));
+  const bnc = S.makeItem(sE, 'bench', { x: 15, y: 5 }); sE.items.push(bnc);
+  pis.x = 15; pis.y = 5.3; ok(S.elevation(sE, pis) === 0, 'skytebukk: bare toppbjelken bærer');
+  if (view3d?.ready) {
+    const { buildObject } = await import('../js/view/models3d.js');
+    const THREE = await import('three');
+    let meshes = 0; const gR = buildObject(rif); gR.traverse((m) => { if (m.isMesh) meshes++; });
+    const bbR = new THREE.Box3().setFromObject(gR), szR = bbR.getSize(new THREE.Vector3());
+    ok(meshes > 60 && near(szR.x, dims(rif).w, .01) && near(szR.y, dims(rif).h, .01) && near(bbR.min.y, 0, .002), 'AR-15 er detaljert og ligger på siden innenfor sine mål', `${meshes} deler, ${szR.x.toFixed(3)} × ${szR.z.toFixed(3)} × ${szR.y.toFixed(3)}`);
+    let pm = 0; buildObject(pis).traverse((m) => { if (m.isMesh) pm++; });
+    ok(pm > 20, 'pistolen er detaljert', pm + ' deler');
+  }
+
   // ---------- 7c. M72-oppgave og drone (mål / oppgave / rekvisitt) ----------
   const sD = S.newStage({ mode: 'rifle' });
   sD.items.push(S.makeItem(sD, 'start', { x: 10, y: 20 }, { rot: 180 }));

@@ -1,6 +1,6 @@
 // Datamodell for en stage. Én sannhet i meter; 2D og 3D leser de samme funksjonene her.
 import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
-import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
+import { toWorld, toLocal, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
 import { holderPositions, trackZone, BOARD_CLEAR } from './track.js';
 
@@ -159,16 +159,45 @@ export function supportOf(stage, item) {
  * Pappfigurer i en trekasse står i holderen rett bak kassen, med underkant av skiva litt over kassen.
  * Annet (stål, svingere) står oppå. NS-overlegg følger målet sitt (+ oz).
  */
-export function elevation(stage, item) {
+export function elevation(stage, item, depth = 0) {
   if (item.parent) {
     const p = stage.items.find((o) => o.id === item.parent);
     return (p && !p.parent ? elevation(stage, p) : 0) + (item.oz || 0);
   }
   if (typeof item.z === 'number') return item.z;
   const t = supportOf(stage, item);
-  if (!t) return 0;
-  const h = dims(t).h, b = figureBoard(item);
-  return b ? Math.max(0, h - b.low + BOARD_CLEAR) : h;
+  if (t) {
+    const h = dims(t).h, b = figureBoard(item);
+    return b ? Math.max(0, h - b.low + BOARD_CLEAR) : h;
+  }
+  // Løst utstyr (våpen, magasiner, ammokasse …) legges oppå bord, tønner, skytebukk o.l. under midtpunktet.
+  if (CATALOG[item.type]?.loose && depth < 4) {
+    const p = pose(stage, item);
+    let best = 0;
+    for (const s of stage.items) {
+      if (s.id === item.id) continue;
+      const top = surfaceTop(stage, s, p);
+      if (top != null) best = Math.max(best, elevation(stage, s, depth + 1) + top);
+    }
+    return best;
+  }
+  return 0;
+}
+
+/** Høyden på oversiden av et objekt i punktet p (banekoordinater), eller null hvis p ikke er på flaten. */
+export function surfaceTop(stage, s, p) {
+  const c = CATALOG[s.type];
+  if (!c?.surface || s.points || s.parent) return null;
+  const { w, d, h } = dims(s), n = s.stack || 1;
+  const q = toLocal(pose(stage, s), p);
+  const inRect = (hw, hd) => Math.abs(q.x) <= hw && Math.abs(q.y) <= hd;
+  switch (c.surface) {
+    case 'top': return inRect(w / 2, d / 2) ? h * n : null;
+    case 'seat': return inRect(w / 2, d / 2) ? h * .53 : null;
+    case 'beam': return inRect(w / 2, .12) ? h : null; // skytebukken: bare toppbjelken
+    case 'round': return (q.x / (w / 2)) ** 2 + (q.y / (d / 2)) ** 2 <= 1 ? h * n : null;
+    default: return null;
+  }
 }
 
 export function center(stage, item) {

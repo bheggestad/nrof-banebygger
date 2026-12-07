@@ -167,7 +167,7 @@ function poseBox(o, c, store, upd) {
   const zi = num(typeof o.z === 'number' ? o.z : '', { min: 0, max: 30, step: 0.05, onchange: (v) => upd((x) => (v == null ? delete x.z : (x.z = Math.max(0, v)))) });
   zi.placeholder = 'auto (' + z.toFixed(2) + ')';
   zi.disabled = dis;
-  box.append(field('Høyde over bakken, underkant (m)', zi, 'Tomt = automatisk. Mål på en trekasse løftes opp på den.'));
+  box.append(field('Høyde over bakken, underkant (m)', zi, 'Tomt = automatisk. Mål på en trekasse løftes opp på den. Utstyr (våpen, magasiner o.l.) legges oppå bord, tønne, skytebukk eller stol.'));
   return box;
 }
 
