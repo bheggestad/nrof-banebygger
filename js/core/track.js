@@ -5,6 +5,8 @@ import { CATALOG, dims } from './catalog.js';
 import { distToSegment } from './geometry.js';
 
 export const BACK_T = 0.2; // bakveggens tykkelse
+export const MOUNT_GAP = 0.03; // staken står rett bak forveggen (senter 3 cm bak bakkanten)
+export const BOARD_CLEAR = 0.1; // underkant av pappskiva så mye over kassen
 
 /** Mitret parallellforskyvning av en polylinje. Positiv avstand = mot forsiden. */
 export function offsetPolyline(pts, off, closed = false) {
@@ -44,7 +46,7 @@ export function trackParts(item) {
   if (trench > 0.05) {
     const t0 = -d / 2, t1 = t0 - trench, b1 = t1 - BACK_T;
     parts.push({ kind: 'trench', poly: band(pts, s * t0, s * t1), h: 0.04 });
-    parts.push({ kind: 'back', poly: band(pts, s * t1, s * b1), h: item.backH ?? h + 0.6 });
+    parts.push({ kind: 'back', poly: band(pts, s * t1, s * b1), h: item.backH ?? h }); // like høy som kassen
   }
   return parts;
 }
@@ -92,14 +94,17 @@ export function trackNormalAt(item, p) {
   return best;
 }
 
-/** Blinkholderne: nummererte posisjoner langs forveggen. */
+/**
+ * Blinkholderne: nummererte posisjoner langs kassen.
+ * x, y = der målet står (staken rett bak forveggen). wx, wy = midt i forveggen (nummer og holder).
+ */
 export function holderPositions(item) {
   const c = CATALOG[item.type];
   const spacing = item.numSpacing ?? c.numSpacing ?? 0;
   if (!(spacing > 0.2) || !item.points || item.points.length < 2) return [];
   const start = Math.round(item.numStart ?? c.numStart ?? 1);
   const first = item.numOffset ?? spacing / 2;
-  const s = frontSign(item);
+  const s = frontSign(item), back = dims(item).d / 2 + MOUNT_GAP;
   const out = [];
   let acc = 0, k = 0;
   for (let i = 1; i < item.points.length && out.length < 400; i++) {
@@ -109,10 +114,33 @@ export function holderPositions(item) {
     const nx = -(b.y - a.y) / L * s, ny = (b.x - a.x) / L * s;
     while (first + k * spacing <= acc + L + 1e-9 && out.length < 400) {
       const t = (first + k * spacing - acc) / L;
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, n: start + k, nx, ny, ang: Math.atan2(b.y - a.y, b.x - a.x) });
+      const wx = a.x + (b.x - a.x) * t, wy = a.y + (b.y - a.y) * t;
+      out.push({ x: wx - nx * back, y: wy - ny * back, wx, wy, n: start + k, nx, ny, ang: Math.atan2(b.y - a.y, b.x - a.x) });
       k++;
     }
     acc += L;
   }
   return out;
+}
+
+/**
+ * Hvor står p i forhold til kassen? 'top' = oppå forveggen, 'behind' = rett bak den (i holderne), ellers null.
+ * Pappfigurer står i holderne bak kassen; annet (stål o.l.) kan stå oppå.
+ */
+export function trackZone(item, p) {
+  const { d } = dims(item);
+  const s = frontSign(item), pts = item.points || [];
+  let best = null;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    if (L2 < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2));
+    const qx = a.x + dx * t, qy = a.y + dy * t, L = Math.sqrt(L2);
+    const dist = Math.hypot(p.x - qx, p.y - qy), off = ((p.x - qx) * -dy + (p.y - qy) * dx) / L * s;
+    if (!best || dist < best.dist) best = { dist, off };
+  }
+  if (!best) return null;
+  if (best.dist <= d / 2 + 1e-6) return 'top';
+  if (best.off < 0 && best.dist <= d / 2 + MOUNT_GAP + 0.12) return 'behind';
+  return null;
 }

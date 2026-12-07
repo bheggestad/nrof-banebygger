@@ -140,7 +140,8 @@ export class View3D {
       const { x, y, rot, labelDx, labelDy, label, note, locked, ...rest } = o;
       const parent = o.parent ? s.items.find((p) => p.id === o.parent) : null;
       const ctx = {};
-      if (!o.points && figureBoard(o)) ctx.onTrack = !!supportOf(s, o);
+      // I trekassen: staken går helt ned (i holderen bak kassen, til grøftebunnen).
+      if (!o.points && figureBoard(o) && supportOf(s, o)) { ctx.onTrack = true; ctx.drop = Math.round(Math.max(0, elevation(s, o) - 0.04) * 1000) / 1000; }
       if (o.type === 'tape') ctx.cones = cones;
       const shapeKey = JSON.stringify(o.points ? o : rest) + (parent ? JSON.stringify([parent.type, parent.w, parent.d]) : '') + JSON.stringify(ctx);
       let c = this.cache.get(o.id);

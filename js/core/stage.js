@@ -2,7 +2,7 @@
 import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
 import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
-import { holderPositions } from './track.js';
+import { holderPositions, trackZone, BOARD_CLEAR } from './track.js';
 
 export const FORMAT = 'nrof-stage-1';
 export const MAX_ITEMS = 600;
@@ -145,18 +145,18 @@ export function worldEdges(stage, item) {
 export function supportOf(stage, item) {
   const c = CATALOG[item.type];
   if (!c || c.kind === 'line' || !(c.scoring || c.noShoot) || item.parent || typeof item.z === 'number') return null;
-  const p = pose(stage, item);
+  const p = pose(stage, item), fig = !!figureBoard(item);
   for (const t of stage.items) {
     if (!CATALOG[t.type]?.supports || !t.points) continue;
-    const { d } = dims(t);
-    for (const [a, b] of segmentsOf(t)) if (distToSegment(p, a, b) <= d / 2 + 1e-6) return t;
+    const z = trackZone(t, p);
+    if (z === 'top' || (z === 'behind' && fig)) return t;
   }
   return null;
 }
 
 /**
  * Høyde på foten over bakken. Samme regel i 2D-tekst og 3D.
- * Figurer i en trekasse står med staken nede i kassen, slik at platen begynner rett over kanten.
+ * Pappfigurer i en trekasse står i holderen rett bak kassen, med underkant av skiva litt over kassen.
  * Annet (stål, svingere) står oppå. NS-overlegg følger målet sitt (+ oz).
  */
 export function elevation(stage, item) {
@@ -168,7 +168,7 @@ export function elevation(stage, item) {
   const t = supportOf(stage, item);
   if (!t) return 0;
   const h = dims(t).h, b = figureBoard(item);
-  return b ? Math.max(0, h - b.low + 0.03) : h;
+  return b ? Math.max(0, h - b.low + BOARD_CLEAR) : h;
 }
 
 export function center(stage, item) {

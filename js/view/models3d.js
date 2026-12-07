@@ -251,7 +251,9 @@ function paperFigure(o, ctx = {}) {
     for (const s of [-1, 1]) plate.add(box(0.045, y1 - y0, 0.022, C.wood, s * (fw / 2 - 0.0225), y0, lz));
     for (const y of [y0 + 0.0225, 0, y1 - 0.0225]) plate.add(box(fw, 0.045, 0.022, C.wood, 0, y - 0.0225, lz - 0.003));
     // Staken går til midten av platen, der rammen er festet (dreiepunkt ved tilt).
-    g.add(box(0.045, b.low + b.bh / 2 + 0.03, 0.045, C.wood, 0, 0, 0));
+    // I trekassen går den ned i holderen bak kassen (ctx.drop under foten).
+    const drop = ctx.drop || 0;
+    g.add(box(0.045, b.low + b.bh / 2 + 0.03 + drop, 0.045, C.wood, 0, -drop, 0));
     if (!ctx.onTrack) {
       const fx = Math.min(b.bw, w) * 0.9, fz = d * 0.96;
       g.add(box(fx, 0.025, 0.07, C.woodDark, 0, 0, 0));
@@ -843,16 +845,20 @@ function holderTrack(o, g) {
     g.add(m);
   }
   const { d, h } = dims(o);
-  const slot = mat('#1d2a1b', { roughness: 1 });
+  const steel = mat('#3a3f42', { roughness: .55, metalness: .4 });
   for (const q of holderPositions(o)) {
     const ang = Math.atan2(q.nx, q.ny);
     const num = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(.3, d * .9), Math.min(.3, h * .5)), mat('#ffffff', { map: numberTexture(q.n), transparent: true, alphaTest: .4, roughness: .8 }));
-    num.position.set(q.x + q.nx * (d / 2 + .004), h * .55, q.y + q.ny * (d / 2 + .004));
+    num.position.set(q.wx + q.nx * (d / 2 + .004), h * .55, q.wy + q.ny * (d / 2 + .004));
     num.rotation.y = ang;
     g.add(num);
-    const s = box(.07, .004, .07, null, 0, 0, 0, slot);
-    s.position.set(q.x, h + .002, q.y); s.rotation.y = -q.ang; s.castShadow = false;
-    g.add(s);
+    // Holder: stålbeslag på baksiden av forveggen som staken stikkes ned i.
+    const bk = new THREE.Group();
+    bk.add(box(.1, .14, .012, null, 0, 0, -.006, steel));
+    for (const sx of [-1, 1]) bk.add(box(.012, .14, .06, null, sx * .033, 0, -.03, steel));
+    bk.add(box(.078, .14, .012, null, 0, 0, -.066, steel));
+    bk.position.set(q.wx - q.nx * d / 2, h - .2, q.wy - q.ny * d / 2); bk.rotation.y = ang;
+    g.add(bk);
   }
   return g;
 }

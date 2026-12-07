@@ -315,10 +315,10 @@ function trackBox(o, c, upd) {
   const trench = o.trench || 0;
   const r2 = h('div.row');
   r2.append(mk('trench', 'Grøft bak kassen (m)', 0, { min: 0, max: 10, step: 0.05 }));
-  if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', dims(o).h + 0.6, { min: 0.2, max: 10, step: 0.05 }));
+  if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', dims(o).h, { min: 0.2, max: 10, step: 0.05 }));
   box.append(r2);
   box.append(check('Snu forsiden (numrene på den andre siden)', o.flip, (v) => upd((x) => (v ? (x.flip = true) : delete x.flip))));
-  box.append(h('small.hint', { text: 'Mål som slippes på trekassen, snapper til holderne og står med staken nede i kassen. Avstand 0 = ingen numre.' }));
+  box.append(h('small.hint', { text: 'Pappfigurer som slippes på trekassen, settes i nærmeste holder rett bak kassen, med underkant av skiva 10 cm over kassen. Bakveggen er like høy som kassen hvis ikke annet er satt. Avstand 0 = ingen numre.' }));
   return box;
 }
 

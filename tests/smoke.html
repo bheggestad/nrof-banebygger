@@ -284,7 +284,12 @@ try {
   const inH = store.stage.items[store.stage.items.length - 1];
   ok(near(inH.x, backH.x) && near(inH.y, backH.y) && near(inH.rot, 0), 'mål sluppet på trekassen settes i nærmeste holder og vender samme vei som kassen', `${inH.x},${inH.y} rot ${inH.rot} / holder ${backH.x},${backH.y}`);
   const fbH = (await import('../js/core/catalog.js')).figureBoard(inH);
-  ok(near(S.elevation(store.stage, inH), 0.9 - fbH.low + 0.03), 'figur i trekassen står med staken nede i kassen', String(S.elevation(store.stage, inH)));
+  const trkH = dims(trk).h, zH = S.elevation(store.stage, inH);
+  ok(near(zH + fbH.low, trkH + T.BOARD_CLEAR) && T.BOARD_CLEAR >= 0.05, 'figur i holderen: underkant av skiva over kassen', `underkant ${(zH + fbH.low).toFixed(2)} / kasse ${trkH}`);
+  const offH = (inH.x - backH.wx) * backH.nx + (inH.y - backH.wy) * backH.ny;
+  ok(offH < -dims(trk).d / 2 && offH > -dims(trk).d / 2 - 0.1, 'figuren står rett bak kassen', offH.toFixed(3));
+  ok(T.trackParts(trk).find((q) => q.kind === 'back')?.h === trkH, 'bakveggen er like høy som kassen');
+  ok(!S.supportOf(store.stage, { type: 'plate', x: backH.x, y: backH.y }) && S.supportOf(store.stage, { type: 'plate', x: backH.wx, y: backH.wy }), 'stål står oppå kassen, ikke i holderen bak');
   ok(S.worldAnchors(store.stage, trk).some((a) => a.k === 'holder'), 'holderne er snappunkter');
   const tape = { type: 'tape', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }] };
   const posts = T.tapePosts(tape, [{ x: 0, y: 0 }]);
@@ -308,6 +313,10 @@ try {
   editor.placeAt('start', { x: 10, y: 20 });
   const stIcon = plan.svg.querySelector(`[data-id="${store.stage.items[0].id}"] .icon`);
   ok(stIcon && /rotate\(180\)/.test(stIcon.getAttribute('transform')), 'startposisjonens pil roterer i 2D', stIcon?.getAttribute('transform'));
+  const figR = S.makeItem(store.stage, 'full', { x: 5, y: 5 }, { rot: 90 });
+  store.mutate((st) => st.items.push(figR));
+  const figIcon = plan.svg.querySelector(`[data-id="${figR.id}"] .icon`);
+  ok(figIcon && /rotate\(90\)/.test(figIcon.getAttribute('transform')), 'hele figursymbolet roterer med målet i 2D', figIcon?.getAttribute('transform'));
 
   // ---------- 7c. M72-oppgave og drone (mål / oppgave / rekvisitt) ----------
   const sD = S.newStage({ mode: 'rifle' });

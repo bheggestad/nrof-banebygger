@@ -1,5 +1,5 @@
 // Felles kontroller for 2D og 3D: verktøy, plassering, tegning, utklippstavle og hurtigtaster.
-import { CATALOG, dims, isNoShoot, isPaper } from './core/catalog.js';
+import { CATALOG, dims, isNoShoot, isPaper, figureBoard } from './core/catalog.js';
 import { makeItem, pose, hitTest, moveItem, overlayOffset, center, MAX_ITEMS, normalizeItem, supportOf } from './core/stage.js';
 import { holderPositions, trackNormalAt } from './core/track.js';
 import { Snapper } from './core/snap.js';
@@ -96,9 +96,11 @@ export class Editor extends EventTarget {
     if ((c.scoring || c.noShoot) && !extra.parent) {
       const track = supportOf(s, { type, x: p.x, y: p.y });
       if (track) {
-        // På en trekasse: inn i nærmeste blinkholder, med forsiden samme vei som kassen.
-        const q = holderPositions(track).reduce((b, h) => (!b || Math.hypot(h.x - p.x, h.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? h : b), null);
-        if (q && Math.hypot(q.x - p.x, q.y - p.y) < 0.6) { p = { x: q.x, y: q.y }; holder = q.n; }
+        // På en trekasse: pappfigurer i nærmeste blinkholder (rett bak kassen), annet oppå kassen.
+        // Forsiden vender samme vei som kassen.
+        const fig = !!figureBoard({ type });
+        const q = holderPositions(track).reduce((b, h) => (!b || Math.hypot(h.wx - p.x, h.wy - p.y) < Math.hypot(b.wx - p.x, b.wy - p.y) ? h : b), null);
+        if (q && Math.hypot(q.wx - p.x, q.wy - p.y) < 0.6) { p = fig ? { x: q.x, y: q.y } : { x: q.wx, y: q.wy }; holder = q.n; }
         const n = q && holder != null ? q : trackNormalAt(track, p);
         if (n) extra.rot = normAngle(Math.atan2(-n.nx, n.ny) * 180 / Math.PI);
       } else {

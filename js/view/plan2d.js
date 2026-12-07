@@ -159,8 +159,12 @@ export class Plan2D {
     for (const part of trackParts(o)) {
       s += `<polygon points="${part.poly.map((q) => `${q.x},${q.y}`).join(' ')}" fill="${fill[part.kind]}" stroke="#244222" stroke-width="${p}" stroke-linejoin="round"/>`;
     }
-    const k = Math.min(.08, d * .3);
-    for (const q of holderPositions(o)) s += `<rect x="${q.x - k / 2}" y="${q.y - k / 2}" width="${k}" height="${k}" fill="#17220f" transform="rotate(${q.ang / DEG} ${q.x} ${q.y})"/>`;
+    // Holderne: små beslag på baksiden av forveggen, der staken står.
+    const k = Math.min(.1, d * .3);
+    for (const q of holderPositions(o)) {
+      const bx = q.wx - q.nx * d / 2, by = q.wy - q.ny * d / 2;
+      s += `<rect x="${bx - k / 2}" y="${by - k * .35}" width="${k}" height="${k * .7}" fill="#3a3f42" stroke="#17220f" stroke-width="${p * .6}" transform="rotate(${q.ang / DEG} ${bx} ${by})"/>`;
+    }
     return s;
   }
 
@@ -171,7 +175,7 @@ export class Plan2D {
     let s = '';
     for (const q of holderPositions(o)) {
       const off = d / 2 + fs * .55;
-      s += `<text x="${q.x + q.nx * off}" y="${q.y + q.ny * off + fs * .35}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#244222" stroke-width="${2.5 * p}" paint-order="stroke">${q.n}</text>`;
+      s += `<text x="${q.wx + q.nx * off}" y="${q.wy + q.ny * off + fs * .35}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#244222" stroke-width="${2.5 * p}" paint-order="stroke">${q.n}</text>`;
     }
     return `<g class="holder-nums" pointer-events="none">${s}</g>`;
   }
@@ -266,8 +270,8 @@ export class Plan2D {
     } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
       const k = (o.parent ? 0.75 : 1) * size / 100;
-      // Startpilen følger rotasjonen. Tiltet NS vises skrått, slik skytteren ser den.
-      const turn = c.iconRotates ? ps.rot || 0 : c.tiltable ? o.tilt || 0 : 0;
+      // Hele symbolet snur med objektet (rett opp = vender mot skytteren). Tiltet NS vises i tillegg skrått.
+      const turn = normAngle((ps.rot || 0) + (c.tiltable ? o.tilt || 0 : 0));
       out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
       if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
     } else if (c.panel && o.type === 'barricade') {
