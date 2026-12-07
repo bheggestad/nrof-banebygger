@@ -4,6 +4,8 @@
 import { newStage, normalizeStage, FORMAT } from './stage.js';
 import { CATALOG, defaultHits } from './catalog.js';
 import { uid } from './geometry.js';
+import { ulven11B } from './facilities.js';
+import { applySite } from './site.js';
 
 const TYPE_MAP = {
   full: 'full', half: 'half', third: 'third', quarter: 'quarter', ns: 'ns', pop: 'pop', plate: 'plate', square: 'square', clay: 'clay',
@@ -49,20 +51,16 @@ export function importLegacy(data) {
 
   // Voll og trekasse.
   const items = [];
+  let layout = 'none';
   if (s0.layout11b) {
-    const strip = num(s0.layout11b.strip, 2.25), pad = strip + 1.55, r = Math.min(3, bw / 7, bd / 7);
-    items.push(berm([{ x: -pad, y: bd }, { x: -pad, y: -pad }, { x: bw + pad, y: -pad }, { x: bw + pad, y: bd * .67 }]));
-    const q = (p0, c, p1) => Array.from({ length: 7 }, (_, i) => { const t = i / 6; return { x: (1 - t) ** 2 * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x, y: (1 - t) ** 2 * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y }; });
-    const track = [{ x: 0, y: bd }, ...q({ x: 0, y: r }, { x: 0, y: 0 }, { x: r, y: 0 }), ...q({ x: bw - r, y: 0 }, { x: bw, y: 0 }, { x: bw, y: r }), { x: bw, y: bd * .67 }];
-    items.push({ id: uid(), type: 'holderTrack', label: 'Trekasse', note: '', locked: true, layer: 'facility', points: track, closed: false, d: .5, h: .5 });
-    notes.push('Ulven 11B-bakgrunnen er gjort om til voll og trekasse. Vurder å bruke anleggsmalen i stedet.');
+    // Samme trekasse og voll som anleggsmalen Ulven 11B.
+    const fac = ulven11B(bw, bd, { trench: Math.max(0, Math.min(10, num(s0.layout11b.strip, 2.25))) });
+    items.push(...fac.items.map((o) => ({ ...o, id: uid() })));
+    s.facility = { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', revision: 0 };
+    notes.push('Ulven 11B-bakgrunnen er gjort om til trekasse med holdere og voll (samme som anleggsmalen).');
   } else if (s0.bank && s0.bank !== 'open') {
-    const pad = 1.55, L = ['left', 'u'].includes(s0.bank), R = ['right', 'u'].includes(s0.bank);
-    const pts = [];
-    if (L) pts.push({ x: -pad, y: bd });
-    pts.push({ x: L ? -pad : 0, y: -pad }, { x: R ? bw + pad : bw, y: -pad });
-    if (R) pts.push({ x: bw + pad, y: bd });
-    items.push(berm(pts));
+    // Voll rundt baneområdet blir banetype (rett, L eller hestesko) som kan endres under Stage → Bane.
+    layout = s0.bank === 'u' ? 'U' : s0.bank === 'left' ? 'L-left' : s0.bank === 'right' ? 'L-right' : 'straight';
   }
 
   const scaleOf = (o) => (o.size ?? 1) * (o.points ? 1 : symbolScale * (o.compactSymbol22 ? .6 : 1));
@@ -114,6 +112,7 @@ export function importLegacy(data) {
       const pa = (parent.rot || 0) * Math.PI / 180;
       it.ox = round(num(o.x, 0) * Math.cos(pa) + num(o.y, 0) * Math.sin(pa));
     }
+    if (CATALOG[type].tiltable && num(o.tilt, 0)) it.tilt = Math.max(-90, Math.min(90, round(num(o.tilt, 0))));
     if (o.type === 'both') it.opening = 'both';
     if (['window', 'net'].includes(o.type) || (o.type === 'wall' && o.opening && o.opening !== 'none')) it.opening = o.opening && o.opening !== 'none' ? o.opening : 'window';
     if (o.type === 'barr') it.openings = Array.isArray(o.active) ? o.active.filter((v) => typeof v === 'string') : [];
@@ -122,14 +121,13 @@ export function importLegacy(data) {
     items.push(it);
   }
   s.items = items;
+  s.site.layout = layout;
   const stage = normalizeStage({ ...s, format: FORMAT });
+  applySite(stage);
   notes.push('Kontroller plasseringen. Gamle symboler var ikke målestokkriktige, så små avvik kan forekomme.');
   return { stage, notes };
 }
 
-function berm(points) {
-  return { id: uid(), type: 'berm', label: 'Voll', note: '', locked: true, layer: 'facility', points, closed: false, d: 1.9, h: 1.6, top: .48 };
-}
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 const str = (v) => (typeof v === 'string' ? v : '');
 const round = (n) => Math.round(n * 100) / 100;

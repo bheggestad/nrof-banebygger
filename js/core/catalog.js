@@ -1,61 +1,64 @@
 // Objektkatalog. ALLE mål er i meter og brukes likt av 2D (fotavtrykk sett ovenfra) og 3D.
 // w = bredde (lokal x), d = dybde (lokal y), h = høyde (z). Front vender mot lokal +y.
 // Ikonene er piktogrammer i boksen -50..50 og brukes bare som lesbar markør i 2D/palett.
+import { FIGURES, FIG_COLORS, figureIconSvg } from './figures.js';
 
-const FIG_FULL = 'M-7 -39H7V-28H22V40H-22V-28H-7Z';
-const FIG_HALF = 'M-7 -24H7V-14H21V20H-21V-14H-7Z';
+const fig = (kind, color = 'brown', opt = {}) => figureIconSvg(kind, { ...FIG_COLORS[color], ...opt });
+const swingIcon = (n, color = 'brown') => {
+  const post = '<path d="M-30 44H30M0 44V16" stroke="#435365" stroke-width="5" fill="none"/>';
+  if (n === 1) return post + `<g transform="translate(0 -10) scale(.6)">${fig('half', color, { rings: [2] })}</g>`;
+  return post + `<path d="M-23 2L0 16L23 2" stroke="#435365" stroke-width="4" fill="none"/><g transform="translate(-24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g><g transform="translate(24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g>`;
+};
+const stand = '<path d="M0 30V44M-14 44H14" stroke="#7a6a52" stroke-width="4"/>';
 
 const icon = {
-  full: `<path d="${FIG_FULL}" fill="#c9a36a" stroke="#6b4f28" stroke-width="2.5"/>`,
-  half: `<path d="${FIG_HALF}" transform="translate(0 10) scale(1.35)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/>`,
-  third: `<path d="${FIG_HALF}" transform="translate(0 12) scale(1.25 1.05)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/>`,
-  quarter: `<path d="${FIG_HALF}" transform="translate(0 14) scale(1.1 .85)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/>`,
-  ns: `<path d="${FIG_FULL}" fill="#fff" stroke="#333" stroke-width="2.5"/><path d="M-16 -20L16 30M16 -20L-16 30" stroke="#c22" stroke-width="5"/>`,
-  nsHalf: `<path d="${FIG_HALF}" transform="translate(0 10) scale(1.35)" fill="#fff" stroke="#333" stroke-width="2"/><path d="M-16 -12L16 34M16 -12L-16 34" stroke="#c22" stroke-width="5"/>`,
-  plate: `<circle r="24" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><path d="M0 24V44M-12 44H12" stroke="#555" stroke-width="4"/>`,
-  square: `<rect x="-24" y="-28" width="48" height="48" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><path d="M0 20V44M-12 44H12" stroke="#555" stroke-width="4"/>`,
-  pop: `<path d="M-10 42L-7 4A17 17 0 1 1 7 4L10 42Z" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>`,
-  clay: `<ellipse rx="22" ry="9" fill="#ec7a25" stroke="#99531e" stroke-width="3"/>`,
-  swingSteelSingle: `<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M0 6V-14" stroke="#435365" stroke-width="5"/><circle cy="-24" r="14" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>`,
-  swingSteelDouble: `<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M-24 -12L0 8L24 -12" fill="none" stroke="#435365" stroke-width="5"/><circle cx="-26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><circle cx="26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>`,
-  swingFigSingle: `<path d="M-26 44H26M0 44V20" stroke="#435365" stroke-width="5"/><path d="${FIG_HALF}" transform="translate(0 -6) scale(1.1)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/>`,
-  swingFigDouble: `<path d="M-30 44H30M0 44V20" stroke="#435365" stroke-width="5"/><path d="${FIG_HALF}" transform="translate(-22 -6) scale(.85)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/><path d="${FIG_HALF}" transform="translate(22 -6) scale(.85)" fill="#c9a36a" stroke="#6b4f28" stroke-width="2"/>`,
-  start: `<circle r="30" fill="#d6efe3" stroke="#187d61" stroke-width="3"/><path d="M0 22L14 -2H5V-20H-5V-2H-14Z" fill="#187d61"/>`,
-  left: `<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">V</text>`,
-  right: `<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">H</text>`,
-  barricade: `<path d="M-30 44V-40H-18V-28H-6V-16H6V-4H18V8H30V44H14L8 36L2 44H-6V36H-12V44H-18V30H-26V44Z" fill="#426347" stroke="#233d2a" stroke-width="2"/><path d="M-14 -10h8v8h-8Z M-24 4h8v8h-8Z M-24 18h14v3h-14Z" fill="#fafbf8"/>`,
-  wall: `<path d="M-40 -34H40V38H-40Z" fill="#c4aa7c" stroke="#7c6545" stroke-width="3"/>`,
-  wallWindow: `<path d="M-40 -34H40V38H-40Z M-14 -16h28v24h-28Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>`,
-  wallDoor: `<path d="M-40 -34H40V38H-40Z M-12 -14h24v52h-24Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>`,
-  net: Array.from({ length: 13 }, (_, i) => `<path d="M${-36 + i * 6} -34V38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + Array.from({ length: 13 }, (_, i) => `<path d="M-38 ${-34 + i * 6}H38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + `<rect x="-12" y="-10" width="24" height="22" fill="#fafbf8" stroke="#c8ab38" stroke-width="3"/>`,
-  bench: `<path d="M-35 40L-9 -27H2L-23 40Z M35 40L9 -27H-2L23 40Z" fill="#b69a67" stroke="#705a37" stroke-width="2"/><path d="M-22 -32H22V-22H-22Z" fill="#d0b583" stroke="#705a37" stroke-width="2"/>`,
-  table: `<rect x="-40" y="-20" width="80" height="12" fill="#b88b61" stroke="#593d27" stroke-width="3"/><path d="M-34 -8V40M34 -8V40" stroke="#593d27" stroke-width="6"/>`,
-  chair: `<path d="M-18 -40V40M-18 6H20V40" fill="none" stroke="#593d27" stroke-width="7"/>`,
-  barrel: `<path d="M-22 -32Q-27 0 -22 34Q0 42 22 34Q27 0 22 -32Z" fill="#2552a1" stroke="#163b78" stroke-width="3"/><ellipse cy="-32" rx="23" ry="7" fill="#3869bc" stroke="#163b78" stroke-width="2"/>`,
-  tire: `<ellipse rx="34" ry="20" fill="#30383c"/><ellipse rx="17" ry="9" fill="#fafbf8"/>`,
-  car: `<rect x="-26" y="-46" width="52" height="92" rx="8" fill="#46684c" stroke="#233d2b" stroke-width="3"/><path d="M-21 -36H21L19 -16H-19Z" fill="#b7ced0"/><rect x="-21" y="6" width="42" height="34" fill="#2f4b36"/>`,
-  sandbag: `<path d="M-32 -18Q0 -28 32 -18L29 -8Q38 12 26 24Q0 31 -26 24Q-38 12 -29 -8Z" fill="#c6af7b" stroke="#887247" stroke-width="3"/>`,
-  ammo: `<rect x="-32" y="-18" width="64" height="40" rx="3" fill="#586745" stroke="#2d3d2b" stroke-width="3"/><path d="M-12 -18V-28H12V-18" fill="none" stroke="#2d3d2b" stroke-width="4"/>`,
-  task: `<circle r="32" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><text y="16" text-anchor="middle" font-size="46" font-weight="bold" fill="#66529a">?</text>`,
-  grenadeArea: `<circle r="32" fill="none" stroke="#947238" stroke-width="3" stroke-dasharray="6 4"/><circle r="16" fill="#d9d0ae" stroke="#947238" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15">ØV</text>`,
-  handGrenade: `<ellipse cy="6" rx="20" ry="25" fill="#69764e" stroke="#303b24" stroke-width="3"/><path d="M-9 -18V-28H9L17 -15" fill="none" stroke="#303b24" stroke-width="4"/>`,
-  propRifle: `<path d="M-46 -8H-30L-24 -4H24V-7H48V-2H38V3H4L10 20H1L-7 4H-13L-21 16H-26L-23 1L-37 5H-46Z" fill="#465265" stroke="#233140" stroke-width="2.5"/>`,
-  propPistol: `<path d="M-34 -14H34V-2H8L2 15H-10L-15 33H-30L-25 1H-34Z" fill="#465265" stroke="#233140" stroke-width="3"/>`,
-  m72: `<path d="M-46 -8H46V8H-46Z" fill="#78835d" stroke="#374329" stroke-width="3"/><path d="M-34 -11V11M34 -11V11" stroke="#374329" stroke-width="5"/>`,
-  drone: `<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>`,
-  magPistol: `<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>`,
-  magRifle: `<path d="M-15 -30H10Q7 4 18 28L-5 33Q-18 10 -15 -30Z" fill="#526075" stroke="#25313f" stroke-width="3"/>`,
-  text: `<text y="14" text-anchor="middle" font-size="44" font-weight="700" fill="#20353c">T</text>`,
-  ao: `<path d="M-38 -30H38V30H-38Z" fill="#248b6522" stroke="#248b65" stroke-width="4" stroke-dasharray="8 5"/><text y="9" text-anchor="middle" font-size="22" font-weight="700" fill="#248b65">AO</text>`,
-  shootLine: `<path d="M-42 0H42" stroke="#d65b28" stroke-width="7"/>`,
-  boundary: `<path d="M-42 0H42" stroke="#bd3445" stroke-width="7" stroke-dasharray="12 6"/>`,
-  wallLine: `<path d="M-40 20L-10 -20L38 -20" fill="none" stroke="#7c6545" stroke-width="10" stroke-linejoin="round"/>`,
-  tape: `<path d="M-42 0H42" stroke="#be292e" stroke-width="8"/><path d="M-42 0H42" stroke="#fff" stroke-width="8" stroke-dasharray="9 9"/>`,
-  transport: `<path d="M-38 0H38L28 -8M38 0L28 8" fill="none" stroke="#7557a3" stroke-width="4" stroke-dasharray="7 4"/><text x="-44" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">A</text><text x="34" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">B</text>`,
-  berm: `<path d="M-44 30L-30 -20H30L44 30Z" fill="#9b8f7a" stroke="#6a5f4d" stroke-width="3"/>`,
-  holderTrack: `<path d="M-42 -8H42V8H-42Z" fill="#b49a74" stroke="#70573d" stroke-width="3"/>`,
-  lath: `<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>`,
+  full: fig('full'), half: fig('half'), third: fig('third'), quarter: fig('quarter'),
+  ns: fig('full', 'ns', { ns: true }), nsHalf: fig('half', 'ns', { ns: true }),
+  plate: `<circle cy="-6" r="25" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>${stand}`,
+  square: `<rect x="-24" y="-32" width="48" height="52" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>${stand}`,
+  pop: '<path d="M-10 44L-7 4A17 17 0 1 1 7 4L10 44Z" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><path d="M-22 44H22" stroke="#435365" stroke-width="5"/>',
+  clay: '<ellipse cy="4" rx="26" ry="9" fill="#ec7a25" stroke="#99531e" stroke-width="3"/><ellipse cy="0" rx="14" ry="4" fill="#f59a4e"/>',
+  swingSteelSingle: '<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M0 6V-14" stroke="#435365" stroke-width="5"/><circle cy="-24" r="14" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>',
+  swingSteelDouble: '<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M-24 -12L0 8L24 -12" fill="none" stroke="#435365" stroke-width="5"/><circle cx="-26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><circle cx="26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>',
+  swingFigSingle: swingIcon(1), swingFigDouble: swingIcon(2),
+  start: '<circle r="30" fill="#d6efe3" stroke="#187d61" stroke-width="3"/><path d="M0 22L14 -2H5V-20H-5V-2H-14Z" fill="#187d61"/>',
+  left: '<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">V</text>',
+  right: '<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">H</text>',
+  cone: '<path d="M-22 44H22V37H-22Z" fill="#1d1f21"/><path d="M-9 37L-6 -36H6L9 37Z" fill="#e4492b" stroke="#9b2c17" stroke-width="2"/><path d="M-7.4 4H7.4V14H-7.4Z M-6.6 -20H6.6V-10H-6.6Z" fill="#f3d21b"/><circle cy="-40" r="6" fill="none" stroke="#9b2c17" stroke-width="3"/>',
+  barricade: '<path d="M-30 44V-40H-18V-28H-6V-16H6V-4H18V8H30V44H14L8 36L2 44H-6V36H-12V44H-18V30H-26V44Z" fill="#426347" stroke="#233d2a" stroke-width="2"/><path d="M-14 -10h8v8h-8Z M-24 4h8v8h-8Z M-24 18h14v3h-14Z" fill="#fafbf8"/>',
+  wall: '<path d="M-40 -34H40V38H-40Z" fill="#c4aa7c" stroke="#7c6545" stroke-width="3"/><path d="M-40 -10H40M-40 14H40" stroke="#a88d60" stroke-width="1.5"/>',
+  wallWindow: '<path d="M-40 -34H40V38H-40Z M-14 -16h28v24h-28Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>',
+  wallDoor: '<path d="M-40 -34H40V38H-40Z M-12 -14h24v52h-24Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>',
+  net: Array.from({ length: 13 }, (_, i) => `<path d="M${-36 + i * 6} -34V38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + Array.from({ length: 13 }, (_, i) => `<path d="M-38 ${-34 + i * 6}H38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + '<rect x="-12" y="-10" width="24" height="22" fill="#fafbf8" stroke="#c8ab38" stroke-width="3"/>',
+  bench: '<path d="M-35 40L-9 -27H2L-23 40Z M35 40L9 -27H-2L23 40Z" fill="#b69a67" stroke="#705a37" stroke-width="2"/><path d="M-22 -32H22V-22H-22Z" fill="#d0b583" stroke="#705a37" stroke-width="2"/>',
+  table: '<rect x="-40" y="-20" width="80" height="12" fill="#b88b61" stroke="#593d27" stroke-width="3"/><path d="M-34 -8V40M34 -8V40" stroke="#593d27" stroke-width="6"/>',
+  chair: '<path d="M-18 -40V40M-18 6H20V40" fill="none" stroke="#593d27" stroke-width="7"/>',
+  barrel: '<path d="M-22 -32Q-27 0 -22 34Q0 42 22 34Q27 0 22 -32Z" fill="#2552a1" stroke="#163b78" stroke-width="3"/><ellipse cy="-32" rx="23" ry="7" fill="#3869bc" stroke="#163b78" stroke-width="2"/><path d="M-25 -8Q0 -2 25 -8M-25 14Q0 20 25 14" fill="none" stroke="#163b78" stroke-width="2"/>',
+  tire: '<ellipse rx="34" ry="20" fill="#30383c"/><ellipse rx="17" ry="9" fill="#fafbf8"/>',
+  car: '<rect x="-24" y="-46" width="48" height="92" rx="10" fill="#59634a" stroke="#2d3426" stroke-width="3"/><path d="M-19 -24H19L16 -11H-16Z" fill="#a9c3cf"/><rect x="-17" y="-11" width="34" height="21" rx="3" fill="#4b5440"/><path d="M-16 10H16L17 14H-17Z" fill="#a9c3cf"/><rect x="-19" y="16" width="38" height="27" rx="2" fill="#363d2e" stroke="#2d3426" stroke-width="2"/><path d="M-19 25H19M-19 34H19" stroke="#4b5440" stroke-width="1.5"/>',
+  sandbag: '<path d="M-32 -18Q0 -28 32 -18L29 -8Q38 12 26 24Q0 31 -26 24Q-38 12 -29 -8Z" fill="#c6af7b" stroke="#887247" stroke-width="3"/>',
+  ammo: '<rect x="-32" y="-18" width="64" height="40" rx="3" fill="#586745" stroke="#2d3d2b" stroke-width="3"/><path d="M-12 -18V-28H12V-18" fill="none" stroke="#2d3d2b" stroke-width="4"/>',
+  task: '<circle r="32" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><text y="16" text-anchor="middle" font-size="46" font-weight="bold" fill="#66529a">?</text>',
+  grenadeArea: '<circle r="32" fill="none" stroke="#947238" stroke-width="3" stroke-dasharray="6 4"/><circle r="16" fill="#d9d0ae" stroke="#947238" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15">ØV</text>',
+  handGrenade: '<ellipse cy="10" rx="20" ry="25" fill="#2f6fd0" stroke="#1b437e" stroke-width="3"/><path d="M-9 -14V-26H9V-14Z" fill="#9aa3ab" stroke="#4d555c" stroke-width="2"/><path d="M9 -23L21 -10V16" fill="none" stroke="#4d555c" stroke-width="4"/><circle cx="-14" cy="-28" r="6" fill="none" stroke="#9aa3ab" stroke-width="3"/>',
+  propRifle: '<path d="M-46 -8H-30L-24 -4H24V-7H48V-2H38V3H4L10 20H1L-7 4H-13L-21 16H-26L-23 1L-37 5H-46Z" fill="#465265" stroke="#233140" stroke-width="2.5"/>',
+  propPistol: '<path d="M-34 -14H34V-2H8L2 15H-10L-15 33H-30L-25 1H-34Z" fill="#465265" stroke="#233140" stroke-width="3"/>',
+  m72: '<path d="M-46 -8H46V8H-46Z" fill="#78835d" stroke="#374329" stroke-width="3"/><path d="M-34 -11V11M34 -11V11" stroke="#374329" stroke-width="5"/>',
+  drone: '<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>',
+  magPistol: '<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
+  magRifle: '<path d="M-15 -30H10Q7 4 18 28L-5 33Q-18 10 -15 -30Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
+  text: '<text y="14" text-anchor="middle" font-size="44" font-weight="700" fill="#20353c">T</text>',
+  ao: '<path d="M-38 -30H38V30H-38Z" fill="none" stroke="#248b65" stroke-width="4" stroke-dasharray="8 5"/><text y="9" text-anchor="middle" font-size="22" font-weight="700" fill="#248b65">AO</text>',
+  shootLine: '<path d="M-42 0H42" stroke="#d65b28" stroke-width="7"/>',
+  boundary: '<path d="M-42 0H42" stroke="#bd3445" stroke-width="7" stroke-dasharray="12 6"/>',
+  wallLine: '<path d="M-40 20L-10 -20L38 -20" fill="none" stroke="#7c6545" stroke-width="10" stroke-linejoin="round"/>',
+  tape: '<path d="M-33 -16H33" stroke="#be292e" stroke-width="7"/><path d="M-33 -16H33" stroke="#fff" stroke-width="7" stroke-dasharray="8 8"/><g fill="#e4492b"><path d="M-38 40L-36 -22H-30L-28 40Z"/><path d="M28 40L30 -22H36L38 40Z"/></g><path d="M-44 44H-22M22 44H44" stroke="#1d1f21" stroke-width="6"/>',
+  transport: '<path d="M-38 0H38L28 -8M38 0L28 8" fill="none" stroke="#7557a3" stroke-width="4" stroke-dasharray="7 4"/><text x="-44" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">A</text><text x="34" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">B</text>',
+  berm: '<path d="M-44 30L-30 -20H30L44 30Z" fill="#8d8a82" stroke="#5d5a52" stroke-width="3"/><path d="M-36 6H36" stroke="#a3a097" stroke-width="2"/>',
+  holderTrack: '<rect x="-46" y="-16" width="92" height="32" fill="#3f6b3a" stroke="#244222" stroke-width="3"/><g font-size="15" font-weight="700" text-anchor="middle" fill="#fff"><text x="-26" y="6">1</text><text x="0" y="6">2</text><text x="26" y="6">3</text></g>',
+  lath: '<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>',
 };
+const greenIcon = { full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
 
 /** Tidstillegg (sekunder per skudd/hendelse), Skytereglement 2026 del II nivå 3, tabell 6.2. */
 export const PENALTY = {
@@ -67,28 +70,30 @@ export const PENALTY = {
 };
 
 const T = (o) => ({ kind: 'object', resizable: false, facing: false, scoring: null, figures: 1, ...o });
+const CARD = FIG_COLORS.brown.fill;
 
 export const CATALOG = {
   // --- Mål (skytbare) ---
-  full: T({ name: 'Helfigur', cat: 'mal', w: .46, d: .32, h: 1.58, scoring: 'paper3', facing: true, icon: icon.full, fill: '#c9a36a' }),
-  half: T({ name: '½-figur', cat: 'mal', w: .44, d: .32, h: 1.32, scoring: 'paper3', facing: true, icon: icon.half, fill: '#c9a36a' }),
-  third: T({ name: '⅓-figur', cat: 'mal', w: .38, d: .29, h: 1.18, scoring: 'paper2', facing: true, icon: icon.third, fill: '#c9a36a' }),
-  quarter: T({ name: '¼-figur', cat: 'mal', w: .31, d: .27, h: 1.03, scoring: 'paper2', facing: true, icon: icon.quarter, fill: '#c9a36a' }),
+  full: T({ name: 'Helfigur', cat: 'mal', figure: 'full', colors: true, w: .5, d: .32, h: 1.7, scoring: 'paper3', facing: true, icon: icon.full, fill: CARD }),
+  half: T({ name: '½-figur', cat: 'mal', figure: 'half', colors: true, w: .5, d: .32, h: 1.32, scoring: 'paper3', facing: true, icon: icon.half, fill: CARD }),
+  third: T({ name: '⅓-figur', cat: 'mal', figure: 'third', colors: true, w: .45, d: .3, h: 1.18, scoring: 'paper2', facing: true, icon: icon.third, fill: CARD }),
+  quarter: T({ name: '¼-figur', cat: 'mal', figure: 'quarter', colors: true, w: .35, d: .28, h: 1.03, scoring: 'paper2', facing: true, icon: icon.quarter, fill: CARD }),
   plate: T({ name: 'Stålplate, rund', cat: 'mal', w: .33, d: .33, h: .92, scoring: 'self', steel: true, facing: true, icon: icon.plate, fill: '#e8b21c' }),
   square: T({ name: 'Stålplate, firkant', cat: 'mal', w: .33, d: .33, h: .92, scoring: 'self', steel: true, facing: true, icon: icon.square, fill: '#e8b21c' }),
   pop: T({ name: 'Popper', cat: 'mal', w: .37, d: .35, h: 1.03, scoring: 'self', steel: true, facing: true, icon: icon.pop, fill: '#e8b21c' }),
   clay: T({ name: 'Leirdue', cat: 'mal', w: .11, d: .11, h: .03, scoring: 'self', fragment: true, icon: icon.clay, fill: '#ec7a25', resizable: true }),
   swingSteelSingle: T({ name: 'Svinger, stål', cat: 'bevegelig', w: .59, d: .48, h: 1.17, scoring: 'self', steel: true, moving: true, facing: true, icon: icon.swingSteelSingle, fill: '#e8b21c' }),
   swingSteelDouble: T({ name: 'Dobbel svinger, stål', cat: 'bevegelig', w: 1.15, d: .54, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.swingSteelDouble, fill: '#e8b21c' }),
-  swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: '#c9a36a' }),
-  swingFigDouble: T({ name: 'Dobbel svinger, figur', cat: 'bevegelig', w: 1.31, d: .56, h: 1.54, scoring: 'paper3', moving: true, figures: 2, facing: true, icon: icon.swingFigDouble, fill: '#c9a36a' }),
-  ns: T({ name: 'No Shoot, helfigur', cat: 'ns', w: .46, d: .32, h: 1.58, noShoot: true, facing: true, icon: icon.ns, fill: '#ffffff' }),
-  nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', w: .44, d: .32, h: 1.32, noShoot: true, facing: true, icon: icon.nsHalf, fill: '#ffffff' }),
+  swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', colors: true, w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: CARD }),
+  swingFigDouble: T({ name: 'Dobbel svinger, figur', cat: 'bevegelig', colors: true, w: 1.31, d: .56, h: 1.54, scoring: 'paper3', moving: true, figures: 2, facing: true, icon: icon.swingFigDouble, fill: CARD }),
+  ns: T({ name: 'No Shoot, helfigur', cat: 'ns', figure: 'full', w: .5, d: .32, h: 1.7, noShoot: true, facing: true, tiltable: true, icon: icon.ns, fill: '#f6f6f2' }),
+  nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', figure: 'half', w: .5, d: .32, h: 1.32, noShoot: true, facing: true, tiltable: true, icon: icon.nsHalf, fill: '#f6f6f2' }),
 
   // --- Sikkerhet og oppsett ---
-  start: T({ name: 'Startposisjon', cat: 'oppsett', w: .6, d: .6, h: .02, facing: true, icon: icon.start, fill: '#d6efe3' }),
+  start: T({ name: 'Startposisjon', cat: 'oppsett', w: .6, d: .6, h: .03, facing: true, iconRotates: true, icon: icon.start, fill: '#d6efe3' }),
   left: T({ name: 'Venstrebegrensning', cat: 'oppsett', w: .3, d: .3, h: 1.7, single: true, facing: true, icon: icon.left, fill: '#c52d34' }),
   right: T({ name: 'Høyrebegrensning', cat: 'oppsett', w: .3, d: .3, h: 1.7, single: true, facing: true, icon: icon.right, fill: '#c52d34' }),
+  cone: T({ name: 'Kjegle / stolpe', cat: 'oppsett', w: .38, d: .38, h: 1.0, centerOnly: true, topView: 'cone', noLabel: true, icon: icon.cone, fill: '#1d1f21', tip: 'Brukes som hjørne- og knekkpunkt for sperrebånd. Båndet snapper til midten av kjeglen.' }),
 
   // --- Dekning og hindre ---
   barricade: T({ name: 'Barrikade', cat: 'dekning', w: 1.2, d: .12, h: 1.8, resizable: true, panel: true, icon: icon.barricade, fill: '#426347' }),
@@ -99,36 +104,37 @@ export const CATALOG = {
   bench: T({ name: 'Skytebukk', cat: 'dekning', w: 1.0, d: .5, h: .8, resizable: true, icon: icon.bench, fill: '#b69a67' }),
   table: T({ name: 'Bord', cat: 'dekning', w: 1.2, d: .6, h: .75, resizable: true, icon: icon.table, fill: '#b88b61' }),
   chair: T({ name: 'Stol', cat: 'dekning', w: .45, d: .48, h: .85, facing: true, icon: icon.chair, fill: '#9c7658' }),
-  barrel: T({ name: 'Plasttønne', cat: 'dekning', w: .56, d: .56, h: .9, stackable: true, icon: icon.barrel, fill: '#2552a1' }),
+  barrel: T({ name: 'Plasttønne (200 l)', cat: 'dekning', w: .58, d: .58, h: .9, stackable: true, icon: icon.barrel, fill: '#2552a1' }),
   tire: T({ name: 'Bildekk', cat: 'dekning', w: .65, d: .65, h: .25, stackable: true, icon: icon.tire, fill: '#30383c' }),
-  car: T({ name: 'Bil (pickup)', cat: 'dekning', w: 1.85, d: 4.9, h: 1.8, facing: true, icon: icon.car, fill: '#46684c' }),
+  car: T({ name: 'Bil (VW Amarok)', cat: 'dekning', w: 1.95, d: 5.35, h: 1.88, facing: true, topView: 'car', icon: icon.car, fill: '#59634a' }),
   sandbag: T({ name: 'Sandsekk', cat: 'dekning', w: .55, d: .3, h: .2, stackable: true, icon: icon.sandbag, fill: '#c6af7b' }),
 
-  // --- Oppgaver og rekvisitter ---
+  // --- Oppgaver ---
   ammo: T({ name: 'Ammokasse', cat: 'oppgave', w: .36, d: .19, h: .25, icon: icon.ammo, fill: '#586745' }),
   task: T({ name: 'Annen oppgave', cat: 'oppgave', w: .3, d: .3, h: .3, icon: icon.task, fill: '#edf0fb' }),
   grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, icon: icon.grenadeArea, fill: '#d9d0ae' }),
-  handGrenade: T({ name: 'Håndgranat (øving)', cat: 'oppgave', w: .22, d: .16, h: .1, icon: icon.handGrenade, fill: '#69764e' }),
-  propRifle: T({ name: 'Rifle (rekvisitt)', cat: 'oppgave', w: .92, d: .22, h: .07, icon: icon.propRifle, fill: '#465265' }),
-  propPistol: T({ name: 'Pistol (rekvisitt)', cat: 'oppgave', w: .25, d: .16, h: .045, icon: icon.propPistol, fill: '#465265' }),
-  m72: T({ name: 'M72 (rekvisitt)', cat: 'oppgave', w: .75, d: .11, h: .11, icon: icon.m72, fill: '#78835d' }),
-  drone: T({ name: 'Drone (rekvisitt)', cat: 'oppgave', w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d' }),
+  handGrenade: T({ name: 'Håndgranat (blå øving)', cat: 'oppgave', w: .08, d: .08, h: .11, icon: icon.handGrenade, fill: '#2f6fd0' }),
+  m72: T({ name: 'M72', cat: 'oppgave', w: .88, d: .1, h: .1, icon: icon.m72, fill: '#78835d' }),
+  drone: T({ name: 'Drone', cat: 'oppgave', w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d' }),
   magPistol: T({ name: 'Magasin, pistol', cat: 'oppgave', w: .045, d: .14, h: .035, icon: icon.magPistol, fill: '#526075' }),
   magRifle: T({ name: 'Magasin, rifle', cat: 'oppgave', w: .075, d: .2, h: .035, icon: icon.magRifle, fill: '#526075' }),
   text: T({ name: 'Tekst / nummer', cat: 'oppgave', w: .6, d: .3, h: 0, icon: icon.text, fill: 'none', noFootprint: true }),
+  // Skjult i paletten (våpen trenger ikke være rekvisitter), men gamle stager kan fortsatt åpnes.
+  propRifle: T({ name: 'Rifle', cat: 'oppgave', hidden: true, w: .92, d: .22, h: .07, icon: icon.propRifle, fill: '#465265' }),
+  propPistol: T({ name: 'Pistol', cat: 'oppgave', hidden: true, w: .25, d: .16, h: .045, icon: icon.propPistol, fill: '#465265' }),
 
   // --- Linjer og områder (punktlister i banekoordinater) ---
-  ao: { kind: 'line', closedDefault: true, mustClose: true, name: 'AO – operasjonsområde', cat: 'linje', d: .05, h: .01, icon: icon.ao, stroke: '#248b65', fillArea: '#248b6518', dash: [0.5, 0.35], widthPx: 3 },
+  ao: { kind: 'line', closedDefault: true, mustClose: true, name: 'AO – operasjonsområde', cat: 'linje', d: .05, h: .01, icon: icon.ao, stroke: '#248b65', dash: [0.5, 0.35], widthPx: 3 },
   shootLine: { kind: 'line', name: 'Skytelinje', cat: 'linje', d: .1, h: .01, icon: icon.shootLine, stroke: '#d65b28', widthPx: 4 },
   boundary: { kind: 'line', name: 'Sperrelinje', cat: 'linje', d: .1, h: .01, icon: icon.boundary, stroke: '#bd3445', dash: [0.8, 0.4], widthPx: 4 },
   lath: { kind: 'line', name: 'Lekter på bakken', cat: 'linje', d: .1, h: .05, icon: icon.lath, stroke: '#a18758', fillStroke: '#e9d6a8', solid: true },
-  tape: { kind: 'line', name: 'Sperrebånd', cat: 'linje', d: .05, h: .9, icon: icon.tape, stroke: '#be292e', tape: true, widthPx: 5 },
+  tape: { kind: 'line', name: 'Sperrebånd', cat: 'linje', d: .05, h: .9, icon: icon.tape, stroke: '#be292e', tape: true, widthPx: 5, tip: 'Kjegler settes automatisk i hjørnene (kan endres). Start og stopp på en kjegle for å bruke den.' },
   wallLine: { kind: 'line', name: 'Vegg (tegnet)', cat: 'linje', d: .1, h: 2.0, icon: icon.wallLine, stroke: '#7c6545', fillStroke: '#c4aa7c', solid: true, resizable: true },
   transport: { kind: 'line', name: 'Forflytning A–B', cat: 'linje', d: .05, h: .01, icon: icon.transport, stroke: '#7557a3', dash: [0.6, 0.3], widthPx: 3, noClose: true },
 
   // --- Anlegg (vanligvis fra anleggsmal, låst) ---
-  berm: { kind: 'line', name: 'Voll / kulefang', cat: 'anlegg', d: 3.0, h: 2.5, top: .8, icon: icon.berm, stroke: '#6a5f4d', fillStroke: '#9b8f7a', solid: true, resizable: true },
-  holderTrack: { kind: 'line', name: 'Trekasse / blinkholderrekke', cat: 'anlegg', d: .5, h: .5, icon: icon.holderTrack, stroke: '#70573d', fillStroke: '#b49a74', solid: true, resizable: true, supports: true },
+  berm: { kind: 'line', name: 'Voll / kulefang', cat: 'anlegg', d: 3.0, h: 2.5, top: .8, icon: icon.berm, stroke: '#5d5a52', fillStroke: '#8d8a82', solid: true, resizable: true },
+  holderTrack: { kind: 'line', name: 'Trekasse / blinkholder', cat: 'anlegg', d: .5, h: .8, numStart: 1, numSpacing: 2, icon: icon.holderTrack, stroke: '#244222', fillStroke: '#3f6b3a', solid: true, resizable: true, supports: true, tip: 'Grønn trekasse med nummererte blinkholdere. Mål som settes på den, står i holderen. Forsiden med numrene havner til høyre for tegneretningen – bruk «Snu forside» hvis den vender feil.' },
 };
 
 export const CATEGORIES = [
@@ -138,7 +144,7 @@ export const CATEGORIES = [
   ['oppsett', 'Start og sikkerhet'],
   ['linje', 'Linjer og områder'],
   ['dekning', 'Dekning og hindre'],
-  ['oppgave', 'Oppgaver og rekvisitter'],
+  ['oppgave', 'Oppgaver'],
   ['anlegg', 'Anlegg'],
 ];
 
@@ -151,6 +157,30 @@ export const isPaper = (type) => ['paper3', 'paper2'].includes(CATALOG[type]?.sc
 export function dims(item) {
   const c = CATALOG[item.type] || {};
   return { w: item.w ?? c.w ?? 1, d: item.d ?? c.d ?? .1, h: item.h ?? c.h ?? 1, top: item.top ?? c.top ?? 0 };
+}
+
+/** Ikon for et bestemt objekt (grønn figur, NS med kryss …). */
+export function iconOf(item) {
+  const c = CATALOG[item?.type];
+  if (!c) return '';
+  if (c.noShoot && c.figure && item.cross) return fig(c.figure, 'ns', { ns: true, cross: true });
+  if (c.colors && item.color === 'green') return greenIcon[item.type] || c.icon;
+  return c.icon;
+}
+
+/** Figurplaten: bredde, høyde og høyde over foten (stativet/staken). null for andre typer. */
+export function figureBoard(item) {
+  const c = CATALOG[item?.type], f = FIGURES[c?.figure];
+  if (!f) return null;
+  const { w, h } = dims(item);
+  const bh = Math.min(f.h, Math.max(0.1, h - 0.05));
+  return { f, kind: c.figure, bw: w, bh, low: h - bh };
+}
+
+/** Bredde sett ovenfra for en (eventuelt tiltet) figurplate. */
+function boardSpan(item) {
+  const b = figureBoard(item), t = (item.tilt || 0) * Math.PI / 180;
+  return Math.abs(b.bw * Math.cos(t)) + Math.abs(b.bh * Math.sin(t));
 }
 
 /** Standard treffkrav: papp 2 per figur (5.3), stål/selvanvisere 1 per mål («må falle»). */
@@ -175,17 +205,28 @@ export const DEFINITIONS = {
 export const DEF_FOR_TYPE = {
   ao: 'ao', shootLine: 'shootLine', boundary: 'boundary', wall: 'wall', wallWindow: 'wall', wallDoor: 'wall', wallLine: 'wall', barricade: 'wall',
   plate: 'steel', square: 'steel', pop: 'steel', swingSteelSingle: 'moving', swingSteelDouble: 'moving', swingFigSingle: 'moving', swingFigDouble: 'moving',
-  ns: 'ns', nsHalf: 'ns', tape: 'tape',
+  ns: 'ns', nsHalf: 'ns', tape: 'tape', cone: 'tape',
 };
+
+/** Lokalt fotavtrykk (rektangel) for vanlige objekter. Tiltet NS og NS uten stativ har bare platen. */
+export function localFootprint(item) {
+  const c = CATALOG[item.type];
+  let { w, d } = dims(item);
+  if (c?.figure && (item.parent || item.noStand || item.tilt)) {
+    const span = boardSpan(item);
+    if (item.parent || item.noStand) { w = span; d = 0.03; } else w = Math.max(w, span);
+  }
+  const hw = w / 2, hd = d / 2;
+  return [{ x: -hw, y: -hd }, { x: hw, y: -hd }, { x: hw, y: hd }, { x: -hw, y: hd }];
+}
 
 /** Lokale festepunkter (for snapping) for vanlige objekter. */
 export function localAnchors(item) {
   const c = CATALOG[item.type];
   if (!c || c.kind === 'line') return [];
-  const { w, d } = dims(item);
-  const hw = w / 2, hd = d / 2;
   const pts = [{ x: 0, y: 0, k: 'center' }];
-  if (c.noFootprint) return pts;
+  if (c.noFootprint || c.centerOnly) return pts;
+  const f = localFootprint(item), hw = f[1].x, hd = f[2].y;
   if (c.panel) {
     // Paneler kobles ende mot ende langs senterlinjen, og hjørnene kan brukes mot andre flater.
     pts.push({ x: -hw, y: 0, k: 'end' }, { x: hw, y: 0, k: 'end' });
@@ -193,10 +234,4 @@ export function localAnchors(item) {
   pts.push({ x: -hw, y: -hd, k: 'corner' }, { x: hw, y: -hd, k: 'corner' }, { x: hw, y: hd, k: 'corner' }, { x: -hw, y: hd, k: 'corner' });
   pts.push({ x: 0, y: -hd, k: 'mid' }, { x: hw, y: 0, k: 'mid' }, { x: 0, y: hd, k: 'mid' }, { x: -hw, y: 0, k: 'mid' });
   return pts;
-}
-
-/** Lokalt fotavtrykk (rektangel) for vanlige objekter. */
-export function localFootprint(item) {
-  const { w, d } = dims(item);
-  return [{ x: -w / 2, y: -d / 2 }, { x: w / 2, y: -d / 2 }, { x: w / 2, y: d / 2 }, { x: -w / 2, y: d / 2 }];
 }

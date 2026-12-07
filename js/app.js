@@ -8,9 +8,11 @@ import { api } from './data/api.js';
 import { can } from './data/perms.js';
 import { CONFIG } from './config.js';
 import { $, $$, h, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
-import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets } from './ui/panels.js';
+import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
 import { openLibrary, openFacilities } from './ui/library.js';
+import { LAYOUTS, applySite } from './core/site.js';
+import { ulven11B } from './core/facilities.js';
 import { renderLogin, renderInactive, openAccount } from './ui/login.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
@@ -59,7 +61,7 @@ function startEditor() {
   editor.coordEl = $('#coords');
   plan = new Plan2D($('#v2d'), store, editor);
   editor.views = [plan];
-  editor.onView3dMode = (m) => { $('#fpHelp').hidden = m !== 'shooter'; $$('[data-3d="shooter"]').forEach((b) => b.classList.toggle('on', m === 'shooter')); };
+  editor.onView3dMode = (m) => { $('#fpHelp').hidden = m !== 'shooter'; $$('[data-3d="shooter"]').forEach((b) => b.classList.toggle('on', m === 'shooter')); $$('[data-3d="labels"]').forEach((b) => b.classList.toggle('on', !!view3d?.labelsOn)); };
   buildPalette($('#palette'), editor);
   bindToolbar();
   bindMenus();
@@ -94,7 +96,7 @@ function renderSide() {
   renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
   if (typing) return;
   if (rightTab === 'props') renderProps(host, store, editor);
-  else if (rightTab === 'stage') renderStagePanel(host, store, { onFacility: () => openFacilities({ api, store }) });
+  else if (rightTab === 'stage') renderStagePanel(host, store, { onFacility: () => openFacilities({ api, store, onApplied: fitAll }), onSiteChanged: fitAll });
   else if (rightTab === 'targets') renderTargets(host, store);
 }
 function setRightTab(t) {
@@ -121,12 +123,12 @@ async function setView(m) {
   const views = $('#views');
   views.dataset.mode = m;
   $$('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === m));
-  $$('.only3d').forEach((el) => (el.hidden = m === '2d'));
   if (m !== '2d') {
     await ensure3d();
     view3d?.setActive(true);
   } else view3d?.setActive(false);
-  requestAnimationFrame(() => plan.render());
+  // Skissen får ny bredde (delt/hel): tilpass så hele stagen synes.
+  requestAnimationFrame(() => plan.fit());
 }
 async function ensure3d() {
   if (view3d) return view3d;
@@ -153,8 +155,9 @@ function bindToolbar() {
     undo: () => store.undo(),
     redo: () => store.redo(),
     fit: () => { plan.fit(); if (view3d?.active) view3d.frame(); },
-    zoomIn: () => plan.zoom(1.25),
-    zoomOut: () => plan.zoom(0.8),
+    // I delt visning zoomer begge; i ren 3D bare 3D.
+    zoomIn: () => { if (viewMode !== '3d') plan.zoom(1.25); if (view3d?.active) view3d.zoom(1.25); },
+    zoomOut: () => { if (viewMode !== '3d') plan.zoom(0.8); if (view3d?.active) view3d.zoom(0.8); },
     rotL: () => editor.rotateSelected(-15),
     rotR: () => editor.rotateSelected(15),
     del: () => editor.deleteSelected(),
@@ -164,7 +167,7 @@ function bindToolbar() {
     orbit: () => view3d?.frame(),
     top: () => view3d?.topView(),
     shooter: () => { view3d?.shooterView(); view3d?.renderer.domElement.focus(); },
-    labels: () => { if (!view3d) return; view3d.labelsOn = !view3d.labelsOn; view3d.labels.domElement.hidden = !view3d.labelsOn; },
+    labels: () => { if (!view3d) return; view3d.labelsOn = !view3d.labelsOn; view3d.labels.domElement.hidden = !view3d.labelsOn; $$('[data-3d="labels"]').forEach((b) => b.classList.toggle('on', view3d.labelsOn)); },
     shot: () => { const url = view3d?.snapshot(1600, 1000); if (url) { const a = h('a', { href: url, download: (store.stage.meta.title || 'stage') + '-3d.png' }); document.body.append(a); a.click(); a.remove(); } },
   };
   $$('[data-3d]').forEach((b) => b.addEventListener('click', async () => { await ensure3d(); v3[b.dataset['3d']]?.(); }));
@@ -186,7 +189,7 @@ function bindMenus() {
   on('#saveBtn', () => save());
   on('#saveAsBtn', () => saveAs());
   on('#saveTplBtn', () => saveAs('template'));
-  on('#facBtn', () => openFacilities({ api, store }));
+  on('#facBtn', () => openFacilities({ api, store, onApplied: fitAll }));
   on('#exportBtn', exportJson);
   on('#importBtn', importJson);
   on('#printBtn', printFlow);
@@ -215,13 +218,52 @@ async function guardDirty() {
   return confirmBox('Du har endringer som ikke er lagret i biblioteket. Forkaste dem?', 'Forkast endringene');
 }
 
+function fitAll() { requestAnimationFrame(() => { plan.fit(); if (view3d?.active) view3d.frame(); }); }
+
+const ULVEN_THUMB = '<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="9" y="9" width="42" height="34" fill="#f3f5ef" stroke="#b7c3bd" stroke-dasharray="3 2"/><path d="M5 46V12Q5 4 13 4H47Q55 4 55 12V34" fill="none" stroke="#8d8a82" stroke-width="7" stroke-linecap="round"/><path d="M10 46V16Q10 10 16 10H44Q50 10 50 16V34" fill="none" stroke="#3f6b3a" stroke-width="3"/><path d="M30 40l-4.5 7h9z" fill="#187d61"/></svg>';
+
+/** Ny stage: navn, øvelsestype, størrelse og banetype (eller anleggsmalen Ulven 11B) i én dialog. */
 async function newStageFlow() {
   if (!(await guardDirty())) return;
-  const s = newStage();
-  store.load(s, null);
-  plan.fit();
-  setRightTab('stage');
-  toast('Ny stage. Start med navn og øvelsestype, legg inn anlegg (voll) og dra inn mål fra paletten.');
+  const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. «Barrikade og vindu»' });
+  const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert (rifle før pistol)']].map(([v, l]) => h('option', { value: v, text: l })));
+  const width = h('input#nsW', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
+  const depth = h('input#nsD', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
+  let layout = 'straight';
+  const choices = [...LAYOUTS.map(([v, l]) => [v, l, layoutThumb(v)]), ['ulven', 'Ulven 11B – trekasse med holdere og voll (anleggsmal)', ULVEN_THUMB]];
+  const short = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko', ulven: 'Ulven 11B' };
+  const pick = h('div.layout-pick', { role: 'group', 'aria-label': 'Banetype' });
+  const renderPick = () => pick.replaceChildren(...choices.map(([v, l, svg]) => h('button' + (layout === v ? '.on' : ''), { type: 'button', title: l, 'aria-pressed': String(layout === v), html: svg + `<span>${short[v]}</span>`, onclick: () => { layout = v; if (v === 'ulven' && depth.value === '30') depth.value = '25'; renderPick(); } })));
+  renderPick();
+  const body = h('form.pad.new-stage', { onsubmit: (e) => {
+    e.preventDefault();
+    const s = newStage();
+    s.meta.title = title.value.trim().slice(0, 120);
+    s.mode = mode.value;
+    s.site.width = Math.min(500, Math.max(5, +width.value || 30));
+    s.site.depth = Math.min(500, Math.max(5, +depth.value || 30));
+    if (layout === 'ulven') {
+      const fac = ulven11B(s.site.width, s.site.depth);
+      s.items.push(...fac.items);
+      s.facility = { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', revision: 0 };
+      s.meta.facility = 'Ulven 11B';
+    } else {
+      s.site.layout = layout;
+      applySite(s);
+    }
+    store.load(s, null);
+    m.close();
+    fitAll();
+    setRightTab('stage');
+    toast('Ny stage er klar. Dra inn mål, NS og hindringer fra paletten til venstre.');
+  } },
+  h('div.field', {}, h('label', { for: 'nsTitle', text: 'Navn på stagen' }), title),
+  h('div.row', {}, h('div.field', {}, h('label', { for: 'nsMode', text: 'Øvelsestype' }), mode), h('div.field', {}, h('label', { for: 'nsW', text: 'Bredde (m)' }), width), h('div.field', {}, h('label', { for: 'nsD', text: 'Dybde (m)' }), depth)),
+  h('div.field', {}, h('label', { text: 'Banetype' }), pick),
+  h('p.muted.small', { text: 'Alt kan endres senere under Stage-fanen → Bane.' }),
+  h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lag stage' })));
+  const m = modal('Ny stage', body);
+  title.focus();
 }
 
 function openFromLibrary(row, stage, opts = {}) {
@@ -340,16 +382,28 @@ async function loadDemo(ask = true) {
 function showHelp() {
   const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
     <ol>
-      <li><strong>Stage-fanen</strong> (til høyre): gi stagen navn og velg rifle, pistol eller kombinert.</li>
-      <li><strong>Anlegg</strong>: Fil → Anleggsmaler, f.eks. Ulven 11B. Eller tegn en voll selv (Anlegg i paletten).</li>
-      <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. NS sluppet på en papp-figur blir overlegg foran den.</li>
-      <li><strong>Linjer</strong> (AO, skytelinje, merkebånd …): klikk typen, klikk punkter i skissen, dobbeltklikk/Enter for å avslutte.</li>
-      <li><strong>Snapping</strong>: objekter og punkter fester seg til hjørner, midtpunkter, kanter og rutenett (oransje markør). Hold <kbd>Alt</kbd> for fri plassering, <kbd>Shift</kbd> for 45°.</li>
-      <li><strong>3D</strong>: velg 3D eller Delt. Høyre mus roterer, midtre panorerer. «Skytterens øye» lar deg gå rundt med WASD (C = kne, X = ligg).</li>
-      <li><strong>Kontroll</strong>-fanen sjekker stagen mot reglementet (skuddtall, AO, startposisjon, avstander …).</li>
-      <li><strong>Lagre</strong> (Ctrl+S) til klubbens bibliotek. Skriv ut A4-brief og skåringsskjema med 🖨.</li>
+      <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko – eller anleggsmalen Ulven 11B). Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
+      <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. Mål som slippes på trekassen, settes i nærmeste blinkholder. NS sluppet på en pappfigur stiftes foran den – tilt, kryss og høyde stilles til høyre.</li>
+      <li><strong>Linjer</strong> (AO, skytelinje, sperrebånd …): klikk typen, klikk punkter i skissen, dobbeltklikk/Enter for å avslutte. Sperrebånd får kjegler i hjørnene; start på en kjegle for å bruke den.</li>
+      <li><strong>Snapping</strong>: objekter og punkter fester seg til hjørner, midtpunkter, kanter, blinkholdere og rutenett (oransje markør). Hold <kbd>Alt</kbd> for fri plassering, <kbd>Shift</kbd> for 45°.</li>
     </ol>
-    <p class="muted">2D og 3D bruker samme modell i meter. Det du ser ovenfra stemmer med 3D.</p>` }),
+    <h3>3D – oversikt</h3>
+    <table class="keys">
+      <tr><th>Klikk</th><td>Velg objekt (klikk i tomt område fjerner valget)</td></tr>
+      <tr><th>Venstre knapp + dra</th><td>Roter rundt punktet under musa</td></tr>
+      <tr><th>Rullehjul</th><td>Flytt mot punktet under musa, eller bort fra det</td></tr>
+      <tr><th>Rullehjulet nede + dra</th><td>Panorer (punktet du tar tak i, følger musa)</td></tr>
+      <tr><th>Dra et valgt objekt</th><td>Flytt det (med snapping)</td></tr>
+    </table>
+    <h3>3D – skytterens øye</h3>
+    <table class="keys">
+      <tr><th>Klikk i bildet</th><td>Mus styrer blikket (Esc slipper musa, Esc igjen: tilbake til oversikt)</td></tr>
+      <tr><th><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></th><td>Gå · <kbd>Shift</kbd> gå sakte · <kbd>Mellomrom</kbd> hopp</td></tr>
+      <tr><th><kbd>C</kbd> / <kbd>X</kbd></th><td>Huk (hold) / ligg ned (av/på)</td></tr>
+      <tr><th>Rullehjulet nede + dra</th><td>Flytt hodet litt (se gjennom åpninger og rundt kanter) · <kbd>Q</kbd>/<kbd>E</kbd> len · <kbd>V</kbd> nullstill</td></tr>
+      <tr><th>Rullehjul</th><td>Zoom (kikkert)</td></tr>
+    </table>
+    <p class="muted">2D og 3D bruker samme modell i meter. Det du ser ovenfra stemmer med 3D. Kontroll-fanen sjekker stagen mot reglementet. Lagre med Ctrl+S, skriv ut A4-brief og skåringsskjema med 🖨.</p>` }),
     h('div.actions', {}, h('button', { type: 'button', text: 'Åpne eksempelstage', onclick: () => { m.close(); loadDemo(); } }))));
 }
 

@@ -3,6 +3,8 @@ import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, clone } from '../core/stage.js';
 import { uid } from '../core/geometry.js';
+import { ulven11B, BUILTIN_FACILITIES } from '../core/facilities.js';
+import { hasTemplateLayer } from '../core/site.js';
 
 const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
 
@@ -98,21 +100,8 @@ export async function openLibrary(ctx, startTab = 'stage') {
 
 // ======================= Anleggsmaler =======================
 
-/** Innebygd skisse av Ulven bane 11B: voll bak og på sidene, trekasse langs vollfoten. Kontroller målene lokalt. */
-export function ulven11B(width = 30, depth = 25) {
-  const strip = 2.25, pad = strip + 1.55, r = Math.min(3, width / 7, depth / 7);
-  const q = (p0, c, p1) => Array.from({ length: 7 }, (_, i) => { const t = i / 6; return { x: (1 - t) ** 2 * p0.x + 2 * (1 - t) * t * c.x + t * t * p1.x, y: (1 - t) ** 2 * p0.y + 2 * (1 - t) * t * c.y + t * t * p1.y }; });
-  const round = (p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
-  const track = [{ x: 0, y: depth }, ...q({ x: 0, y: r }, { x: 0, y: 0 }, { x: r, y: 0 }).slice(1), ...q({ x: width - r, y: 0 }, { x: width, y: 0 }, { x: width, y: r }), { x: width, y: depth * 0.67 }].map(round);
-  return {
-    site: { width, depth },
-    items: [
-      { id: 'f11b_berm', type: 'berm', label: 'Voll', note: '', locked: true, layer: 'facility', points: [{ x: -pad, y: depth }, { x: -pad, y: -pad }, { x: width + pad, y: -pad }, { x: width + pad, y: round({ x: 0, y: depth * 0.67 }).y }], closed: false, d: 1.9, h: 1.6, top: 0.48 },
-      { id: 'f11b_track', type: 'holderTrack', label: 'Trekasse', note: '', locked: true, layer: 'facility', points: track, closed: false, d: 0.5, h: 0.5 },
-    ],
-  };
-}
-const BUILTIN = [{ id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', description: 'Voll bak og på sidene, trekasse (0,5 × 0,5 m) langs vollfoten. Kontroller mål mot banen.', builtin: true }];
+export { ulven11B };
+const BUILTIN = BUILTIN_FACILITIES;
 
 /** Legger anleggslaget inn i stagen (erstatter eventuelt forrige anleggslag). */
 export function applyFacility(store, fac) {
@@ -122,6 +111,7 @@ export function applyFacility(store, fac) {
     const items = clone(data.items || []).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
     s.items.unshift(...items);
     if (data.site) { s.site.width = data.site.width || s.site.width; s.site.depth = data.site.depth || s.site.depth; }
+    s.site.layout = 'none'; // malen har sine egne voller
     s.facility = { id: fac.id, name: fac.name, revision: fac.revision || 0 };
     if (!s.meta.facility) s.meta.facility = fac.name.replace(/\s*\(innebygd skisse\)/, '');
   });
@@ -168,7 +158,7 @@ export async function openFacilities(ctx) {
   const use = async (r) => {
     try {
       const fac = r.builtin ? { id: r.id, name: r.name, revision: 0, data: ulven11B(store.stage.site.width, store.stage.site.depth) } : await api.getFacility(r.id);
-      const had = store.stage.items.some((o) => o.layer === 'facility');
+      const had = hasTemplateLayer(store.stage); // generert voll fra banetypen erstattes uten å spørre
       if (had && !(await confirmBox('Stagen har allerede et anleggslag. Erstatte det med «' + r.name + '»?', 'Erstatt'))) return;
       applyFacility(store, fac);
       m.close();
@@ -190,7 +180,7 @@ function factLayer(s) {
   return s.items.filter((o) => o.layer === 'facility' || ['berm', 'holderTrack'].includes(o.type) || SEL.has(o.id));
 }
 function facilityData(s) {
-  return { site: { width: s.site.width, depth: s.site.depth }, items: clone(factLayer(s)).map((o) => ({ ...o, layer: 'facility', locked: true })) };
+  return { site: { width: s.site.width, depth: s.site.depth }, items: clone(factLayer(s)).map(({ gen, ...o }) => ({ ...o, layer: 'facility', locked: true })) };
 }
 function markFacility(store, row) {
   store.mutate((s) => {

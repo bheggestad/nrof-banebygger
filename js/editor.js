@@ -1,6 +1,7 @@
 // Felles kontroller for 2D og 3D: verktøy, plassering, tegning, utklippstavle og hurtigtaster.
 import { CATALOG, dims, isNoShoot, isPaper } from './core/catalog.js';
-import { makeItem, pose, hitTest, moveItem, overlayOffset, center, MAX_ITEMS, normalizeItem } from './core/stage.js';
+import { makeItem, pose, hitTest, moveItem, overlayOffset, center, MAX_ITEMS, normalizeItem, supportOf } from './core/stage.js';
+import { holderPositions, trackNormalAt } from './core/track.js';
 import { Snapper } from './core/snap.js';
 import { uid, normAngle, polylineLength, polygonArea } from './core/geometry.js';
 import { toast } from './ui/dom.js';
@@ -91,16 +92,27 @@ export class Editor extends EventTarget {
       const target = s.items.find((o) => isPaper(o.type) && !o.parent && hitTest(s, o, p, 0.15));
       if (target) { extra.parent = target.id; extra.ox = overlayOffset(s, null, target, p); }
     }
-    // Mål vendes mot startposisjonen hvis den finnes.
+    let holder = null;
     if ((c.scoring || c.noShoot) && !extra.parent) {
-      const st = s.items.find((o) => o.type === 'start');
-      if (st) { const q = pose(s, st); extra.rot = normAngle(Math.atan2(-(q.x - p.x), q.y - p.y) * 180 / Math.PI); }
+      const track = supportOf(s, { type, x: p.x, y: p.y });
+      if (track) {
+        // På en trekasse: inn i nærmeste blinkholder, med forsiden samme vei som kassen.
+        const q = holderPositions(track).reduce((b, h) => (!b || Math.hypot(h.x - p.x, h.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? h : b), null);
+        if (q && Math.hypot(q.x - p.x, q.y - p.y) < 0.6) { p = { x: q.x, y: q.y }; holder = q.n; }
+        const n = q && holder != null ? q : trackNormalAt(track, p);
+        if (n) extra.rot = normAngle(Math.atan2(-n.nx, n.ny) * 180 / Math.PI);
+      } else {
+        // Ellers vendes målet mot startposisjonen hvis den finnes.
+        const st = s.items.find((o) => o.type === 'start');
+        if (st) { const q = pose(s, st); extra.rot = normAngle(Math.atan2(-(q.x - p.x), q.y - p.y) * 180 / Math.PI); }
+      }
     }
     const item = makeItem(s, type, p, extra);
     this.store.mutate((st) => st.items.push(item));
     this.store.select([item.id]);
     if (!keep) this.setTool({ kind: 'select' });
-    if (extra.parent) toast(`${item.label} er festet som overlegg foran ${s.items.find((o) => o.id === extra.parent).label}.`);
+    if (extra.parent) toast(`${item.label} er stiftet foran ${s.items.find((o) => o.id === extra.parent).label}. Tilt og høyde stilles under «No Shoot» til høyre.`);
+    else if (holder != null) this.statusText(`${item.label || c.name} står i holder ${holder}.`);
   }
 
   // ---------- Handlinger på utvalget ----------

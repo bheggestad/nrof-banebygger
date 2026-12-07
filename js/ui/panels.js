@@ -1,10 +1,13 @@
 // Sidepaneler: palett, egenskaper, stage/brief, regelkontroll og måloversikt.
-import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits } from '../core/catalog.js';
-import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, makeItem } from '../core/stage.js';
+import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
+import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf } from '../core/stage.js';
 import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
-import { normAngle } from '../core/geometry.js';
-import { h, esc, $, modal, toast } from './dom.js';
+import { FIG_COLORS } from '../core/figures.js';
+import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
+import { holderPositions } from '../core/track.js';
+import { normAngle, clamp } from '../core/geometry.js';
+import { h, esc, modal, toast, confirmBox } from './dom.js';
 import { fmtLen } from '../editor.js';
 
 const WEAPONS = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['both', 'Rifle og pistol'], ['optional', 'Valgfritt våpen'], ['', 'Ikke valgt']];
@@ -13,17 +16,18 @@ const WEAPONS = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['both', 'Rifle og pi
 export function buildPalette(host, editor) {
   const search = h('input.search', { type: 'search', placeholder: 'Søk objekt …', 'aria-label': 'Søk i objekter' });
   const list = h('div.palette-list');
-  host.replaceChildren(search, list);
+  host.replaceChildren(search, h('p.pal-hint', { text: 'Klikk og plasser i skissen, eller dra inn. Hold musa over for tips.' }), list);
   const render = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren();
     for (const [cat, title] of CATEGORIES) {
-      const types = Object.entries(CATALOG).filter(([k, c]) => c.cat === cat && (!q || c.name.toLowerCase().includes(q)));
+      const types = Object.entries(CATALOG).filter(([, c]) => c.cat === cat && !c.hidden && (!q || c.name.toLowerCase().includes(q)));
       if (!types.length) continue;
       const det = h('details.pal-group', { open: !['anlegg', 'oppgave'].includes(cat) || !!q }, h('summary', { text: title }));
       const grid = h('div.pal-grid');
       for (const [type, c] of types) {
-        const b = h('button.pal', { type: 'button', draggable: 'true', title: c.name + (c.kind === 'line' ? ' – klikk for å tegne' : ' – klikk og plasser, eller dra inn'), html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span>` });
+        const how = c.kind === 'line' ? 'Klikk, og klikk punkter i skissen. Dobbeltklikk eller Enter avslutter.' : 'Klikk og plasser i skissen, eller dra inn.';
+        const b = h('button.pal', { type: 'button', draggable: 'true', title: `${c.name}\n${how}${c.tip ? '\n' + c.tip : ''}`, html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span>` });
         b.addEventListener('click', () => (c.kind === 'line' ? editor.startDraw(type) : editor.startPlace(type)));
         b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-nrof-type', type); e.dataTransfer.effectAllowed = 'copy'; });
         grid.append(b);
@@ -86,21 +90,30 @@ export function renderProps(host, store, editor) {
   const c = CATALOG[o.type];
   const upd = (fn, key) => store.mutate((s) => fn(s.items.find((x) => x.id === o.id), s), key ? o.id + key : null);
   const defKey = DEF_FOR_TYPE[o.type];
-  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${c.icon}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: 'Fra anleggsmal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
-  if (o.locked) host.append(h('p.notice', { text: 'Objektet er låst. Lås opp for å endre plassering eller form.' }));
+  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${iconOf(o)}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: o.gen === 'site' ? 'Fra banetypen (Stage-fanen)' : 'Fra anleggsmal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
+  if (o.locked) host.append(h('p.notice', { text: o.gen === 'site' ? 'Vollen lages fra banetypen. Endre størrelse og type under Stage-fanen → Bane.' : 'Objektet er låst. Lås opp for å endre plassering eller form.' }));
+  if (c.tip) host.append(h('p.tip', { text: c.tip }));
   host.append(field('Navn / nummer', text(o.label, (v) => upd((x) => (x.label = v.slice(0, 60)), 'label'), { max: 60 })));
   host.append(field('Forklaring (vises i briefen)', text(o.note, (v) => upd((x) => (x.note = v.slice(0, 300)), 'note'), { area: true, rows: 2, max: 300 })));
 
   if (c.scoring) host.append(targetBox(o, store, upd));
+  if (c.colors) host.append(colorField(o, upd));
+  if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
 
   if (o.points) {
     host.append(h('p.measure', { text: fmtLen(o) }));
     if (!c.mustClose && !c.noClose && o.points.length >= 3) host.append(check('Lukket figur', o.closed, (v) => upd((x) => (x.closed = v))));
-    if (o.type === 'tape') host.append(field('Farge', select([['red', 'Rød/hvit'], ['yellow', 'Gul/svart']], o.tapeColor || 'red', (v) => upd((x) => (x.tapeColor = v)))));
+    if (o.type === 'tape') {
+      const row = h('div.row');
+      row.append(field('Farge', select([['red', 'Rød/hvit'], ['yellow', 'Gul/svart']], o.tapeColor || 'red', (v) => upd((x) => (x.tapeColor = v)))),
+        field('Stolper', select([['cone', 'Kjegler (trafikkstolper)'], ['pole', 'Tynne staker'], ['none', 'Ingen']], o.posts || 'cone', (v) => upd((x) => (v === 'cone' ? delete x.posts : (x.posts = v))))));
+      host.append(row, h('small.hint', { text: 'Stolper settes i hvert knekkpunkt og på lange strekk. Der det allerede står en kjegle, brukes den.' }));
+    }
     if (o.type === 'transport') {
       const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'propRifle', 'propPistol', 'm72', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Gjenstand som flyttes fra A til B', select(opts, o.carried || '', (v) => upd((x) => (v ? (x.carried = v) : delete x.carried)))));
     }
+    if (c.supports) host.append(trackBox(o, c, upd));
     if (c.solid || o.type === 'tape' || c.resizable) host.append(dimsBox(o, c, upd));
     host.append(pointsBox(o, store));
   } else {
@@ -108,7 +121,7 @@ export function renderProps(host, store, editor) {
     if (c.panel) host.append(panelBox(o, upd));
     if (o.type === 'barricade') host.append(barricadeBox(o, upd));
     if (c.stackable) host.append(field('Antall i høyden', select([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(o.stack || 1), (v) => upd((x) => (x.stack = +v)))));
-    if (isNoShoot(o.type)) host.append(overlayBox(o, store, upd));
+    if (isNoShoot(o.type)) host.append(nsBox(o, store, upd));
     if (c.moving) {
       const opts = [['', 'Ingen utløser'], ...store.stage.items.filter((x) => x.id !== o.id && !x.points && !CATALOG[x.type].moving).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Utløses av (vises i briefen)', select(opts, o.link || '', (v) => upd((x) => (v ? (x.link = v) : delete x.link)))));
@@ -162,7 +175,7 @@ function dimsBox(o, c, upd) {
   const row = h('div.row3');
   const mk = (k, l) => { const i = num(+d[k].toFixed(3), { min: 0.01, max: 200, step: 0.01, onchange: (v) => upd((x) => (v == null ? delete x[k] : (x[k] = Math.max(0.01, v)))) }); i.disabled = o.locked; return field(l, i); };
   if (o.points) {
-    row.append(mk('d', c.type === 'berm' || o.type === 'berm' ? 'Bunnbredde (m)' : 'Bredde/tykkelse (m)'), mk('h', 'Høyde (m)'));
+    row.append(mk('d', o.type === 'berm' ? 'Bunnbredde (m)' : o.type === 'holderTrack' ? 'Kassens dybde (m)' : 'Bredde/tykkelse (m)'), mk('h', 'Høyde (m)'));
     if (o.type === 'berm') row.append(mk('top', 'Toppbredde (m)'));
   } else row.append(mk('w', 'Bredde (m)'), mk('d', 'Dybde (m)'), mk('h', 'Høyde (m)'));
   box.append(row, h('button.link', { type: 'button', text: 'Tilbakestill til standardmål', disabled: o.locked, onclick: () => upd((x) => { delete x.w; delete x.d; delete x.h; delete x.top; }) }));
@@ -194,14 +207,89 @@ function barricadeBox(o, upd) {
   return box;
 }
 
-function overlayBox(o, store, upd) {
-  const opts = [['', 'Frittstående'], ...store.stage.items.filter((x) => isPaper(x.type) && !x.parent).map((x) => [x.id, 'Foran ' + (x.label || CATALOG[x.type].name)])];
-  const box = h('fieldset.box', {}, h('legend', { text: 'Overlegg' }));
-  box.append(field('No Shoot delvis foran mål', select(opts, o.parent || '', (v) => upd((x, s) => {
-    if (v) { x.parent = v; x.ox = 0; }
-    else { const p = pose(s, x); x.x = p.x; x.y = p.y; x.rot = p.rot; delete x.parent; delete x.ox; }
-  }))));
+/** No Shoot: kryss, tilt, montering (frittstående, uten stativ eller stiftet foran et mål). */
+function nsBox(o, store, upd) {
+  const box = h('fieldset.box', {}, h('legend', { text: 'No Shoot' }));
+  box.append(check('Rødt kryss over figuren', o.cross, (v) => upd((x) => (v ? (x.cross = true) : delete x.cross))));
+  box.append(tiltField(o, store, upd));
+  const opts = [['', 'Frittstående'], ...store.stage.items.filter((x) => isPaper(x.type) && !x.parent).map((x) => [x.id, 'Stiftet foran ' + (x.label || CATALOG[x.type].name)])];
+  const mount = select(opts, o.parent || '', (v) => upd((x, s) => {
+    if (v) { x.parent = v; x.ox = 0; delete x.z; }
+    else { const p = pose(s, x); x.x = p.x; x.y = p.y; x.rot = p.rot; delete x.parent; delete x.ox; delete x.oz; }
+  }));
+  mount.disabled = o.locked;
+  box.append(field('Montering', mount));
+  if (o.parent) {
+    const oz = num(o.oz || 0, { min: -1.5, max: 1.5, step: 0.05, onchange: (v) => upd((x) => (v ? (x.oz = clamp(v, -1.5, 1.5)) : delete x.oz)) });
+    oz.disabled = o.locked;
+    box.append(field('Høyde i forhold til målet (m)', oz, 'Dra NS sideveis i skissen. 0 = samme høyde som målet, + er høyere.'));
+  } else {
+    box.append(check('Uten stativ (stiftet på en annen figur, vegg e.l.)', o.noStand, (v) => upd((x) => (v ? (x.noStand = true) : delete x.noStand))));
+  }
   box.append(h('small.hint', { text: 'NS monteres alltid foran målet (9.5). Minimum 50 % av innersonen bør være synlig.' }));
+  return box;
+}
+
+const fmtTilt = (v) => (v === 0 ? 'rett' : (v > 0 ? 'mot høyre ' : 'mot venstre ') + Math.abs(v) + '°');
+
+/** Tilt med glidebryter (forhåndsvisning mens man drar, ett angresteg) og hurtigknapper. */
+function tiltField(o, store, upd) {
+  const t = Math.round(o.tilt || 0);
+  const set = (x, v) => (v ? (x.tilt = v) : delete x.tilt);
+  const out = h('output', { text: fmtTilt(t) });
+  const range = h('input', { type: 'range', min: '-60', max: '60', step: '1', 'aria-label': 'Tilt i grader', disabled: o.locked });
+  range.value = String(t);
+  range.addEventListener('input', () => {
+    const v = +range.value;
+    out.textContent = fmtTilt(v);
+    store.beginGesture();
+    store.preview((s) => set(s.items.find((x) => x.id === o.id), v));
+  });
+  range.addEventListener('change', () => store.endGesture(true));
+  const chips = h('div.chips.tilt', {}, ...[-30, -15, 0, 15, 30].map((v) => h('button.chip' + (v === t ? '.on' : ''), { type: 'button', disabled: o.locked, text: v === 0 ? 'Rett' : (v > 0 ? '↻ ' : '↺ ') + Math.abs(v) + '°', onclick: () => upd((x) => set(x, v)) })));
+  return h('div.field', {}, h('label', { text: 'Tilt – skrå figur, sett fra skytteren' }), h('div.range-row', {}, range, out), chips);
+}
+
+/** Figurfarge: brun papp (standard) eller grønn. */
+function colorField(o, upd) {
+  const cur = o.color === 'green' ? 'green' : 'brown';
+  const seg = h('div.seg', { role: 'group' }, ...[['brown', 'Brun papp'], ['green', 'Grønn']].map(([v, l]) => h('button' + (cur === v ? '.on' : ''), {
+    type: 'button', 'aria-pressed': String(cur === v),
+    html: `<span class="swatch" style="background:${FIG_COLORS[v].fill}"></span>${l}`,
+    onclick: () => upd((x) => (v === 'green' ? (x.color = 'green') : delete x.color)),
+  })));
+  return h('div.field', {}, h('label', { text: 'Farge på figuren' }), seg);
+}
+
+/** Holderen et mål står i (nærmeste blinkholder på trekassen det står på). */
+function holderOf(s, o) {
+  const t = supportOf(s, o);
+  if (!t) return null;
+  const p = pose(s, o);
+  let best = null, bd = Infinity;
+  for (const q of holderPositions(t)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; } }
+  return best && bd < 0.6 ? { n: best.n, track: t.label || CATALOG[t.type].name } : null;
+}
+
+/** Trekasse: nummerering, grøft/bakvegg og hvilken side som er forsiden. */
+function trackBox(o, c, upd) {
+  const box = h('fieldset.box', {}, h('legend', { text: 'Trekasse og blinkholdere' }));
+  const mk = (k, l, def, opt, round = false) => {
+    const i = num(+(o[k] ?? def).toFixed(2), { ...opt, onchange: (v) => upd((x) => (v == null ? delete x[k] : (x[k] = round ? Math.round(v) : v)), k) });
+    i.disabled = o.locked;
+    return field(l, i);
+  };
+  const spacing = o.numSpacing ?? c.numSpacing;
+  const r = h('div.row3');
+  r.append(mk('numStart', 'Første nummer', c.numStart, { min: 0, max: 9999, step: 1 }, true), mk('numSpacing', 'Avstand (m)', spacing, { min: 0, max: 50, step: 0.1 }), mk('numOffset', 'Første fra start (m)', spacing / 2, { min: 0, max: 100, step: 0.1 }));
+  box.append(r);
+  const trench = o.trench || 0;
+  const r2 = h('div.row');
+  r2.append(mk('trench', 'Grøft bak kassen (m)', 0, { min: 0, max: 10, step: 0.05 }));
+  if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', dims(o).h + 0.6, { min: 0.2, max: 10, step: 0.05 }));
+  box.append(r2);
+  box.append(check('Snu forsiden (numrene på den andre siden)', o.flip, (v) => upd((x) => (v ? (x.flip = true) : delete x.flip))));
+  box.append(h('small.hint', { text: 'Mål som slippes på trekassen, snapper til holderne og står med staken nede i kassen. Avstand 0 = ingen numre.' }));
   return box;
 }
 
@@ -235,7 +323,7 @@ function multiProps(host, store, editor, items) {
 }
 
 function shortcutHelp() {
-  const rows = [['Dra', 'Flytt (snapper til hjørner, kanter og rutenett)'], ['Alt + dra', 'Flytt uten snapping'], ['Høyre/midtre museknapp', 'Panorer'], ['Rullehjul', 'Zoom'], ['R / Shift+R', 'Roter ±15°'], ['M', 'Speilvend'], ['L', 'Lås/lås opp'], ['Piltaster', 'Flytt 0,1 m (Shift: 1 m)'], ['Ctrl+C / V / D', 'Kopier / lim inn / dupliser'], ['Ctrl+Z / Y', 'Angre / gjør om'], ['Delete', 'Slett (eller valgt hjørnepunkt)'], ['D', 'Målebånd'], ['S', 'Snapping av/på'], ['Enter / Esc', 'Fullfør / avbryt tegning']];
+  const rows = [['Dra', 'Flytt (snapper til hjørner, kanter og rutenett)'], ['Alt + dra', 'Flytt uten snapping'], ['Midtre/høyre mus', 'Panorer (2D)'], ['Rullehjul', 'Zoom (2D) · nærmere/lenger unna (3D)'], ['3D: venstre dra', 'Roter rundt punktet under musa'], ['R / Shift+R', 'Roter ±15°'], ['M', 'Speilvend'], ['L', 'Lås/lås opp'], ['Piltaster', 'Flytt 0,1 m (Shift: 1 m)'], ['Ctrl+C / V / D', 'Kopier / lim inn / dupliser'], ['Ctrl+Z / Y', 'Angre / gjør om'], ['Delete', 'Slett (eller valgt hjørnepunkt)'], ['D', 'Målebånd'], ['S', 'Snapping av/på'], ['Enter / Esc', 'Fullfør / avbryt tegning']];
   return h('details.box', {}, h('summary', { text: 'Hurtigtaster' }), h('table.keys', {}, ...rows.map(([k, v]) => h('tr', {}, h('th', { text: k }), h('td', { text: v })))));
 }
 
@@ -251,7 +339,6 @@ export function renderStagePanel(host, store, ctx) {
   const row2 = h('div.row');
   row2.append(field('Skyteanlegg', text(s.meta.facility, (v) => upd((st) => (st.meta.facility = v.slice(0, 100)), 'fac'), { max: 100 })), field('Bane', text(s.meta.range, (v) => upd((st) => (st.meta.range = v.slice(0, 80)), 'range'), { max: 80 })));
   meta.append(row2);
-  if (s.facility) meta.append(h('p.muted', { text: `Bygger på anleggsmal: ${s.facility.name}` }));
   meta.append(field('Kort beskrivelse', text(s.meta.description, (v) => upd((st) => (st.meta.description = v.slice(0, 1500)), 'desc'), { area: true, rows: 2, max: 1500 })));
   meta.append(field('Emneknagger (komma mellom)', text(s.meta.tags.join(', '), (v) => upd((st) => (st.meta.tags = v.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 20)), 'tags'), { max: 800 })));
   const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert (rifle før pistol)']], s.mode, (v) => upd((st) => {
@@ -276,20 +363,57 @@ export function renderStagePanel(host, store, ctx) {
   host.append(brief);
 
   const rules = h('fieldset.box', {}, h('legend', { text: 'Magasiner (8.12 / 2.3)' }));
+  host.insertBefore(laneBox(s, store, ctx), brief);
   const r2 = h('div.row');
   r2.append(field('Magasiner rifle', num(s.rules.magsRifle ?? '', { min: 0, max: 20, step: 1, onchange: (v) => upd((st) => (st.rules.magsRifle = v)) })), field('Magasiner pistol', num(s.rules.magsPistol ?? '', { min: 0, max: 20, step: 1, onchange: (v) => upd((st) => (st.rules.magsPistol = v)) })));
   rules.append(r2, check('Tvungent magasinbytte', s.rules.forcedMagChange, (v) => upd((st) => (st.rules.forcedMagChange = v))), check('Alle magasiner skal medbringes', s.rules.allMagsCarried, (v) => upd((st) => (st.rules.allMagsCarried = v))));
   host.append(rules);
 
-  const site = h('details.box', {}, h('summary', { text: 'Baneområde og visning' }));
+  const site = h('details.box', {}, h('summary', { text: 'Visning' }));
   const r3 = h('div.row3');
-  r3.append(field('Bredde (m)', num(s.site.width, { min: 5, max: 500, step: 1, onchange: (v) => upd((st) => (st.site.width = Math.max(5, v ?? 30))) })), field('Dybde (m)', num(s.site.depth, { min: 5, max: 500, step: 1, onchange: (v) => upd((st) => (st.site.depth = Math.max(5, v ?? 30))) })), field('Rutenett (m)', num(s.site.gridStep, { min: 0.25, max: 50, step: 0.25, onchange: (v) => upd((st) => (st.site.gridStep = Math.max(0.25, v ?? 1))) })));
+  r3.append(field('Rutenett (m)', num(s.site.gridStep, { min: 0.25, max: 50, step: 0.25, onchange: (v) => upd((st) => (st.site.gridStep = Math.max(0.25, v ?? 1))) })), field('Symboler', num(s.view.symbolScale, { min: 0.2, max: 4, step: 0.1, onchange: (v) => upd((st) => (st.view.symbolScale = v ?? 1)) })), field('Tekst', num(s.view.labelScale, { min: 0.4, max: 3, step: 0.1, onchange: (v) => upd((st) => (st.view.labelScale = v ?? 1)) })));
   site.append(r3, check('Vis rutenett', s.site.showGrid, (v) => upd((st) => (st.site.showGrid = v))));
-  const r4 = h('div.row');
-  r4.append(field('Symbolstørrelse', num(s.view.symbolScale, { min: 0.2, max: 4, step: 0.1, onchange: (v) => upd((st) => (st.view.symbolScale = v ?? 1)) })), field('Tekststørrelse', num(s.view.labelScale, { min: 0.4, max: 3, step: 0.1, onchange: (v) => upd((st) => (st.view.labelScale = v ?? 1)) })));
-  site.append(r4, h('small.hint', { text: 'Symbolene er lesbare markører. Fotavtrykket under er alltid i riktig målestokk og stemmer med 3D.' }));
-  if (ctx?.onFacility) site.append(h('div.actions', {}, h('button', { type: 'button', text: 'Bytt / last inn anleggsmal …', onclick: ctx.onFacility })));
+  site.append(h('small.hint', { text: 'Symbolene er lesbare markører. Fotavtrykket under er alltid i riktig målestokk og stemmer med 3D.' }));
   host.append(site);
+}
+
+const LAYOUT_SHORT = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko' };
+
+/** Liten skisse av banetypen: baneområdet med voll bak og eventuelt på sidene. */
+export function layoutThumb(v) {
+  const L = v === 'L-left' || v === 'U', R = v === 'L-right' || v === 'U';
+  const pts = [...(L ? ['9 42'] : []), '9 9', '51 9', ...(R ? ['51 42'] : [])];
+  const berm = v === 'none' ? '' : `<path d="M${pts.join('L')}" fill="none" stroke="#8d8a82" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M${pts.join('L')}" fill="none" stroke="#a9a59b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="9" y="9" width="42" height="34" fill="#f3f5ef" stroke="#b7c3bd" stroke-dasharray="3 2"/>${berm}<path d="M30 40l-4.5 7h9z" fill="#187d61"/></svg>`;
+}
+
+/** Bane: størrelse og type (rett, L, hestesko) – eller en anleggsmal. */
+function laneBox(s, store, ctx) {
+  const box = h('fieldset.box.lane', {}, h('legend', { text: 'Bane' }));
+  const change = (fn) => { store.mutate((st) => { fn(st); applySite(st); }); ctx?.onSiteChanged?.(); };
+  const pick = h('div.layout-pick', { role: 'group', 'aria-label': 'Banetype' }, ...LAYOUTS.map(([v, l]) => h('button' + ((s.site.layout || 'none') === v ? '.on' : ''), {
+    type: 'button', title: l, 'aria-pressed': String((s.site.layout || 'none') === v),
+    html: layoutThumb(v) + `<span>${esc(LAYOUT_SHORT[v])}</span>`,
+    onclick: async () => {
+      if (v !== 'none' && hasTemplateLayer(s) && !(await confirmBox('Stagen bygger på en anleggsmal som har egne voller. Vil du legge til en generert voll i tillegg?', 'Legg til voll'))) return;
+      change((st) => (st.site.layout = v));
+    },
+  })));
+  box.append(h('div.field', {}, h('label', { text: 'Banetype' }), pick));
+  const row = h('div.row3');
+  row.append(
+    field('Bredde (m)', num(s.site.width, { min: 5, max: 500, step: 1, onchange: (v) => change((st) => (st.site.width = clamp(v ?? 30, 5, 500))) })),
+    field('Dybde (m)', num(s.site.depth, { min: 5, max: 500, step: 1, onchange: (v) => change((st) => (st.site.depth = clamp(v ?? 30, 5, 500))) })),
+  );
+  if ((s.site.layout || 'none') !== 'none') {
+    const sec = bermSection(s.site.bermH || 3);
+    row.append(field('Vollhøyde (m)', num(s.site.bermH || 3, { min: 1, max: 12, step: 0.5, onchange: (v) => change((st) => (st.site.bermH = clamp(v ?? 3, 1, 12))) }), `Bunn ${sec.d} m, topp ${sec.top} m`));
+  }
+  box.append(row);
+  box.append(h('small.hint', { text: 'Bredde og dybde er baneområdet foran vollen. Skytteren står normalt nederst, vollen er bak målene.' }));
+  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk anleggsmal (f.eks. Ulven 11B) …', onclick: ctx.onFacility })));
+  if (s.facility) box.append(h('p.muted', { text: `Bygger på anleggsmal: ${s.facility.name}` }));
+  return box;
 }
 
 function insertExample(store) {

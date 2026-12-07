@@ -1,25 +1,54 @@
 <!DOCTYPE html>
 <html lang="nb">
-<head><meta charset="utf-8"><title>Visuell sjekk – NROF Banebygger</title>
-<style>body { margin: 0; } iframe { width: 1500px; height: 900px; border: 0; display: block; }</style></head>
+<head>
+<meta charset="utf-8">
+<title>3D – visuell kontroll</title>
+<link rel="stylesheet" href="../css/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"
+} }
+</script>
+<style>html, body { height: 100%; margin: 0; } #v { position: fixed; inset: 0; } #pick { position: fixed; left: 8px; top: 8px; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; }</style>
+</head>
 <body>
-<!-- Åpner eksempelstagen og viser valgt dialog: ?show=print | score | brief -->
-<iframe id="f" src="../index.html?local=1&demo=1&view=2d"></iframe>
+<div id="v" class="view v3d"></div>
+<div id="pick"></div>
 <script type="module">
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const f = document.getElementById('f');
-await new Promise((r) => f.addEventListener('load', r, { once: true }));
-const d = f.contentWindow.document;
-for (let i = 0; i < 100 && d.getElementById('app').hidden; i++) await sleep(50);
-await sleep(400);
-const show = new URLSearchParams(location.search).get('show');
-if (show === 'print' || show === 'score') {
-  d.getElementById('printBtn').click();
-  await sleep(300);
-  if (show === 'score') { const i = [...d.querySelectorAll('dialog[open] label.check')].find((l) => l.textContent.includes('Skåringsskjema')).querySelector('input'); i.checked = true; i.dispatchEvent(new Event('change')); await sleep(200); d.querySelector('.print-preview .sheet.score').scrollIntoView(); }
-}
-if (show === 'brief') d.querySelector('#sideTabs [data-tab="stage"]').click();
-if (show === 'checks') d.querySelector('#sideTabs [data-tab="checks"]').click();
+// Eksempelstagen pluss alle rekvisitter, med faste kameravinkler: ?cam=oversikt|skytter|bil|mal|ns|kjegler|rekvisitter|trekasse
+const { store } = await import('../js/core/store.js');
+const { Editor } = await import('../js/editor.js');
+const { demoStage } = await import('../js/data/demo.js');
+const { makeItem } = await import('../js/core/stage.js');
+const { View3D } = await import('../js/view/view3d.js');
+const s = demoStage();
+const props = ['handGrenade', 'm72', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor'];
+props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 30 + Math.floor(i / 8) * 2.2 }, { rot: 0 })));
+store.load(s);
+const editor = new Editor(store, null);
+const v = new View3D(document.getElementById('v'), store, editor);
+v.setActive(true);
+const look = (from, at) => { v.camera.position.set(...from); v.camera.up.set(0, 1, 0); v.camera.lookAt(...at); v.camera.updateMatrixWorld(); };
+const CAMS = {
+  oversikt: () => v.frame(),
+  skytter: () => v.shooterView(),
+  bil: () => look([22.6, 2.3, 16.2], [26.3, 0.8, 10]),
+  mal: () => look([14.2, 1.7, 4.2], [14.2, 1.3, 0]),
+  ns: () => look([21.9, 1.5, 10.6], [21.9, 0.85, 8.2]),
+  kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
+  rekvisitter: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
+  trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
+  overlegg: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 0.5, 1.9, 1.7], [t.x, 1.45, 0]); },
+  overleggSide: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 1.6, 1.6, 1.2], [t.x, 1.45, 0]); },
+};
+const q = new URLSearchParams(location.search);
+if (q.has('noshadow')) { v.renderer.shadowMap.enabled = false; v.scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; }); }
+(CAMS[q.get('cam')] || CAMS.oversikt)();
+if (q.get('from')) look(q.get('from').split(',').map(Number), q.get('at').split(',').map(Number));
+const pick = document.getElementById('pick');
+for (const k of Object.keys(CAMS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => CAMS[k](); pick.append(b); }
 </script>
 </body>
 </html>

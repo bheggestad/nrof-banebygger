@@ -79,18 +79,18 @@
             <button type="button" data-act="fit" title="Vis alt">⤢</button>
             <button type="button" data-act="zoomIn" title="Zoom inn">+</button>
           </div>
-          <div class="seg only3d" hidden>
-            <button type="button" data-3d="orbit" title="Oversikt">🛰 Oversikt</button>
-            <button type="button" data-3d="top" title="Rett ovenfra">⬇ Ovenfra</button>
-            <button type="button" data-3d="shooter" title="Gå rundt som skytter (WASD)">👁 Skytterens øye</button>
-            <button type="button" data-3d="labels" title="Vis/skjul navn i 3D">🏷</button>
-            <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷</button>
-          </div>
         </div>
         <div id="views" class="views" data-mode="2d">
           <div id="v2d" class="view v2d"></div>
           <div id="v3d" class="view v3d">
-            <div id="fpHelp" class="fp-help" hidden>WASD/piler: gå · dra med musa: se rundt · C: kne · X: ligg · Esc: tilbake</div>
+            <div class="seg v3d-bar" role="group" aria-label="3D-kamera">
+              <button type="button" data-3d="orbit" title="Oversikt over hele stagen">🛰 Oversikt</button>
+              <button type="button" data-3d="top" title="Rett ovenfra">⬇ Ovenfra</button>
+              <button type="button" data-3d="shooter" title="Gå rundt som skytter (WASD, mellomrom hopper)">👁 Skytterens øye</button>
+              <button type="button" data-3d="labels" title="Vis/skjul navn i 3D">🏷</button>
+              <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷</button>
+            </div>
+            <div id="fpHelp" class="fp-help" hidden><b>WASD</b> gå · <b>Mellomrom</b> hopp · <b>Shift</b> sakte · <b>C</b> huk · <b>X</b> ligg · <b>Hjul nede + dra</b> flytt hodet · <b>Q/E</b> len · <b>Hjul</b> zoom · <b>Esc</b> slipp mus / tilbake</div>
           </div>
         </div>
         <footer class="statusbar"><span id="status" aria-live="polite"></span><span id="coords"></span></footer>

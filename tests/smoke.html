@@ -83,17 +83,19 @@ try {
         const fb = bounds(S.worldFootprint(st, o));
         const d = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
         checked++;
-        if (d > 0.12) bad.push(`${o.type} avvik ${d.toFixed(2)} m (3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
+        // Frittstående paneler har føtter (±0,2 m) som tegnes som streker i 2D, men ikke er del av fotavtrykket.
+        const tol = c.panel && o.type !== 'net' ? Math.max(0.12, 0.2 - dims(o).d / 2 + 0.03) : 0.12;
+        if (d > tol) bad.push(`${o.type} avvik ${d.toFixed(2)} m (3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
       }
       ok(!bad.length, `3D-modell innenfor 2D-fotavtrykk (±12 cm) for ${checked} objekter, rotert 30°`, bad.join('\n   '));
       // Linjer: voll og vegglinje
       const lineBad = [];
       for (const o of st.items.filter((x) => x.points && ['berm', 'wallLine', 'holderTrack'].includes(x.type))) {
         const obj = view3d.cache.get(o.id)?.obj; obj.updateMatrixWorld(true);
-        // Forventet: samme som 2D-streken (bredde d, rette ender, runde skjøter).
+        // Forventet: samme som 2D-streken (bredde d, runde skjøter; vollen har også runde ender).
         const b3 = new THREE.Box3().setFromObject(obj), { d } = dims(o), ex = [];
         for (const [a, b] of S.segmentsOf(o)) { const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L * d / 2, ny = (b.x - a.x) / L * d / 2; ex.push({ x: a.x + nx, y: a.y + ny }, { x: a.x - nx, y: a.y - ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }); }
-        for (const p of o.points.slice(1, -1)) ex.push({ x: p.x - d / 2, y: p.y - d / 2 }, { x: p.x + d / 2, y: p.y + d / 2 });
+        for (const p of o.type === 'berm' ? o.points : o.points.slice(1, -1)) ex.push({ x: p.x - d / 2, y: p.y - d / 2 }, { x: p.x + d / 2, y: p.y + d / 2 });
         const fb = bounds(ex);
         const dd = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
         if (dd > 0.12) lineBad.push(`${o.type} ${dd.toFixed(2)} m`);
@@ -153,17 +155,56 @@ try {
 
   // Snapping i 3D med de samme reglene.
   if (view3d?.ready) {
-    view3d.setActive(true); view3d.topView(); view3d.controls.update(); view3d.camera.updateMatrixWorld(true);
+    view3d.setActive(true); view3d.topView(); view3d.camera.updateMatrixWorld(true);
     const cv = view3d.renderer.domElement, cr = cv.getBoundingClientRect();
     const s3d = (p) => { const q = view3d.project(p); return { x: cr.left + q.x, y: cr.top + q.y }; };
     const f3 = s3d({ x: 16, y: 12, z: 1 }), t3 = s3d({ x: want.x + 0.06, y: want.y + 0.05, z: 1 });
-    const fireC = (type, at) => cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 2, pointerType: 'mouse' }));
+    const fireC = (type, at, extra = {}) => cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 2, pointerType: 'mouse', ...extra }));
+    // Klikk velger, deretter dras det valgte objektet.
+    fireC('pointerdown', f3); fireC('pointerup', f3);
+    ok(store.selection.has(W2.id), '3D: klikk velger objektet');
     fireC('pointerdown', f3);
     for (let i = 1; i <= 6; i++) fireC('pointermove', { x: f3.x + (t3.x - f3.x) * i / 6, y: f3.y + (t3.y - f3.y) * i / 6 });
     fireC('pointerup', t3);
     const w3 = store.item(W2.id);
     ok(near(w3.x, want.x, 0.002) && near(w3.y, want.y, 0.002), 'dra vegg inntil vegg i 3D: hjørnene snapper sammen', `x ${w3.x} y ${w3.y}`);
     store.undo();
+    // Venstre dra på tom bakke roterer kameraet og flytter ingenting.
+    store.clearSelection();
+    const cam0 = view3d.camera.position.clone(), e0 = s3d({ x: 3, y: 25 });
+    fireC('pointerdown', e0);
+    for (let i = 1; i <= 5; i++) fireC('pointermove', { x: e0.x + i * 12, y: e0.y + i * 4 });
+    fireC('pointerup', { x: e0.x + 60, y: e0.y + 20 });
+    ok(view3d.camera.position.distanceTo(cam0) > 0.5 && near(store.item(W2.id).x, 16), '3D: venstre dra på tom bakke roterer kameraet');
+    ok(view3d.camera.position.y > 0.1, '3D: kameraet holder seg over bakken');
+    // Rullehjul: nærmere punktet under musa.
+    const mid = { x: cr.left + cr.width / 2, y: cr.top + cr.height / 2 };
+    const pivotDist = () => { const p = view3d.groundPoint({ clientX: mid.x, clientY: mid.y }); return p ? view3d.camera.position.distanceTo({ x: p.x, y: 0, z: p.y }) : NaN; };
+    const dz0 = pivotDist();
+    cv.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: mid.x, clientY: mid.y, deltaY: -300 }));
+    ok(pivotDist() < dz0 * 0.9, '3D: rullehjul flytter kameraet mot punktet under musa', `${dz0.toFixed(1)} → ${pivotDist().toFixed(1)}`);
+    const dz1 = pivotDist(); view3d.zoom(0.8); const dz2 = pivotDist(); view3d.zoom(1.25);
+    ok(dz2 > dz1 * 1.15 && Math.abs(pivotDist() - dz1) < 0.05 * dz1, '3D: zoomknappene virker (ut og inn igjen)', `${dz1.toFixed(1)} → ${dz2.toFixed(1)} → ${pivotDist().toFixed(1)}`);
+    // Midtre knapp + dra panorerer.
+    const cam1 = view3d.camera.position.clone();
+    fireC('pointerdown', mid, { button: 1, buttons: 4 });
+    fireC('pointermove', { x: mid.x + 40, y: mid.y }, { button: 1, buttons: 4 });
+    fireC('pointerup', { x: mid.x + 40, y: mid.y }, { button: 1, buttons: 0 });
+    ok(view3d.camera.position.distanceTo(cam1) > 0.1 && near(view3d.camera.position.y, cam1.y, 0.5), '3D: midtre knapp + dra panorerer');
+    // Skytterens øye: hopp med mellomrom, Esc tilbake til oversikt.
+    view3d.shooterView();
+    ok(view3d.mode === 'shooter', 'skytterens øye aktiveres');
+    cv.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+    ok(view3d.fp.jump > 0 && view3d.fp.vy > 0, 'mellomrom hopper i skytterens øye');
+    let leaked = false; const spy = () => (leaked = true); document.addEventListener('keydown', spy);
+    cv.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', bubbles: true, cancelable: true }));
+    document.removeEventListener('keydown', spy);
+    ok(!leaked, 'hurtigtaster i editoren slår ikke inn i skytterens øye');
+    const esc = () => cv.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true }));
+    esc(); // slipper musa hvis den er låst
+    await new Promise((r) => setTimeout(r, 400));
+    if (view3d.mode === 'shooter') esc();
+    ok(view3d.mode === 'orbit', 'Esc (to ganger) går tilbake til oversikten', 'låst: ' + view3d.locked);
     view3d.setActive(false);
   }
 
@@ -230,6 +271,43 @@ try {
   ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2 && store.stage.meta.facility === 'Ulven 11B', 'Ulven 11B-mal legges inn som låst anleggslag');
   applyFacility(store, { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', data: ulven11B(30, 25) });
   ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2, 'ny mal erstatter gammelt anleggslag');
+
+  // ---------- 7b. Trekasse, holdere, kjegler, banetyper, NS ----------
+  const T = await import('../js/core/track.js');
+  const SITE = await import('../js/core/site.js');
+  const { iconOf, localFootprint } = await import('../js/core/catalog.js');
+  const trk = store.stage.items.find((o) => o.type === 'holderTrack');
+  const hp = T.holderPositions(trk);
+  ok(hp.length > 10 && hp[0].n === 1 && hp[1].n === 2, 'trekassen har nummererte holdere', hp.length + ' holdere');
+  const backH = hp.find((q) => q.ny > 0.99 && q.x > 10);
+  editor.placeAt('full', { x: backH.x + 0.3, y: backH.y + 0.1 });
+  const inH = store.stage.items[store.stage.items.length - 1];
+  ok(near(inH.x, backH.x) && near(inH.y, backH.y) && near(inH.rot, 0), 'mål sluppet på trekassen settes i nærmeste holder og vender samme vei som kassen', `${inH.x},${inH.y} rot ${inH.rot} / holder ${backH.x},${backH.y}`);
+  const fbH = (await import('../js/core/catalog.js')).figureBoard(inH);
+  ok(near(S.elevation(store.stage, inH), 0.9 - fbH.low + 0.03), 'figur i trekassen står med staken nede i kassen', String(S.elevation(store.stage, inH)));
+  ok(S.worldAnchors(store.stage, trk).some((a) => a.k === 'holder'), 'holderne er snappunkter');
+  const tape = { type: 'tape', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }] };
+  const posts = T.tapePosts(tape, [{ x: 0, y: 0 }]);
+  ok(!posts.some((p) => p.x === 0 && p.y === 0) && posts.some((p) => p.x === 10 && p.y === 0), 'sperrebånd: kjegle i knekkpunkt, men ikke der det står en kjegle fra før', JSON.stringify(posts));
+  ok(T.tapePosts({ ...tape, posts: 'none' }).length === 0, 'sperrebånd uten stolper');
+  const sU = S.newStage(); sU.site.layout = 'U'; SITE.applySite(sU);
+  const bU = sU.items.find((o) => o.gen === 'site');
+  ok(bU && bU.points.length === 4 && bU.locked, 'banetype hestesko gir låst voll bak og på begge sider');
+  sU.site.layout = 'L-left'; SITE.applySite(sU);
+  ok(sU.items.filter((o) => o.gen === 'site').length === 1 && sU.items.find((o) => o.gen === 'site').points.length === 3, 'bytte banetype erstatter vollen');
+  sU.site.layout = 'none'; SITE.applySite(sU);
+  ok(!sU.items.some((o) => o.gen === 'site'), 'ingen voll fjerner den genererte vollen');
+  const nsT = S.makeItem(sU, 'ns', { x: 0, y: 0 }, { tilt: 30, cross: true });
+  const wT = localFootprint(nsT)[1].x * 2;
+  ok(wT > 0.6 && iconOf(nsT).includes('#d22b2e'), 'tiltet NS blir bredere sett ovenfra, og krysset vises i ikonet', wT.toFixed(2));
+  ok(iconOf(S.makeItem(sU, 'full', { x: 0, y: 0 }, { color: 'green' })) !== CATALOG.full.icon, 'grønn helfigur har eget ikon');
+  const back3 = S.normalizeItem(JSON.parse(JSON.stringify({ ...nsT, noStand: true, oz: 0.2 })));
+  ok(back3.tilt === 30 && back3.cross && back3.noStand, 'NS-valg (tilt, kryss, uten stativ) lagres');
+  // 2D: startpilen roterer med objektet.
+  store.load(S.newStage());
+  editor.placeAt('start', { x: 10, y: 20 });
+  const stIcon = plan.svg.querySelector(`[data-id="${store.stage.items[0].id}"] .icon`);
+  ok(stIcon && /rotate\(180\)/.test(stIcon.getAttribute('transform')), 'startposisjonens pil roterer i 2D', stIcon?.getAttribute('transform'));
 
   // ---------- 8. Import fra gammel banebygger ----------
   const legacy = { format: 'stagebygger-12', state: { bw: 30, bd: 20, title: 'Gammel', stageMode: 'rifle', layout11b: { strip: 2.25 }, items: [

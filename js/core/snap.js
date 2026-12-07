@@ -55,7 +55,7 @@ export class Snapper {
         // Noder foretrekkes framfor midtpunkter ved lik avstand; ved flytting foretrekkes samme type punkt
         // (hjørne mot hjørne, ende mot ende), slik at tynne vegger ikke låser seg forskjøvet en halv tykkelse.
         const w = d + (ctx.prefer ? (cat(n.k) === cat(ctx.prefer) ? 0 : 1.5) : n.k === 'mid' ? 1.5 : 0);
-        if (d <= tolNode && w < bestD) { bestD = w; best = { p: { x: n.x, y: n.y }, kind: n.k === 'mid' ? 'mid' : 'node', k: n.k, owner: n.owner }; }
+        if (d <= tolNode && w < bestD) { bestD = w; best = { p: { x: n.x, y: n.y }, kind: n.k === 'mid' || n.k === 'holder' ? n.k : 'node', k: n.k, owner: n.owner }; }
       }
       if (best) return best;
     }
@@ -124,7 +124,8 @@ export class Snapper {
 }
 
 // Punktkategorier: ende og midt på kortside er samme sted på paneler; linjenoder regnes som hjørner.
-const cat = (k) => (k === 'end' || k === 'mid' ? 'mid' : k === 'center' ? 'center' : 'corner');
+// Blinkholdere regnes som senterpunkt, så et mål snapper med midten ned i holderen.
+const cat = (k) => (k === 'end' || k === 'mid' ? 'mid' : k === 'center' || k === 'holder' ? 'center' : 'corner');
 
 function segX(a, b, c, d) {
   const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
@@ -136,5 +137,5 @@ function segX(a, b, c, d) {
   return { x: a.x + r.x * t, y: a.y + r.y * t };
 }
 
-export const snapLabel = { node: 'Node', mid: 'Midtpunkt', edge: 'Kant', grid: 'Rutenett' };
+export const snapLabel = { node: 'Node', mid: 'Midtpunkt', edge: 'Kant', grid: 'Rutenett', holder: 'Blinkholder' };
 export { dist };

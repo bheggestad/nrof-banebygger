@@ -1,9 +1,11 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
-import { CATALOG, dims } from '../core/catalog.js';
-import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, makeItem, overlayOffset, elevation } from '../core/stage.js';
+import { CATALOG, dims, iconOf, localFootprint, figureBoard } from '../core/catalog.js';
+import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints } from '../core/stage.js';
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
 import { panelOpenings } from '../core/shapes.js';
+import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
+import { trackParts, holderPositions, tapePosts } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -20,6 +22,11 @@ export class Plan2D {
     this.svg.setAttribute('aria-label', 'Baneskisse sett ovenfra');
     this.svg.innerHTML = '<g class="content"></g><g class="overlay"></g>';
     host.append(this.svg);
+    this.hint = document.createElement('div');
+    this.hint.className = 'empty-hint';
+    this.hint.hidden = true;
+    this.hint.innerHTML = '<strong>Tom stage</strong>Dra mål, NS og hindringer inn fra paletten til venstre – eller klikk et objekt og deretter i skissen. Linjer som AO og sperrebånd tegnes med klikk og avsluttes med dobbeltklikk.<br>Banestørrelse og voll: Stage-fanen → Bane.';
+    host.append(this.hint);
     this.content = this.svg.querySelector('.content');
     this.overlay = this.svg.querySelector('.overlay');
     this.view = { cx: 15, cy: 15, scale: 20 };
@@ -52,7 +59,7 @@ export class Plan2D {
   fit() {
     const s = this.store.stage;
     const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
-    for (const o of s.items) pts.push(...worldFootprint(s, o));
+    for (const o of s.items) pts.push(...extentPoints(s, o));
     const b = bounds(pts);
     const pad = 2;
     const { w, h } = this.size;
@@ -79,7 +86,10 @@ export class Plan2D {
     out.push(this.#siteSvg(s));
     const order = (o) => (o.type === 'berm' ? 0 : o.layer === 'facility' ? 1 : o.type === 'ao' ? 2 : o.points ? 3 : CATALOG[o.type]?.noShoot && o.parent ? 5 : 4);
     const items = s.items.slice().sort((a, b) => order(a) - order(b));
-    for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id)) : this.#objectSvg(s, o, sel.has(o.id)));
+    const cones = s.items.filter((o) => o.type === 'cone').map((o) => ({ x: o.x, y: o.y }));
+    for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id), cones) : this.#objectSvg(s, o, sel.has(o.id)));
+    // Holdernumrene tegnes over målene, som numrene som står malt rett under figurene på trekassen.
+    for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
     for (const o of items) if (!o.points || o.type === 'transport') out.push(this.#labelSvg(s, o, sel.has(o.id)));
     this.content.innerHTML = out.join('');
     this.#applyView();
@@ -105,28 +115,115 @@ export class Plan2D {
     return `<g class="site" data-bg="1">${g}</g>`;
   }
 
-  #lineSvg(o, selected) {
+  #lineSvg(o, selected, cones = []) {
     const c = CATALOG[o.type];
     const { d, top } = dims(o);
     const pts = o.points.map((p) => `${p.x},${p.y}`).join(' ');
     const tag = o.closed ? 'polygon' : 'polyline';
     const p = this.px(1);
     let body = '';
-    if (c.solid) {
-      body += `<${tag} points="${pts}" fill="none" stroke="${c.stroke}" stroke-width="${d + 2 * p}" stroke-linejoin="round"/>`;
-      body += `<${tag} points="${pts}" fill="none" stroke="${c.fillStroke}" stroke-width="${d}" stroke-linejoin="round"/>`;
-      if (o.type === 'berm' && top > 0) body += `<${tag} points="${pts}" fill="none" stroke="#b9ae98" stroke-width="${top}" stroke-linejoin="round"/>`;
+    if (o.type === 'holderTrack') {
+      body += this.#trackSvg(o);
+    } else if (c.solid) {
+      // Vollen har runde ender og skjøter (som i 3D); vegger og lekter har rette ender.
+      const cap = o.type === 'berm' ? 'round' : 'butt';
+      body += `<${tag} points="${pts}" fill="none" stroke="${c.stroke}" stroke-width="${d + 2 * p}" stroke-linejoin="round" stroke-linecap="${cap}"/>`;
+      body += `<${tag} points="${pts}" fill="none" stroke="${c.fillStroke}" stroke-width="${d}" stroke-linejoin="round" stroke-linecap="${cap}"/>`;
+      if (o.type === 'berm' && top > 0) {
+        body += `<${tag} points="${pts}" fill="none" stroke="#7d7a72" stroke-width="${(d + top) / 2}" stroke-linejoin="round" stroke-linecap="round" opacity=".55"/>`;
+        body += `<${tag} points="${pts}" fill="none" stroke="#a9a59b" stroke-width="${top}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
     } else if (o.type === 'tape') {
       const [a, b] = o.tapeColor === 'yellow' ? ['#232323', '#ffdb25'] : ['#be292e', '#ffffff'];
       body += `<${tag} points="${pts}" fill="none" stroke="${a}" stroke-width="${5 * p}" stroke-linejoin="round"/><${tag} points="${pts}" fill="none" stroke="${b}" stroke-width="${5 * p}" stroke-dasharray="${8 * p} ${8 * p}"/>`;
+      const kind = o.posts || 'cone';
+      for (const q of tapePosts(o, cones)) {
+        body += kind === 'pole' ? `<circle cx="${q.x}" cy="${q.y}" r="${Math.max(.03, 2.5 * p)}" fill="#5b5b5b" stroke="#fff" stroke-width="${p * .8}"/>` : `<g transform="translate(${q.x} ${q.y})">${this.#coneTop(.38)}</g>`;
+      }
     } else {
       const dash = c.dash ? `stroke-dasharray="${c.dash[0]} ${c.dash[1]}"` : '';
       const fill = o.closed && c.fillArea ? c.fillArea : 'none';
       body += `<${tag} points="${pts}" fill="${fill}" stroke="${c.stroke}" stroke-width="${(c.widthPx || 3) * p}" ${dash} stroke-linejoin="round" stroke-linecap="round"/>`;
       if (o.type === 'transport') body += this.#arrowSvg(o, c.stroke);
     }
-    const hit = `<${tag} points="${pts}" fill="${o.closed && c.fillArea ? 'transparent' : 'none'}" stroke="transparent" stroke-width="${Math.max(d, 14 * p)}" pointer-events="${o.closed && c.fillArea ? 'all' : 'stroke'}"/>`;
+    // Områder (AO) treffes bare på streken, slik at man kan klikke på det som ligger inne i dem.
+    const hit = `<${tag} points="${pts}" fill="none" stroke="transparent" stroke-width="${Math.max(d, 14 * p)}" stroke-linecap="${o.type === 'berm' ? 'round' : 'butt'}" pointer-events="stroke"/>`;
     return `<g data-id="${esc(o.id)}" class="item line ${o.layer === 'facility' ? 'facility' : ''} ${selected ? 'sel' : ''}">${body}${hit}</g>`;
+  }
+
+  /** Trekasse sett ovenfra: forvegg (grønn), betonggrøft og bakvegg, med holderspor. */
+  #trackSvg(o) {
+    const p = this.px(1), { d } = dims(o);
+    const fill = { front: '#3f6b3a', trench: '#cdc9be', back: '#55734e' };
+    let s = '';
+    for (const part of trackParts(o)) {
+      s += `<polygon points="${part.poly.map((q) => `${q.x},${q.y}`).join(' ')}" fill="${fill[part.kind]}" stroke="#244222" stroke-width="${p}" stroke-linejoin="round"/>`;
+    }
+    const k = Math.min(.08, d * .3);
+    for (const q of holderPositions(o)) s += `<rect x="${q.x - k / 2}" y="${q.y - k / 2}" width="${k}" height="${k}" fill="#17220f" transform="rotate(${q.ang / DEG} ${q.x} ${q.y})"/>`;
+    return s;
+  }
+
+  /** Hvite holdernumre på forkanten av trekassen. */
+  #holderNumbers(o) {
+    const p = this.px(1), { d } = dims(o);
+    const fs = Math.max(d * .55, 11 * p);
+    let s = '';
+    for (const q of holderPositions(o)) {
+      const off = d / 2 + fs * .55;
+      s += `<text x="${q.x + q.nx * off}" y="${q.y + q.ny * off + fs * .35}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#244222" stroke-width="${2.5 * p}" paint-order="stroke">${q.n}</text>`;
+    }
+    return `<g class="holder-nums" pointer-events="none">${s}</g>`;
+  }
+
+  /** Trafikkstolpe sett ovenfra: svart gummifot og oransje stolpe med ring. */
+  #coneTop(w) {
+    const k = Math.max(1, this.px(14) / w), W = w * k, r = .055 * k;
+    return `<rect x="${-W / 2}" y="${-W / 2}" width="${W}" height="${W}" rx="${W * .08}" fill="#1d1f21"/><rect x="${-W * .35}" y="${-W * .35}" width="${W * .7}" height="${W * .7}" rx="${W * .06}" fill="#303336"/><circle r="${r}" fill="#e4492b" stroke="#f3d21b" stroke-width="${r * .35}"/><circle r="${r * .45}" fill="none" stroke="#9b2c17" stroke-width="${r * .22}"/>`;
+  }
+
+  /** VW Amarok sett ovenfra (nominelle mål skaleres til objektets mål). Front = lokal +y. */
+  #carTop(w, d) {
+    const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
+    const p = this.px(1) * Math.min(1.95 / w, 5.35 / d);
+    let s = `<g transform="scale(${w / 1.95} ${d / 5.35})">`;
+    for (const zc of [1.74, -1.53]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.975}" y="${zc - .52}" width=".075" height="1.04" rx=".03" fill="#1f2326"/>`; // skjermbreddere
+    s += `<path d="${P([[-.93, -2.6], [-.9, -2.675], [.9, -2.675], [.93, -2.6], [.93, 2.4], [.86, 2.62], [.6, 2.665], [-.6, 2.665], [-.86, 2.62], [-.93, 2.4]])}" fill="#59634a" stroke="#2d3426" stroke-width="${1.2 * p}"/>`;
+    s += `<path d="${P([[-.86, 1.24], [.86, 1.24], [.82, 2.42], [.6, 2.6], [-.6, 2.6], [-.82, 2.42]])}" fill="#626c52"/><path d="M0 1.3V2.55M-.45 1.3L-.42 2.55M.45 1.3L.42 2.55" stroke="#4e5741" stroke-width="${p}"/>`; // panser
+    s += `<path d="${P([[-.84, 1.22], [.84, 1.22], [.78, .6], [-.78, .6]])}" fill="#93b3c2" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // frontrute
+    s += `<rect x="-.83" y="-.38" width="1.66" height="1.0" rx=".06" fill="#4f5942" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // tak
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .83 : -.89}" y="-.34" width=".06" height="1.5" fill="#93b3c2"/>`; // sideruter
+    s += `<rect x="-.8" y="-.45" width="1.6" height=".05" fill="#93b3c2"/>`; // bakrute
+    s += `<rect x="-.93" y="-2.66" width="1.86" height="2.2" fill="#2d3426"/><rect x="-.81" y="-2.6" width="1.62" height="2.1" fill="#3b4232"/>`; // lasteplan
+    s += Array.from({ length: 7 }, (_, i) => `<path d="M${-.7 + i * .233} -2.55V-.55" stroke="#2f3528" stroke-width="${1.5 * p}"/>`).join('');
+    for (const sx of [-1, 1]) {
+      s += `<rect x="${sx * .745 - .125}" y="-1.96" width=".25" height=".86" rx=".05" fill="#2b2e31"/>`; // hjulhus
+      s += `<rect x="${sx > 0 ? .93 : -1.06}" y="1.05" width=".13" height=".2" rx=".03" fill="#4b5440" stroke="#2d3426" stroke-width="${.6 * p}"/>`; // speil
+      s += `<rect x="${sx * .75 - .13}" y="2.58" width=".26" height=".06" fill="#e6eef1"/><rect x="${sx * .87 - .05}" y="-2.69" width=".1" height=".04" fill="#b3191e"/>`; // lykter
+    }
+    return s + '</g>';
+  }
+
+  /** Pappfigur sett ovenfra: lite trestativ (ikke i trekasse eller når den er stiftet fast) og platen. */
+  #figureTop(s, o, b, w, d) {
+    const c = CATALOG[o.type], p = this.px(1);
+    const bare = !!o.parent || (c.noShoot && !!o.noStand);
+    const col = c.noShoot ? FIG_COLORS.ns : FIG_COLORS[o.color === 'green' ? 'green' : 'brown'];
+    let out = '';
+    if (!bare && !supportOf(s, o)) {
+      const fx = Math.min(b.bw, w) * .9, fz = d * .96;
+      out += `<path d="M${-fx / 2} -.035h${fx}v.07h${-fx}Z M-.035 ${-fz / 2}h.07v${fz}h-.07Z" fill="#a5834f" stroke="#6d5531" stroke-width="${.6 * p}"/>`;
+    }
+    const t = (o.tilt || 0) * DEG, span = Math.abs(b.bw * Math.cos(t)) + Math.abs(b.bh * Math.sin(t));
+    const th = Math.max(.025, 3 * p), y = bare ? 0 : BOARD_Z;
+    out += `<rect x="${-span / 2}" y="${y - th / 2}" width="${span}" height="${th}" fill="${col.fill}" stroke="${c.noShoot && o.cross ? '#d22b2e' : col.line}" stroke-width="${p}"/>`;
+    return out;
+  }
+
+  /** Føttene på frittstående paneler (samme som i 3D). */
+  #feetSvg(w) {
+    const x = w * .4, p = this.px(1);
+    return `<path d="M${-x} -.2V.2M${x} -.2V.2" stroke="#7d6340" stroke-width="${Math.max(.07, 2 * p)}"/>`;
   }
 
   #arrowSvg(o, color) {
@@ -143,27 +240,35 @@ export class Plan2D {
     const ps = pose(s, o);
     const { w, d } = dims(o);
     const p = this.px(1);
+    const fp = localFootprint(o), fw = fp[1].x * 2, fd = fp[2].y * 2;
+    const board = figureBoard(o);
     let body = '';
-    if (!c.noFootprint) {
+    if (c.topView === 'car') body += this.#carTop(w, d);
+    else if (c.topView === 'cone') body += this.#coneTop(w);
+    else if (board) body += this.#figureTop(s, o, board, w, d);
+    else if (!c.noFootprint) {
       body += `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" fill="${c.fill}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
-      if (c.panel) body += this.#openingsSvg(o, w, d);
-      if (c.facing && !c.panel) {
-        const a = Math.max(Math.min(w / 3, this.iconSize() * 0.14), this.px(4));
-        body += `<path d="M${-a} ${d / 2}L${a} ${d / 2}L0 ${d / 2 + a * 1.3}Z" fill="#1f6f5c"/>`;
-      }
+      if (c.panel) body += this.#openingsSvg(o, w, d) + (o.type === 'net' ? '' : this.#feetSvg(w));
+    }
+    // Liten trekant viser fronten. Startposisjonen viser retningen med pilen i selve symbolet.
+    if (c.facing && !c.panel && !c.iconRotates && !c.topView && !c.noFootprint) {
+      const a = Math.max(Math.min(fw / 3, this.iconSize() * 0.14), this.px(4));
+      body += `<path d="M${-a} ${fd / 2}L${a} ${fd / 2}L0 ${fd / 2 + a * 1.3}Z" fill="#1f6f5c"/>`;
     }
     const hitPad = Math.max(0, this.px(6));
-    body += `<rect x="${-w / 2 - hitPad}" y="${-d / 2 - hitPad}" width="${w + 2 * hitPad}" height="${d + 2 * hitPad}" fill="transparent"/>`;
+    body += `<rect x="${-fw / 2 - hitPad}" y="${-fd / 2 - hitPad}" width="${fw + 2 * hitPad}" height="${fd + 2 * hitPad}" fill="transparent"/>`;
     const tr = `translate(${ps.x} ${ps.y}) rotate(${ps.rot || 0}) scale(${ps.mirror ? -1 : 1} 1)`;
     let out = `<g data-id="${esc(o.id)}" class="item obj ${o.layer === 'facility' ? 'facility' : ''} ${selected ? 'sel' : ''}"><g transform="${tr}">${body}</g>`;
-    // Ikon (rettvendt) – lesbar markør. Ikke for paneler og store objekter.
+    // Ikon (rettvendt) – lesbar markør. Ikke for paneler, store objekter og objekter som tegnes ovenfra.
     const size = this.iconSize();
     if (o.type === 'text') {
       out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
-    } else if (!c.panel && Math.max(w, d) < size * 1.5) {
+    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
       const k = (o.parent ? 0.75 : 1) * size / 100;
-      out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y}) scale(${k})" class="icon">${c.icon}</g>`;
+      // Startpilen følger rotasjonen. Tiltet NS vises skrått, slik skytteren ser den.
+      const turn = c.iconRotates ? ps.rot || 0 : c.tiltable ? o.tilt || 0 : 0;
+      out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
       if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
     } else if (c.panel && o.type === 'barricade') {
       out += `<g transform="translate(${ps.x} ${ps.y}) scale(${size * 0.6 / 100})" class="icon">${c.icon}</g>`;
@@ -190,7 +295,7 @@ export class Plan2D {
     if (o.points) { const a = o.points[0]; at = { x: a.x, y: a.y - size * 0.45 }; if (o.type === 'transport') return ''; }
     else {
       const ps = pose(s, o), { w, d } = dims(o);
-      const showIcon = !CATALOG[o.type].panel && Math.max(w, d) < size * 1.5;
+      const showIcon = !CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5;
       const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
       at = { x: at.x + (o.labelDx || 0), y: at.y + (o.labelDy || 0) };
@@ -203,6 +308,7 @@ export class Plan2D {
   renderOverlay() {
     const s = this.store.stage, p = this.px(1);
     const out = [];
+    if (this.hint) this.hint.hidden = s.items.some((o) => o.layer !== 'facility') || this.editor.tool.kind !== 'select';
     const single = this.store.selection.size === 1 ? this.store.primary : null;
     for (const o of this.store.selected) {
       if (o.points) {
@@ -523,7 +629,7 @@ export class Plan2D {
   exportSvg(widthPx = 1000) {
     const s = this.store.stage;
     const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
-    for (const o of s.items) pts.push(...worldFootprint(s, o));
+    for (const o of s.items) pts.push(...extentPoints(s, o));
     const b = bounds(pts), pad = 1.5;
     const W = b.maxX - b.minX + 2 * pad, H = b.maxY - b.minY + 2 * pad;
     const saveView = { ...this.view };

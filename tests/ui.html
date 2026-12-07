@@ -59,6 +59,9 @@ try {
   type(title, 'Testøvelse 1');
   title.blur();
   ok(await wait(() => $('#docTitle').textContent.includes('Testøvelse 1')), 'tittel oppdateres i toppfeltet');
+  click(await wait(() => btnText($('#side'), 'Hestesko')));
+  ok(await wait(() => $('.plan2d [data-id="site_berm"]')), 'banetype hestesko gir voll i skissen');
+  ok(await wait(() => btnText($('#side'), 'Hestesko')?.classList.contains('on')), 'valgt banetype er markert');
   click(btnText($('#side'), 'eksempelbrief'));
   click($('#sideTabs [data-tab="checks"]'));
   ok(await wait(() => $('#side .checks li')), 'kontroll-fanen viser funn: ' + $$('#side .checks li').length);

@@ -1,6 +1,8 @@
 // Datamodell for en stage. Én sannhet i meter; 2D og 3D leser de samme funksjonene her.
-import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint } from './catalog.js';
+import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
 import { toWorld, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist } from './geometry.js';
+import { OVERLAY_Y } from './figures.js';
+import { holderPositions } from './track.js';
 
 export const FORMAT = 'nrof-stage-1';
 export const MAX_ITEMS = 600;
@@ -19,7 +21,7 @@ export function newStage(overrides = {}) {
     format: FORMAT,
     meta: { title: '', stageNo: '', facility: '', range: '', description: '', tags: [] },
     mode: 'rifle',
-    site: { width: 30, depth: 30, gridStep: 1, showGrid: true },
+    site: { width: 30, depth: 30, gridStep: 1, showGrid: true, layout: 'none', bermH: 3 },
     facility: null, // { id, name, revision } når stagen bygger på en anleggsmal
     brief: {
       angles: 'Venstrebegrensning: rødt skilt.\nHøyrebegrensning: rødt skilt.\nAlle skudd skal gå i voll.',
@@ -68,6 +70,7 @@ export function autoLabel(stage, type) {
   }
   if (isNoShoot(type)) return 'NS' + count((o) => isNoShoot(o.type));
   if (type === 'text') return String(count((o) => o.type === 'text'));
+  if (c.noLabel) return '';
   if (c.single || type === 'start') return c.name;
   return c.name + ' ' + count((o) => o.type === type);
 }
@@ -79,8 +82,9 @@ export function pose(stage, item) {
   if (item.parent) {
     const p = stage.items.find((o) => o.id === item.parent);
     if (p && !p.parent) {
-      const pd = dims(p).d;
-      const at = toWorld({ ...p, mirror: false }, { x: item.ox || 0, y: pd / 2 + 0.04 });
+      // Overlegget stiftes rett på forsiden av figurplaten (andre mål: like foran fotavtrykket).
+      const front = figureBoard(p) ? OVERLAY_Y : dims(p).d / 2 + 0.04;
+      const at = toWorld({ ...p, mirror: false }, { x: item.ox || 0, y: front });
       return { x: at.x, y: at.y, rot: p.rot || 0, mirror: !!item.mirror, parent: p };
     }
   }
@@ -93,12 +97,21 @@ export function worldFootprint(stage, item) {
   return localFootprint(item).map((q) => toWorld(p, q));
 }
 
+/** Ytterpunkter for «vis alt»: som fotavtrykket, men linjer (voll, vegg, trekasse) tar med bredden. */
+export function extentPoints(stage, item) {
+  if (!item.points) return worldFootprint(stage, item);
+  const r = (dims(item).d || 0) / 2;
+  return item.points.flatMap((p) => [{ x: p.x - r, y: p.y - r }, { x: p.x + r, y: p.y + r }]);
+}
+
 /** Festepunkter i banekoordinater: noder for linjer, hjørner/midtpunkter/ender for objekter. */
 export function worldAnchors(stage, item) {
   if (item.points) {
     const pts = item.points.map((p, i) => ({ x: p.x, y: p.y, k: 'node', i }));
     const segs = segmentsOf(item);
     for (const [a, b] of segs) pts.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, k: 'mid' });
+    // Blinkholderne i en trekasse: mål snapper med midten rett ned i holderen.
+    if (CATALOG[item.type]?.supports) for (const q of holderPositions(item)) pts.push({ x: q.x, y: q.y, k: 'holder' });
     return pts;
   }
   const p = pose(stage, item);
@@ -127,19 +140,34 @@ export function worldEdges(stage, item) {
   return edges;
 }
 
-/** Høyde på underkant: mål som står på en trekasse løftes opp på den. Samme regel i 2D-tekst og 3D. */
-export function elevation(stage, item) {
-  if (typeof item.z === 'number') return item.z;
+/** Trekassen et mål står i (eller null). */
+export function supportOf(stage, item) {
   const c = CATALOG[item.type];
-  if (!c || c.kind === 'line') return 0;
-  if (!(c.scoring || c.noShoot) || item.parent) return 0;
+  if (!c || c.kind === 'line' || !(c.scoring || c.noShoot) || item.parent || typeof item.z === 'number') return null;
   const p = pose(stage, item);
   for (const t of stage.items) {
     if (!CATALOG[t.type]?.supports || !t.points) continue;
-    const { d, h } = dims(t);
-    for (const [a, b] of segmentsOf(t)) if (distToSegment(p, a, b) <= d / 2 + 1e-6) return h;
+    const { d } = dims(t);
+    for (const [a, b] of segmentsOf(t)) if (distToSegment(p, a, b) <= d / 2 + 1e-6) return t;
   }
-  return 0;
+  return null;
+}
+
+/**
+ * Høyde på foten over bakken. Samme regel i 2D-tekst og 3D.
+ * Figurer i en trekasse står med staken nede i kassen, slik at platen begynner rett over kanten.
+ * Annet (stål, svingere) står oppå. NS-overlegg følger målet sitt (+ oz).
+ */
+export function elevation(stage, item) {
+  if (item.parent) {
+    const p = stage.items.find((o) => o.id === item.parent);
+    return (p && !p.parent ? elevation(stage, p) : 0) + (item.oz || 0);
+  }
+  if (typeof item.z === 'number') return item.z;
+  const t = supportOf(stage, item);
+  if (!t) return 0;
+  const h = dims(t).h, b = figureBoard(item);
+  return b ? Math.max(0, h - b.low + 0.03) : h;
 }
 
 export function center(stage, item) {
@@ -151,15 +179,12 @@ export function center(stage, item) {
   return { x: p.x, y: p.y };
 }
 
-/** Treffsjekk i banekoordinater. tol = toleranse i meter. */
+/** Treffsjekk i banekoordinater. tol = toleranse i meter. Linjer og områder treffes bare på streken. */
 export function hitTest(stage, item, p, tol) {
-  const c = CATALOG[item.type];
   if (item.points) {
     const segs = segmentsOf(item);
     const halfW = Math.max(tol, (dims(item).d || 0) / 2);
-    if (segs.some(([a, b]) => distToSegment(p, a, b) <= halfW)) return true;
-    if (item.closed && item.points.length > 2 && c?.fillArea && pointInPolygon(p, item.points)) return 'inside';
-    return false;
+    return segs.some(([a, b]) => distToSegment(p, a, b) <= halfW);
   }
   const f = worldFootprint(stage, item);
   if (pointInPolygon(p, f)) return true;
@@ -250,7 +275,10 @@ export function normalizeStage(raw) {
   const s = newStage();
   s.meta = { title: str(raw.meta?.title, 120), stageNo: str(raw.meta?.stageNo, 20), facility: str(raw.meta?.facility, 100), range: str(raw.meta?.range, 80), description: str(raw.meta?.description, 1500), tags: Array.isArray(raw.meta?.tags) ? raw.meta.tags.map((t) => str(t, 40)).filter(Boolean).slice(0, 20) : [] };
   s.mode = ['rifle', 'pistol', 'combined'].includes(raw.mode) ? raw.mode : 'rifle';
-  s.site = { width: num(raw.site?.width, 5, 500, 30), depth: num(raw.site?.depth, 5, 500, 30), gridStep: num(raw.site?.gridStep, 0.25, 50, 1), showGrid: raw.site?.showGrid !== false };
+  s.site = {
+    width: num(raw.site?.width, 5, 500, 30), depth: num(raw.site?.depth, 5, 500, 30), gridStep: num(raw.site?.gridStep, 0.25, 50, 1), showGrid: raw.site?.showGrid !== false,
+    layout: ['none', 'straight', 'L-left', 'L-right', 'U'].includes(raw.site?.layout) ? raw.site.layout : 'none', bermH: num(raw.site?.bermH, 1, 12, 3),
+  };
   s.facility = raw.facility && typeof raw.facility === 'object' ? { id: str(raw.facility.id, 80), name: str(raw.facility.name, 120), revision: num(raw.facility.revision, 0, 1e7, 0) } : null;
   for (const k of Object.keys(s.brief)) s.brief[k] = str(raw.brief?.[k], 3000);
   s.rules = { forcedMagChange: !!raw.rules?.forcedMagChange, allMagsCarried: !!raw.rules?.allMagsCarried, magsRifle: raw.rules?.magsRifle == null ? null : num(raw.rules.magsRifle, 0, 20, null), magsPistol: raw.rules?.magsPistol == null ? null : num(raw.rules.magsPistol, 0, 20, null) };
@@ -270,14 +298,26 @@ export function normalizeItem(r) {
   if (!r || !CATALOG[r.type]) return null;
   const c = CATALOG[r.type];
   const o = { id: /^[\w-]{1,80}$/.test(r.id) ? r.id : uid(), type: r.type, label: str(r.label, 60), note: str(r.note, 300), locked: !!r.locked, layer: r.layer === 'facility' ? 'facility' : 'stage' };
+  if (r.gen === 'site') o.gen = 'site';
   for (const k of ['w', 'd', 'h', 'z', 'top']) if (r[k] != null && Number.isFinite(Number(r[k]))) o[k] = num(r[k], 0, 200, undefined);
   if (c.kind === 'line') {
     const pts = (Array.isArray(r.points) ? r.points : []).slice(0, 400).map((p) => ({ x: num(p?.x, -2000, 2000, 0), y: num(p?.y, -2000, 2000, 0) }));
     if (pts.length < 2) return null;
     o.points = pts;
     o.closed = c.noClose ? false : (c.mustClose ? pts.length >= 3 : !!r.closed && pts.length >= 3);
-    if (r.type === 'tape') o.tapeColor = r.tapeColor === 'yellow' ? 'yellow' : 'red';
+    if (r.type === 'tape') {
+      o.tapeColor = r.tapeColor === 'yellow' ? 'yellow' : 'red';
+      if (['pole', 'none'].includes(r.posts)) o.posts = r.posts; // standard: kjegler
+    }
     if (r.type === 'transport' && r.carried) o.carried = str(r.carried, 80);
+    if (c.supports) {
+      if (r.trench != null) o.trench = num(r.trench, 0, 10, 0);
+      if (r.backH != null) o.backH = num(r.backH, 0.2, 10, 1.5);
+      if (r.numStart != null) o.numStart = Math.round(num(r.numStart, 0, 9999, 1));
+      if (r.numSpacing != null) o.numSpacing = num(r.numSpacing, 0, 50, 2);
+      if (r.numOffset != null) o.numOffset = num(r.numOffset, 0, 100, 1);
+      if (r.flip) o.flip = true;
+    }
     return o;
   }
   Object.assign(o, { x: num(r.x, -2000, 2000, 0), y: num(r.y, -2000, 2000, 0), rot: num(r.rot, -360, 360, 0), mirror: !!r.mirror, labelDx: num(r.labelDx, -100, 100, 0), labelDy: num(r.labelDy, -100, 100, 0) });
@@ -286,7 +326,13 @@ export function normalizeItem(r) {
     const n = defaultHits(r.type);
     for (const k of ['rifleHits', 'pistolHits', 'optionalHits']) o[k] = Math.round(num(r[k], 0, 100, n));
   }
-  if (c.noShoot && r.parent) { o.parent = str(r.parent, 80); o.ox = num(r.ox, -5, 5, 0); }
+  if (c.colors && r.color === 'green') o.color = 'green';
+  if (c.noShoot) {
+    if (r.parent) { o.parent = str(r.parent, 80); o.ox = num(r.ox, -5, 5, 0); if (r.oz) o.oz = num(r.oz, -3, 3, 0); }
+    if (r.cross) o.cross = true;
+    if (r.tilt) o.tilt = num(r.tilt, -90, 90, 0);
+    if (r.noStand) o.noStand = true;
+  }
   if (c.panel) {
     o.opening = ['none', 'window', 'door', 'both'].includes(r.opening) ? r.opening : (c.opening || 'none');
     for (const k of ['openW', 'openH', 'openX', 'openZ']) if (r[k] != null) o[k] = num(r[k], -10, 10, undefined);
