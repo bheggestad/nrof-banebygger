@@ -9,6 +9,8 @@ const swingIcon = (n, color = 'brown') => {
   if (n === 1) return post + `<g transform="translate(0 -10) scale(.6)">${fig('half', color, { rings: [2] })}</g>`;
   return post + `<path d="M-23 2L0 16L23 2" stroke="#435365" stroke-width="4" fill="none"/><g transform="translate(-24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g><g transform="translate(24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g>`;
 };
+/** Droneskive i papp hengende i to liner fra galgen. */
+const droneIcon = (color) => `<path d="M-22 -47H22M-15 -47V-36M15 -47V-36" stroke="#7a6a52" stroke-width="3"/><g transform="translate(0 5) scale(.86)">${fig('drone', color, { rings: [1, 3] })}</g>`;
 const stand = '<path d="M0 30V44M-14 44H14" stroke="#7a6a52" stroke-width="4"/>';
 
 const icon = {
@@ -48,7 +50,7 @@ const icon = {
   m72: '<circle r="34" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><g transform="rotate(-28)"><path d="M-27 -6H27V6H-27Z" fill="#66529a"/><path d="M-20 -9V9M20 -9V9" stroke="#3f2f6b" stroke-width="5"/></g><text y="28" text-anchor="middle" font-size="15" font-weight="700" fill="#66529a">M72</text>',
   drone: '<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>',
   droneTask: '<circle r="34" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><g transform="translate(0 -4) scale(.6)"><path d="M-30 -22L30 22M30 -22L-30 22" stroke="#66529a" stroke-width="8"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#66529a"/><g fill="#fff" stroke="#66529a" stroke-width="4"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g></g><text y="29" text-anchor="middle" font-size="13" font-weight="700" fill="#66529a">OPPG</text>',
-  droneTarget: '<path d="M0 -44V-12" stroke="#7a6a52" stroke-width="3"/><g transform="translate(0 6) scale(.78)"><path d="M-30 -22L30 22M30 -22L-30 22" stroke="#2c3338" stroke-width="8"/><rect x="-12" y="-15" width="24" height="30" rx="8" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><g fill="#3a4047" stroke="#1d2226" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g></g>',
+  droneTarget: droneIcon('brown'),
   magPistol: '<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
   magRifle: '<path d="M-15 -30H10Q7 4 18 28L-5 33Q-18 10 -15 -30Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
   text: '<text y="14" text-anchor="middle" font-size="44" font-weight="700" fill="#20353c">T</text>',
@@ -62,7 +64,7 @@ const icon = {
   holderTrack: '<rect x="-46" y="-16" width="92" height="32" fill="#3f6b3a" stroke="#244222" stroke-width="3"/><g font-size="15" font-weight="700" text-anchor="middle" fill="#fff"><text x="-26" y="6">1</text><text x="0" y="6">2</text><text x="26" y="6">3</text></g>',
   lath: '<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>',
 };
-const greenIcon = { full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
+const greenIcon = { droneTarget: droneIcon('green'), full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
 
 /** Tidstillegg (sekunder per skudd/hendelse), Skytereglement 2026 del II nivå 3, tabell 6.2. */
 export const PENALTY = {
@@ -90,7 +92,7 @@ export const CATALOG = {
   swingSteelDouble: T({ name: 'Dobbel svinger, stål', cat: 'bevegelig', w: 1.15, d: .54, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.swingSteelDouble, fill: '#e8b21c' }),
   swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', colors: true, w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: CARD }),
   swingFigDouble: T({ name: 'Dobbel svinger, figur', cat: 'bevegelig', colors: true, w: 1.31, d: .56, h: 1.54, scoring: 'paper3', moving: true, figures: 2, facing: true, icon: icon.swingFigDouble, fill: CARD }),
-  droneTarget: T({ name: 'Droneskive', cat: 'mal', drone: 'target', prefix: 'D', w: .6, d: .6, h: 2.3, scoring: 'self', facing: true, icon: icon.droneTarget, fill: '#e8b21c', tip: 'Drone som henger i en galge. Telles som selvanviser: dronen må falle/knuses (10 s per manglende). Kan byttes til oppgave eller rekvisitt i egenskapene.' }),
+  droneTarget: T({ name: 'Droneskive', cat: 'mal', drone: 'target', paper: 'drone', colors: true, prefix: 'D', w: .6, d: .6, h: 2.3, scoring: 'paper3', facing: true, icon: icon.droneTarget, fill: CARD, tip: 'Pappskive formet som en drone, hengt i en galge. Ringene er merket 10–2, men skåres i tre soner som helfiguren: A = 9–10, B = 7–8, C = resten. Kan byttes til oppgave eller rekvisitt i egenskapene.' }),
   ns: T({ name: 'No Shoot, helfigur', cat: 'ns', figure: 'full', w: .5, d: .32, h: 1.7, noShoot: true, facing: true, tiltable: true, icon: icon.ns, fill: '#f6f6f2' }),
   nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', figure: 'half', w: .5, d: .32, h: 1.32, noShoot: true, facing: true, tiltable: true, icon: icon.nsHalf, fill: '#f6f6f2' }),
 

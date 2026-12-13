@@ -191,6 +191,11 @@ function figureTexture(kind, colorKey, cross) {
       if (colorKey !== 'ns') {
         x.lineWidth = 0.0055 * PX;
         for (const [a, b] of f.rings) { path(stadium(0, f.center, a, b, 18)); x.stroke(); }
+        if (f.rotors) { // rotorsirkler på droneskiva (stiplet, bare pynt)
+          x.setLineDash([0.02 * PX, 0.014 * PX]);
+          for (const [u, v, r] of f.rotors) { x.beginPath(); x.arc(X(u), Y(v), r * .72 * PX, 0, Math.PI * 2); x.stroke(); }
+          x.setLineDash([]);
+        }
         if (f.head) {
           const [x0, y0, x1, y1] = f.head, top9 = f.center + f.rings[1][1];
           x.strokeRect(X(x0), Y(y1), (x1 - x0) * PX, (y1 - y0) * PX);
@@ -878,11 +883,11 @@ function handGrenade(o) {
   g.scale.set(w / .08, h / .105, d / .08);
   return g;
 }
-/** Droneskive: drone som henger i en tynn line fra en tregalge (stolpe bak, arm fram over midten). */
+/** Droneskive: pappskive formet som en drone, hengt i to liner fra en tregalge (stolpe bak, arm fram over midten). */
 function droneTarget(o) {
   const { w, d } = dims(o);
-  const hang = o.hang ?? 1.6, g = new THREE.Group();
-  const top = Math.max(1.0, hang + .55), pz = -d / 2 + .05;
+  const f = FIGURES.drone, hang = o.hang ?? 1.6, g = new THREE.Group();
+  const top = Math.max(1.0, hang + f.h / 2 + .3), pz = -d / 2 + .05;
   // Firkantet fotramme av lekter (stabil, og fyller fotavtrykket i 2D).
   const fw = w * .96, fd = d * .96, t = .06;
   g.add(box(fw, .03, t, C.woodDark, 0, 0, fd / 2 - t / 2), box(fw, .03, t, C.woodDark, 0, 0, -fd / 2 + t / 2));
@@ -891,9 +896,15 @@ function droneTarget(o) {
   g.add(box(.05, top, .05, C.wood, 0, 0, pz));
   g.add(box(.045, .045, -pz + .03, C.wood, 0, top - .045, pz / 2 + .015));
   g.add(beam([0, top - .35, pz], [0, top - .03, pz + .3], .03, .022, C.wood)); // skråstag
-  const body = drone({ type: 'drone' });
-  body.position.y = hang; g.add(body);
-  g.add(box(.004, top - .045 - (hang + .09), .004, '#202326', 0, hang + .09, 0)); // line
+  // Tverrlekt ytterst på armen, og to liner ned til de øvre rotorene.
+  const ly = top - .045;
+  g.add(box(f.w * .8, .035, .04, C.wood, 0, ly - .035, 0));
+  const plate = figurePlate('drone', o.color === 'green' ? 'green' : 'brown', false);
+  plate.position.set(0, hang - f.center, .025); g.add(plate);
+  for (const [u, v, r] of f.rotors.filter(([, v]) => v > f.center)) {
+    const y0 = hang - f.center + v + r * .85;
+    g.add(box(.004, ly - .035 - y0, .004, '#202326', u, y0, .025));
+  }
   return g;
 }
 function drone(o) {

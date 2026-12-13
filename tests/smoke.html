@@ -349,8 +349,13 @@ try {
   ok(CATALOG.m72.taskPoint && CATALOG.m72.cat === 'oppgave' && !CATALOG.m72.scoring, 'M72 er et oppgavepunkt, ikke en rekvisitt');
   const dr = S.makeItem(sD, 'drone', { x: 10, y: 5 }); sD.items.push(dr);
   S.retype(sD, dr, 'droneTarget');
-  ok(dr.type === 'droneTarget' && dr.label === 'D1' && dr.weapon === 'rifle' && dr.rifleHits === 1 && near(dr.rot, 0, 0.5), 'drone som mål: får D-nummer, våpen, treffkrav og vender mot start', `${dr.label} ${dr.weapon} ${dr.rifleHits} rot ${dr.rot}`);
-  ok(S.totals(sD).rifle === 1 && S.scoringTargets(sD).some((t) => t.itemId === dr.id && t.scoring === 'self'), 'droneskiva telles som selvanviser');
+  ok(dr.type === 'droneTarget' && dr.label === 'D1' && dr.weapon === 'rifle' && dr.rifleHits === 2 && near(dr.rot, 0, 0.5), 'drone som mål: får D-nummer, våpen, treffkrav og vender mot start', `${dr.label} ${dr.weapon} ${dr.rifleHits} rot ${dr.rot}`);
+  ok(S.totals(sD).rifle === 2 && S.scoringTargets(sD).some((t) => t.itemId === dr.id && t.scoring === 'paper3'), 'droneskiva er papp med tre soner (A/B/C)');
+  {
+    const { FIGURES: F, ringLabels: RL } = await import('../js/core/figures.js');
+    const lab = RL('drone').map((l) => l[0]);
+    ok(F.drone.outline.length > 40 && ['10', '9', '8', '7', '6', '5', '4', '3', '2'].every((n) => lab.includes(n)), 'droneskive: silhuett og ringtall 10–2 på armene', lab.join(' '));
+  }
   S.retype(sD, dr, 'droneTask');
   ok(dr.type === 'droneTask' && !('weapon' in dr) && dr.label === 'Drone-oppgave 1' && S.totals(sD).total === 0, 'drone som oppgave: ingen skudd, nytt navn', dr.label);
   dr.label = 'Dronen ved bilen';

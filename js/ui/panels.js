@@ -265,9 +265,9 @@ function droneBox(o, c, upd) {
     // Høyden på galgen (h) følger dronen, så navnelapp og fotavtrykk stemmer.
     const hi = num(o.hang ?? 1.6, { min: 0.3, max: 4, step: 0.1, onchange: (v) => upd((x) => { if (v == null) { delete x.hang; delete x.h; } else { x.hang = clamp(v, 0.3, 4); x.h = Math.round((x.hang + 0.7) * 100) / 100; } }, 'hang') });
     hi.disabled = o.locked;
-    box.append(field('Dronens høyde over bakken (m)', hi, 'Dronen henger i en galge. Galgen blir høy nok automatisk.'));
+    box.append(field('Høyde til midten av skiva (m)', hi, 'Skiva henger i to liner fra en galge. Galgen blir høy nok automatisk.'));
   }
-  box.append(h('small.hint', { text: { target: 'Mål: telles som selvanviser – dronen må falle for å telle.', task: 'Oppgave: beskriv hva skytteren skal gjøre, og sett eventuelt tidstillegg.', prop: 'Rekvisitt: dronen ligger på bakken, uten oppgave eller skåring.' }[c.drone] }));
+  box.append(h('small.hint', { text: { target: 'Mål: pappskive med ringer 10–2, skåres i tre soner (A = 9–10, B = 7–8, C = resten). Minimum 2 treff.', task: 'Oppgave: beskriv hva skytteren skal gjøre, og sett eventuelt tidstillegg.', prop: 'Rekvisitt: dronen ligger på bakken, uten oppgave eller skåring.' }[c.drone] }));
   return box;
 }
 
