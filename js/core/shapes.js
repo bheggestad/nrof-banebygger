@@ -37,6 +37,13 @@ export const BARR_OPENINGS = [
 ];
 export const BARR_SVG = { outline: BARR_OUTLINE, viewBox: '-44 -48 90 94' };
 
+/** Barrikadesymbol (ikonboks -50..50) der markerte åpninger er tegnet med rød strek. */
+export function barricadeIcon(openings = []) {
+  const on = new Set(openings || []);
+  return `<path d="${BARR_OUTLINE}" fill="#426347" stroke="#233d2a" stroke-width="2"/>` + BARR_OPENINGS.map((op) => (op.hole || on.has(op.id))
+    ? `<path d="${op.d}" fill="${op.hole ? '#fafbf8' : 'none'}" stroke="${on.has(op.id) ? '#e3262e' : 'none'}" stroke-width="${on.has(op.id) ? 4 : 0}" stroke-linejoin="round"/>` : '').join('');
+}
+
 const barrNorm = ([x, y]) => [(x - 1) / 78, (40 - y) / 83];
 export const barricadeProfile = {
   outline: pathPoints(BARR_OUTLINE).map(barrNorm),

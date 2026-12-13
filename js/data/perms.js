@@ -33,8 +33,9 @@ export function can(profile, action, doc = null) {
   const tpl = doc?.kind === 'template';
   switch (action) {
     case 'create': return tpl ? p.edit_templates : p.create_stages;
-    case 'edit': return tpl ? p.edit_templates : (mine ? p.edit_own : p.edit_others);
-    case 'archive': return tpl ? p.delete_templates : (mine ? p.delete_own : p.delete_others);
+    // doc.matchMember: brukeren arrangerer stevnet stagen hører til (medarrangører kan endre hverandres stager).
+    case 'edit': return tpl ? p.edit_templates : (mine ? p.edit_own : p.edit_others) || (!!doc?.matchMember && p.create_stages);
+    case 'archive': return tpl ? p.delete_templates : (mine ? p.delete_own : p.delete_others) || (!!doc?.matchMember && p.create_stages);
     case 'deleteForever': return profile?.role === 'admin';
     default: return !!p[action];
   }

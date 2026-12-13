@@ -1,9 +1,9 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
-import { CATALOG, dims, iconOf, localFootprint, figureBoard } from '../core/catalog.js';
+import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, fillOf } from '../core/catalog.js';
 import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints } from '../core/stage.js';
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
-import { panelOpenings } from '../core/shapes.js';
+import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
 import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
@@ -186,8 +186,54 @@ export class Plan2D {
     return `<rect x="${-W / 2}" y="${-W / 2}" width="${W}" height="${W}" rx="${W * .08}" fill="#1d1f21"/><rect x="${-W * .35}" y="${-W * .35}" width="${W * .7}" height="${W * .7}" rx="${W * .06}" fill="#303336"/><circle r="${r}" fill="#e4492b" stroke="#f3d21b" stroke-width="${r * .35}"/><circle r="${r * .45}" fill="none" stroke="#9b2c17" stroke-width="${r * .22}"/>`;
   }
 
+  /** Bil sett ovenfra, etter modell. Front = lokal +y. */
+  #carTop(o, w, d) {
+    const m = variantKey(o);
+    return m === 'volvo240' ? this.#volvoTop(w, d) : m === 'gwagen' ? this.#gwagenTop(w, d) : this.#amarokTop(w, d);
+  }
+
+  /** Volvo 240 stasjonsvogn sett ovenfra (nominelt 1,71 × 4,79 m). */
+  #volvoTop(w, d) {
+    const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
+    const p = this.px(1) * Math.min(1.71 / w, 4.79 / d), glass = '#93b3c2';
+    let s = `<g transform="scale(${w / 1.71} ${d / 4.79})">`;
+    s += `<rect x="-.85" y="2.27" width="1.7" height=".125" rx=".04" fill="#1c1e20"/><rect x="-.85" y="-2.395" width="1.7" height=".125" rx=".04" fill="#1c1e20"/>`; // støtfangere
+    s += `<path d="${P([[-.855, -2.31], [.855, -2.31], [.855, 2.3], [.82, 2.345], [-.82, 2.345], [-.855, 2.3]])}" fill="#f2f1ea" stroke="#77786f" stroke-width="${1.2 * p}"/>`;
+    s += `<path d="M-.72 .82V2.27M.72 .82V2.27" stroke="#cfcec6" stroke-width="${p}"/>`; // panserskjøter
+    s += `<rect x="-.37" y="2.33" width=".74" height=".03" fill="#9da3a8"/>`; // grill
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .39 : -.835}" y="2.33" width=".445" height=".03" fill="#e6eef1"/><rect x="${sx > 0 ? .69 : -.845}" y="-2.345" width=".155" height=".035" fill="#b3191e"/>`; // lykter
+    s += `<path d="${P([[-.8, .75], [.8, .75], [.75, .21], [-.75, .21]])}" fill="${glass}" stroke="#77786f" stroke-width="${.8 * p}"/>`; // frontrute
+    s += `<rect x="-.79" y="-2.3" width="1.58" height="2.52" rx=".05" fill="#e8e7df" stroke="#9a9b92" stroke-width="${.8 * p}"/>`; // tak
+    s += `<path d="M-.63 -2.12V-.18M.63 -2.12V-.18" stroke="#2a2c2e" stroke-width="${2.2 * p}" stroke-linecap="round"/>`; // takgrind
+    for (const sx of [-1, 1]) {
+      s += `<rect x="${sx > 0 ? .79 : -.83}" y="-2.19" width=".04" height="2.85" fill="${glass}"/>`; // sideruter
+      s += `<rect x="${sx > 0 ? .86 : -.95}" y=".58" width=".09" height=".15" rx=".02" fill="#1c1e20"/>`; // speil
+    }
+    s += `<rect x="-.6" y="-2.33" width="1.2" height=".03" fill="${glass}"/>`; // bakrute
+    return s + '</g>';
+  }
+
+  /** Mercedes G-Wagen (lang) i kamuflasje sett ovenfra (nominelt 1,82 × 4,84 m). */
+  #gwagenTop(w, d) {
+    const p = this.px(1) * Math.min(1.82 / w, 4.84 / d);
+    let s = `<g transform="scale(${w / 1.82} ${d / 4.84})">`;
+    for (const zc of [1.7, -1.15]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .878 : -.902}" y="${zc - .6}" width=".024" height="1.2" fill="#3f4a2e"/>`; // skjermbreddere
+    s += `<rect x="-.88" y="2.25" width="1.76" height=".16" rx=".02" fill="#1b1d1b"/><rect x="-.86" y="-2.25" width="1.72" height=".15" rx=".02" fill="#1b1d1b"/>`; // støtfangere
+    s += `<rect x="-.405" y="-2.4" width=".81" height=".255" rx=".08" fill="#25282b"/><rect x="-.2" y="-2.36" width=".4" height=".18" fill="#323a2b"/>`; // reservehjul
+    s += `<rect x="-.88" y="-2.125" width="1.76" height="4.405" rx=".03" fill="#4e5b39" stroke="#23281b" stroke-width="${1.2 * p}"/>`;
+    s += `<path d="M-.8 -1.6Q-.3 -1.9 -.1 -1.4Q.1 -.9 -.5 -.7Q-.8 -.6 -.8 -1Z M.3 -.6Q.8 -.8 .85 -.2V.4Q.4 .5 .2 .1Q.1 -.3 .3 -.6Z M-.6 .7Q-.1 .5 .1 1Q.2 1.5 -.3 1.6Q-.8 1.6 -.8 1.1Z M.2 1.7Q.7 1.6 .85 1.9V2.2H.1Q0 1.9 .2 1.7Z M-.85 2.25V1.95Q-.6 1.85 -.45 2.05L-.4 2.25Z" fill="#5e4b33"/>`;
+    s += `<path d="M-.3 -2Q0 -2.1 .1 -1.8Q0 -1.6 -.3 -1.7Z M.4 .2Q.6 .1 .65 .35Q.5 .5 .38 .4Z M-.5 1.2Q-.3 1.1 -.25 1.3Q-.4 1.45 -.55 1.35Z M.5 -1.4Q.7 -1.5 .75 -1.2Q.6 -1.05 .45 -1.15Z M.3 2Q.5 1.9 .55 2.1Q.4 2.2 .3 2.15Z" fill="#1f211c"/>`;
+    s += `<path d="M-.695 1.12V2.26M.695 1.12V2.26" stroke="#23281b" stroke-width="${.8 * p}"/>`; // skjerm/panser
+    s += `<rect x="-.82" y="1.0" width="1.64" height=".1" fill="#8fa7b2" stroke="#23281b" stroke-width="${.6 * p}"/>`; // frontrute
+    s += `<rect x="-.845" y="-2.11" width="1.69" height="3.11" rx=".02" fill="none" stroke="#23281b" stroke-width="${p}"/>`; // tak
+    s += `<path d="M-.74 -1.95V-.25M.74 -1.95V-.25M-.74 -1.95H.74M-.74 -1.52H.74M-.74 -1.1H.74M-.74 -.68H.74M-.74 -.25H.74" fill="none" stroke="#161816" stroke-width="${1.6 * p}"/>`; // takgrind
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -1.01}" y=".93" width=".11" height=".14" rx=".02" fill="#1b1d1b"/><circle cx="${sx * .6}" cy="2.3" r=".09" fill="#e6eef1" stroke="#1b1d1b" stroke-width="${.8 * p}"/>`; // speil, lykter
+    s += `<circle cx=".7" cy="-1.95" r=".04" fill="#1b1d1b"/>`; // antenne
+    return s + '</g>';
+  }
+
   /** VW Amarok sett ovenfra (nominelle mål skaleres til objektets mål). Front = lokal +y. */
-  #carTop(w, d) {
+  #amarokTop(w, d) {
     const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
     const p = this.px(1) * Math.min(1.95 / w, 5.35 / d);
     let s = `<g transform="scale(${w / 1.95} ${d / 5.35})">`;
@@ -249,7 +295,7 @@ export class Plan2D {
     const fp = localFootprint(o), fw = fp[1].x * 2, fd = fp[2].y * 2;
     const board = figureBoard(o);
     let body = '';
-    if (c.topView === 'car') body += this.#carTop(w, d);
+    if (c.topView === 'car') body += this.#carTop(o, w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);
     else if (board) body += this.#figureTop(s, o, board, w, d);
     else if (c.silhouette) {
@@ -257,8 +303,10 @@ export class Plan2D {
       const [x0, y0, x1, y1] = c.silhouette;
       body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${c.icon}</g>`;
     } else if (!c.noFootprint) {
-      body += `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" fill="${c.fill}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
-      if (c.panel) body += this.#openingsSvg(o, w, d) + (o.type === 'net' ? '' : this.#feetSvg(w));
+      // Tynne plater (kryssfiner 20 mm) tegnes minst 3 px tykke, så de alltid synes.
+      const dv = c.panel && d < .05 ? Math.max(d, this.px(3)) : d;
+      body += `<rect x="${-w / 2}" y="${-dv / 2}" width="${w}" height="${dv}" fill="${fillOf(o)}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
+      if (c.panel) body += this.#openingsSvg(o, w, dv) + (o.type === 'net' ? '' : this.#feetSvg(w));
     }
     // Liten trekant viser fronten. Startposisjonen viser retningen med pilen i selve symbolet.
     if (c.facing && !c.panel && !c.iconRotates && !c.topView && !c.noFootprint) {
@@ -281,7 +329,8 @@ export class Plan2D {
       out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
       if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
     } else if (c.panel && o.type === 'barricade') {
-      out += `<g transform="translate(${ps.x} ${ps.y}) scale(${size * 0.6 / 100})" class="icon">${c.icon}</g>`;
+      // Barrikadesymbol med de markerte åpningene i rødt (samme som i 3D).
+      out += `<g transform="translate(${ps.x} ${ps.y}) scale(${size * (o.openings?.length ? 0.75 : 0.6) / 100})" class="icon">${barricadeIcon(o.openings)}</g>`;
     }
     const z = elevation(s, o);
     if (z > 0 && !o.points) out += `<text x="${ps.x - size * 0.5}" y="${ps.y - size * 0.35}" font-size="${size * 0.2}" fill="#70573d">+${round(z)}</text>`;

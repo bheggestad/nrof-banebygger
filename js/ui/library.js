@@ -5,6 +5,7 @@ import { normalizeStage, clone } from '../core/stage.js';
 import { uid } from '../core/geometry.js';
 import { ulven11B, BUILTIN_FACILITIES } from '../core/facilities.js';
 import { hasTemplateLayer } from '../core/site.js';
+import { isMember, isReleased, releaseDate, dmy } from '../core/matchaccess.js';
 
 const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
 
@@ -15,6 +16,7 @@ export async function openLibrary(ctx, startTab = 'stage') {
   const { api } = ctx;
   const user = api.user;
   let rows = [];
+  let matches = new Map();
   let tab = startTab;
   const search = h('input.search', { type: 'search', placeholder: 'Søk i navn, anlegg, emneknagger, beskrivelse …', 'aria-label': 'Søk' });
   const mineOnly = h('input', { type: 'checkbox' });
@@ -32,7 +34,7 @@ export async function openLibrary(ctx, startTab = 'stage') {
     const q = search.value.trim().toLowerCase();
     const shown = rows.filter((r) => (tab === 'archive' ? r.archived : !r.archived && r.kind === tab))
       .filter((r) => !mineOnly.checked || r.created_by === user.id)
-      .filter((r) => !q || [r.title, r.summary?.facility, r.summary?.range, r.summary?.description, r.summary?.stageNo, (r.tags || []).join(' '), api.name(r.created_by)].join(' ').toLowerCase().includes(q));
+      .filter((r) => !q || [r.title, r.summary?.facility, r.summary?.range, r.summary?.description, r.summary?.stageNo, (r.tags || []).join(' '), api.name(r.created_by), matches.get(r.match_id)?.name].join(' ').toLowerCase().includes(q));
     list.replaceChildren();
     if (!shown.length) { list.append(h('p.muted.pad', { text: tab === 'template' ? 'Ingen maler ennå. Lagre en stage som mal fra «Fil»-menyen.' : 'Ingen treff.' })); return; }
     for (const r of shown) list.append(card(r));
@@ -57,8 +59,12 @@ export async function openLibrary(ctx, startTab = 'stage') {
       if (can(user, 'deleteForever', r)) btn('Slett permanent', async () => { if (await confirmBox(`Slette «${r.title}» for godt, med all historikk? Dette kan ikke angres.`, 'Slett for godt')) await act(() => api.deleteStage(r.id)); }, '.danger');
     }
     const facts = [s.stageNo ? 'Nr. ' + s.stageNo : '', MODE[s.mode], s.facility, s.range ? 'Bane ' + s.range : '', s.minTotal != null ? `Min. ${s.minTotal} skudd` : '', s.targets ? s.targets + ' mål' : ''].filter(Boolean);
+    const mt = r.match_id ? matches.get(r.match_id) : null, secret = r.match_id && !(mt && isReleased(mt));
+    const rel = releaseDate(mt?.match_date);
     return h('article.lib-card', {},
-      h('div', {}, h('h3', { text: r.title || 'Uten navn' }), h('p.facts', { text: facts.join(' · ') }), s.description ? h('p.desc', { text: s.description }) : null,
+      h('div', {}, h('h3', { text: (secret ? '🔒 ' : '') + (r.title || 'Uten navn') }),
+        r.match_id ? h('p.match-tag', { text: `Stevne: ${mt?.name || '–'}` + (secret ? ` · skjult for klubben${rel ? ' til ' + dmy(rel) : ''}` : '') }) : null,
+        h('p.facts', { text: facts.join(' · ') }), s.description ? h('p.desc', { text: s.description }) : null,
         (r.tags || []).length ? h('div.chips', {}, ...r.tags.map((t) => h('span.chip', { text: t }))) : null,
         h('p.muted.small', { text: `${api.name(r.created_by)} · endret ${dateFmt(r.updated_at)}${r.updated_by && r.updated_by !== r.created_by ? ' av ' + api.name(r.updated_by) : ''} · versjon ${r.revision}` })),
       actions);
@@ -88,7 +94,10 @@ export async function openLibrary(ctx, startTab = 'stage') {
   };
 
   const load = async () => {
-    try { rows = await api.listStages(); } catch (e) { list.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
+    let ms = [];
+    try { [rows, ms] = await Promise.all([api.listStages(), api.listMatches().catch(() => [])]); } catch (e) { list.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
+    matches = new Map(ms.map((x) => [x.id, x]));
+    for (const r of rows) if (r.match_id) r.matchMember = isMember(matches.get(r.match_id), user.id); // arrangører kan endre stevnets stager
     renderTabs(); render();
   };
   search.addEventListener('input', render);

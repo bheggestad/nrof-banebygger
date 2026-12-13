@@ -6,10 +6,10 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
 
 - **2D og 3D med samme modell.** Alt lagres i meter. Fotavtrykket i 2D er i riktig målestokk og er det samme som 3D bygger på. Symbolene oppå er bare lesbare markører.
 - **Snapping** til hjørner, midtpunkter, kanter, kryss og rutenett, i både 2D og 3D (samme motor). Hold `Alt` for fri plassering og `Shift` for 45°-trinn.
-- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade med pålagte åpninger, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse med flyttbare holdernumre, oppgaver og utstyr (M72, drone, rifle, pistol, magasiner).
+- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade (20 mm kryssfiner) med pålagte åpninger merket rødt i 2D og 3D, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse med flyttbare holdernumre, tønner (blå eller hvite), biler (VW Amarok, Volvo 240 stasjonsvogn, Mercedes G-Wagen i kamuflasje), oppgaver og utstyr (M72, drone, rifle, pistol, magasiner).
 - **Regelkontroll** mot 8.10–8.14, 9.2, 9.5, 9.7, 10.1, 5.3 og 2.3: skuddtall (maks 60/50), magasiner, minsteavstand til stål (10/50 m), NS bak mål, mål som vender bort, AO og briefens seks punkter.
 - **A4-brief** med baneskisse, de seks punktene fra 8.14, måloversikt og forklaringer. **Skåringsskjema** (liggende A4) med A/B/C/bom per mål.
-- **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV.
+- **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV. Et stevne kan være **privat** eller **delt med medarrangører** (valgt fra listen over kallenavn og e-post). Stager som lages for stevnet er skjult for resten av klubben til dagen etter stevnedatoen.
 - **Bibliotek:** stager, maler, arkiv, versjonshistorikk, «Bare mine», søk. **Anleggsmaler** med Ulven 11B innebygd.
 - **Import** av filer fra den gamle banebyggeren (Copilot-versjonen).
 
@@ -73,6 +73,16 @@ Hver bryter kan overstyres per person (f.eks. en redaktør som også får slette
 
 Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan lagre sin versjon som ny – ingenting overskrives i stillhet. Hver lagring tar vare på forrige versjon (Bibliotek → Historikk). Ulagret arbeid huskes i nettleseren også ved krasj.
 
+### Stevner og hemmelige stager
+
+- Den som oppretter stevnet, velger om det er privat eller delt, og hvem som er medarrangører. Bare oppretteren kan endre listen.
+- Medarrangører kan lage, endre og arkivere stagene i stevnet.
+- Stager i et stevne vises for resten av klubben fra dagen etter stevnedatoen (norsk tid). Uten dato forblir de skjult.
+- Administrator ser heller ikke private stevner før de er frigitt.
+- Et stevne med stager kan ikke slettes, fordi det ville ha publisert stagene. Arkiver det i stedet.
+
+**Oppdatering av en eksisterende database:** kjør [supabase/oppdatering-2026-12-stevner.sql](supabase/oppdatering-2026-12-stevner.sql) én gang i Supabase → SQL Editor. Ikke kjør `schema.sql` på nytt. Nye installasjoner bruker `schema.sql`, som allerede inneholder dette.
+
 ## Publisering (GitHub Pages)
 
 Appen ligger på <https://bheggestad.github.io/nrof-banebygger/> (repo: <https://github.com/bheggestad/nrof-banebygger>).
@@ -117,5 +127,6 @@ js/view/models3d.js   3D-modeller bygget fra de samme målene som 2D
 js/ui/                paneler, utskrift, bibliotek, admin, stevne, innlogging
 js/data/              Supabase/lokal lagring, roller, eksempelstage
 supabase/schema.sql   database, tilgangsregler, historikk
+supabase/oppdatering-*.sql  oppdateringer for eksisterende databaser
 tests/                automatiske tester
 ```

@@ -1,5 +1,5 @@
 // Sidepaneler: palett, egenskaper, stage/brief, regelkontroll og måloversikt.
-import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
+import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf, variantKey, tintOf } from '../core/catalog.js';
 import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf } from '../core/stage.js';
 import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
@@ -99,6 +99,8 @@ export function renderProps(host, store, editor) {
   if (c.taskPoint) host.append(taskBox(o, upd));
   if (c.scoring) host.append(targetBox(o, store, upd));
   if (c.colors) host.append(colorField(o, upd));
+  if (c.variants) host.append(field('Modell', select(Object.entries(c.variants).map(([k, v]) => [k, v.name]), variantKey(o), (v) => upd((x) => { x.model = v; delete x.w; delete x.d; delete x.h; })), 'Målene følger modellen.'));
+  if (c.tints) host.append(tintField(o, c, upd));
   if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
 
   if (o.points) {
@@ -259,6 +261,18 @@ function taskBox(o, upd) {
   pi.placeholder = 'ingen';
   box.append(field('Tidstillegg hvis ikke utført (s)', pi, o.penalty > 0 ? 'Får egen kolonne på skåringsskjemaet og i skåringen.' : 'Tomt = ingen tillegg. Skriv oppgaven i feltet «Hva skal gjøres» over.'));
   return box;
+}
+
+/** Fargevalg for objekter med faste farger (tønne: blå eller hvit). */
+function tintField(o, c, upd) {
+  const cur = tintOf(o);
+  const first = Object.keys(c.tints)[0];
+  const seg = h('div.seg', { role: 'group' }, ...Object.entries(c.tints).map(([k, t]) => h('button' + (cur === t ? '.on' : ''), {
+    type: 'button', 'aria-pressed': String(cur === t),
+    html: `<span class="swatch" style="background:${t.fill}"></span>${esc(t.name)}`,
+    onclick: () => upd((x) => (k === first ? delete x.tint : (x.tint = k))),
+  })));
+  return h('div.field', {}, h('label', { text: 'Farge' }), seg);
 }
 
 function colorField(o, upd) {

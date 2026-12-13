@@ -396,6 +396,76 @@ try {
   ok((await api.revisions(saved.id)).length === 1, 'historikk tar vare på forrige versjon');
   await api.deleteStage(saved.id);
 
+  // ---------- 9b. Bilmodeller, tønnefarge, barrikade ----------
+  {
+    const C = await import('../js/core/catalog.js');
+    const { buildObject } = await import('../js/view/models3d.js');
+    const THREE = await import('three');
+    const { barricadeIcon } = await import('../js/core/shapes.js');
+    const sv = S.newStage();
+    const bad = [];
+    for (const model of Object.keys(CATALOG.car.variants)) {
+      const car = S.makeItem(sv, 'car', { x: 0, y: 0 }, { model });
+      const v = CATALOG.car.variants[model], dd = dims(car);
+      if (dd.w !== v.w || dd.d !== v.d || dd.h !== v.h) bad.push(model + ': mål');
+      const back = S.normalizeItem(JSON.parse(JSON.stringify(car)));
+      if (C.variantKey(back) !== model) bad.push(model + ': lagres ikke');
+      const g = buildObject(car); let parts = 0; g.traverse((m) => { if (m.isMesh) parts++; });
+      const b3 = new THREE.Box3().setFromObject(g);
+      if (b3.min.x < -dd.w / 2 - .12 || b3.max.x > dd.w / 2 + .12 || b3.min.z < -dd.d / 2 - .12 || b3.max.z > dd.d / 2 + .12) bad.push(`${model}: utenfor fotavtrykket (${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} × ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)})`);
+      if (b3.max.y < dd.h - .08) bad.push(`${model}: for lav ${b3.max.y.toFixed(2)}`);
+      if (parts < 150) bad.push(`${model}: bare ${parts} deler`);
+      if (!C.iconOf(car).includes(model === 'volvo240' ? '#f2f1ea' : model === 'gwagen' ? '#5d4a33' : '#59634a')) bad.push(model + ': ikon');
+    }
+    ok(!bad.length, 'bil: tre modeller (Amarok, Volvo 240, G-Wagen) med egne mål, detaljerte og innenfor fotavtrykket', bad.join(' | '));
+    ok(S.normalizeItem({ type: 'car', x: 0, y: 0, label: 'Bil (VW Amarok) 2' }).label === 'Bil 2' && C.variantKey({ type: 'car' }) === 'amarok', 'gamle biler blir Amarok, og det gamle navnet ryddes');
+    const white = S.normalizeItem({ type: 'barrel', x: 0, y: 0, tint: 'white' }), blue = S.normalizeItem({ type: 'barrel', x: 0, y: 0, tint: 'blue' });
+    ok(white.tint === 'white' && blue.tint === undefined && C.fillOf(white) !== C.fillOf(blue) && C.iconOf(white) !== C.iconOf(blue), 'tønne kan være hvit eller blå (blå er standard)');
+    let wcol = ''; buildObject(white).traverse((m) => { if (m.isMesh && !wcol) wcol = m.material.color.getHexString(); });
+    ok(wcol === 'eef0ec', 'hvit tønne er hvit i 3D', wcol);
+    ok(CATALOG.barricade.d === 0.02 && S.normalizeItem({ type: 'barricade', x: 0, y: 0, d: .12 }).d === undefined, 'barrikaden er 20 mm kryssfiner (gamle 12 cm gjøres om)');
+    ok(barricadeIcon(['b']).includes('#e3262e') && !barricadeIcon([]).includes('#e3262e'), 'markerte åpninger vises i rødt i 2D-symbolet');
+    const bar = S.makeItem(sv, 'barricade', { x: 0, y: 0 }, { openings: ['b'] });
+    let red = 0; buildObject(bar).traverse((m) => { if (m.isMesh && m.material.color.getHexString() === 'd22b30') red++; });
+    ok(red >= 8, 'markerte åpninger males rødt på begge sider i 3D', red + ' streker');
+    const sv2 = S.newStage(); const thin = S.makeItem(sv2, 'barricade', { x: 5, y: 5 }); sv2.items.push(thin);
+    ok(S.hitTest(sv2, thin, { x: 5.3, y: 5.06 }, 0.08), 'tynn barrikade kan velges ved å klikke like ved den');
+  }
+
+  // ---------- 9c. Stevner: tilgang og skjulte stager ----------
+  {
+    const MA = await import('../js/core/matchaccess.js');
+    const { can } = await import('../js/data/perms.js');
+    ok(MA.releaseDate('2026-12-14') === '2026-12-15' && MA.releaseDate('2026-12-31') === '2027-01-01' && MA.releaseDate('') === null, 'stagene deles dagen etter stevnet');
+    ok(MA.osloToday(new Date('2026-12-14T23:30:00Z')) === '2026-12-15', 'stevnedagen regnes i norsk tid');
+    const m = { id: 'm1', created_by: 'a', organizers: ['b'], match_date: '2026-12-14' };
+    const before = new Date('2026-12-14T20:00:00Z'), after = new Date('2026-12-14T23:30:00Z');
+    ok(MA.isMember(m, 'a') && MA.isMember(m, 'b') && !MA.isMember(m, 'c'), 'arrangør og medarrangør, ikke andre');
+    const maps = new Map([[m.id, m]]), row = { id: 's1', match_id: 'm1' };
+    ok(MA.canSeeStage(row, maps, 'b', before) && !MA.canSeeStage(row, maps, 'c', before) && MA.canSeeStage(row, maps, 'c', after), 'stevnets stage er skjult for andre til dagen etter stevnet');
+    ok(!MA.isReleased({ ...m, match_date: null }, after) && MA.canSeeStage({ id: 'x' }, maps, 'c', before), 'uten dato forblir stevnet skjult; vanlige stager er synlige');
+    ok(MA.accessText({ organizers: [] , match_date: '2026-12-20' }, before).startsWith('Privat') && MA.accessText(m, before).includes('1 medarrangør'), 'tilgangstekst', MA.accessText(m, before));
+    const editor1 = { id: 'b', role: 'editor', active: true, perms: {} };
+    ok(!can(editor1, 'edit', { created_by: 'a', kind: 'stage' }) && can(editor1, 'edit', { created_by: 'a', kind: 'stage', matchMember: true }), 'medarrangør kan endre andres stager i stevnet');
+    // Lokal motor: stagen lagres med stevnet og legges inn i stevnets øvelser.
+    const { syncStageToMatch } = await import('../js/ui/match.js');
+    const mt = await api.saveMatch({ name: 'Test', match_date: '2099-01-01', stages: [], competitors: [], organizers: ['x', api.user.id] });
+    ok(Array.isArray(mt.organizers) && mt.organizers.join() === 'x', 'medarrangører lagres (uten deg selv)');
+    const stg = S.newStage(); stg.meta.title = 'Hemmelig'; stg.items.push(S.makeItem(stg, 'full', { x: 5, y: 5 }));
+    const r1 = await api.saveStage({ kind: 'stage', stage: stg, matchId: mt.id });
+    ok(r1.match_id === mt.id && (await api.listStages()).some((r) => r.id === r1.id && r.match_id === mt.id), 'stagen lagres i stevnet');
+    ok(await syncStageToMatch(api, mt.id, r1, stg) === 'added' && (await api.getMatch(mt.id)).stages.length === 1, 'lagret stage legges inn i stevnets øvelser');
+    stg.items.push(S.makeItem(stg, 'half', { x: 7, y: 5 }));
+    const r2 = await api.saveStage({ id: r1.id, baseRevision: r1.revision, kind: 'stage', stage: stg, matchId: mt.id });
+    ok(await syncStageToMatch(api, mt.id, r2, stg) === 'updated' && (await api.getMatch(mt.id)).stages[0].targets.length === 2, 'ny lagring oppdaterer stevnets kopi');
+    const mid = (await api.getMatch(mt.id)).stages[0].id;
+    await api.saveEntry({ match_id: mt.id, competitor_id: 'c1', stage_id: mid, data: { time: 10 } });
+    ok(await syncStageToMatch(api, mt.id, r2, stg) === 'scored', 'kopien endres ikke når det er ført skåring');
+    const tpl = await api.saveStage({ kind: 'template', stage: stg, matchId: mt.id });
+    ok(!tpl.match_id, 'maler hører aldri til et stevne');
+    await api.deleteStage(r1.id); await api.deleteStage(tpl.id);
+  }
+
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------
   const { CONFIG } = await import('../js/config.js');
   const { SupabaseApi, friendly } = await import('../js/data/api.js');

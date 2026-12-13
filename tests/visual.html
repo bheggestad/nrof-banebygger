@@ -17,7 +17,7 @@
 <div id="v" class="view v3d"></div>
 <div id="pick"></div>
 <script type="module">
-// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|mal|ns|kjegler|utstyr|trekasse
+// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse
 const { store } = await import('../js/core/store.js');
 const { Editor } = await import('../js/editor.js');
 const { demoStage } = await import('../js/data/demo.js');
@@ -26,8 +26,22 @@ const { View3D } = await import('../js/view/view3d.js');
 const s = demoStage();
 const props = ['handGrenade', 'm72', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor', 'propRifle', 'propPistol'];
 props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 30 + Math.floor(i / 8) * 2.2 }, { rot: 0 })));
+// Bilmodeller, hvit tønne og barrikade med markerte åpninger.
+s.items.push(makeItem(s, 'car', { x: 4, y: 44 }, { rot: 30, model: 'volvo240' }), makeItem(s, 'car', { x: 11, y: 44 }, { rot: -30, model: 'gwagen' }),
+  makeItem(s, 'barrel', { x: 15, y: 43 }, { tint: 'white', stack: 2 }), makeItem(s, 'barrel', { x: 15.7, y: 43 }, {}), makeItem(s, 'barricade', { x: 17.5, y: 44 }, { openings: ['b', 'd', 'top', 'h'] }));
 store.load(s);
 const editor = new Editor(store, null);
+const q = new URLSearchParams(location.search);
+// ?plan=cx,cy,skala viser 2D-planet rundt et punkt i stedet for 3D (f.eks. ?plan=10,44,60).
+if (q.get('plan')) {
+  const { Plan2D } = await import('../js/view/plan2d.js');
+  const el = document.getElementById('v'); el.className = 'view v2d';
+  const plan = new Plan2D(el, store, editor);
+  const [cx, cy, sc] = q.get('plan').split(',').map(Number);
+  Object.assign(plan.view, { cx, cy, scale: sc || 60 });
+  plan.render();
+  throw new Error('2D-visning'); // stopper resten (3D) – bevisst
+}
 const v = new View3D(document.getElementById('v'), store, editor);
 v.setActive(true);
 const look = (from, at) => { v.camera.position.set(...from); v.camera.up.set(0, 1, 0); v.camera.lookAt(...at); v.camera.updateMatrixWorld(); };
@@ -35,6 +49,11 @@ const CAMS = {
   oversikt: () => v.frame(),
   skytter: () => v.shooterView(),
   bil: () => look([22.6, 2.3, 16.2], [26.3, 0.8, 10]),
+  volvo: () => look([7.6, 1.5, 47.4], [4, 0.6, 44]),
+  volvoBak: () => look([0.4, 1.9, 40.8], [4, 0.7, 44]),
+  gwagen: () => look([7.6, 1.7, 47.6], [11, 0.9, 44]),
+  gwagenBak: () => look([14.6, 2.2, 40.6], [11, 1.0, 44]),
+  barrikade: () => look([17.1, 1.4, 47], [16.6, 0.9, 43.8]),
   mal: () => look([14.2, 1.7, 4.2], [14.2, 1.3, 0]),
   ns: () => look([21.9, 1.5, 10.6], [21.9, 0.85, 8.2]),
   kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
@@ -51,7 +70,6 @@ const CAMS = {
   overlegg: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 0.5, 1.9, 1.7], [t.x, 1.45, 0]); },
   overleggSide: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 1.6, 1.6, 1.2], [t.x, 1.45, 0]); },
 };
-const q = new URLSearchParams(location.search);
 if (q.has('noshadow')) { v.renderer.shadowMap.enabled = false; v.scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; }); }
 (CAMS[q.get('cam')] || CAMS.oversikt)();
 if (q.get('from')) look(q.get('from').split(',').map(Number), q.get('at').split(',').map(Number));

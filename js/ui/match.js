@@ -1,4 +1,6 @@
 // Stevne: velg stager (låst kopi), skyttere, før skåring per stage og se resultatliste (nivå 3).
+// Et stevne er privat eller delt med valgte medarrangører. Stager laget for stevnet er skjult
+// for resten av klubben til dagen etter stevnet (se core/matchaccess.js og supabase/schema.sql).
 import { h, esc, toast, confirmBox, modal, download, dateFmt } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, scoringTargets, totals, clone } from '../core/stage.js';
@@ -6,35 +8,64 @@ import { PENALTY } from '../core/catalog.js';
 import { scoreEntry, results } from '../core/scoring.js';
 import { uid } from '../core/geometry.js';
 import { scoreSheetHtml, doPrint } from './print.js';
+import { isMember, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
 
 const CLASSES = ['Åpen', 'T1', 'T2', 'Dame', 'Veteran', 'Junior'];
 
-export async function renderMatches(host, api) {
+/** Én øvelse i stevnet: låst kopi av stagen slik den var da den ble lagt til/oppdatert. */
+function stageEntry(row, stage) {
+  return { sourceId: row.id, sourceRevision: row.revision, title: [stage.meta.stageNo, stage.meta.title].filter(Boolean).join(' – ') || row.title, minShots: totals(stage).total, targets: scoringTargets(stage), stage: clone(stage) };
+}
+
+/**
+ * Etter lagring av en stage som hører til et stevne: legg den inn i stevnet, eller oppdater kopien
+ * hvis ingen har ført skåring på den ennå. Returnerer 'added' | 'updated' | 'scored'.
+ */
+export async function syncStageToMatch(api, matchId, row, stage) {
+  const m = await api.getMatch(matchId);
+  if (!m) return null;
+  m.stages ||= [];
+  const i = m.stages.findIndex((x) => x.sourceId === row.id);
+  if (i >= 0 && (await api.entries(matchId)).some((e) => e.stage_id === m.stages[i].id)) return 'scored';
+  if (i < 0) m.stages.push({ id: uid('s'), ...stageEntry(row, stage) });
+  else Object.assign(m.stages[i], stageEntry(row, stage));
+  await api.saveMatch(m);
+  return i < 0 ? 'added' : 'updated';
+}
+
+/** ctx (valgfritt): { newStageFor(match), openStage(id) } – kobler stevnesiden til byggeren. */
+export async function renderMatches(host, api, ctx = {}) {
   const user = api.user;
   host.replaceChildren(h('p.muted.pad', { text: 'Laster stevner …' }));
   let rows;
-  try { rows = await api.listMatches(); } catch (e) { host.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
+  try { [rows] = await Promise.all([api.listMatches(), api.memberNames?.()]); } catch (e) { host.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
   const list = h('div.lib-list');
   for (const r of rows.filter((x) => !x.archived)) {
-    list.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: r.name }), h('p.muted.small', { text: (r.match_date || '') + ' · endret ' + dateFmt(r.updated_at) })),
-      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id) }))));
+    const lock = isReleased(r) ? '' : '🔒 ';
+    list.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: lock + r.name }), h('p.facts', { text: accessText(r) }),
+      h('p.muted.small', { text: [dmy(r.match_date), r.created_by === user.id ? 'opprettet av deg' : 'opprettet av ' + api.name(r.created_by), 'endret ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') })),
+      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'score', ctx) }))));
   }
   host.replaceChildren(h('div.page-inner', {},
     h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: async () => {
-      try { const m = await api.saveMatch({ name: 'Nytt stevne', match_date: new Date().toISOString().slice(0, 10), stages: [], competitors: [] }); openMatch(host, api, m.id, 'setup'); } catch (e) { toast(e.message, 'err'); }
+      try { const m = await api.saveMatch({ name: 'Nytt stevne', match_date: osloToday(), stages: [], competitors: [], organizers: [] }); openMatch(host, api, m.id, 'setup', ctx); } catch (e) { toast(e.message, 'err'); }
     } }) : null),
+    h('p.muted', { text: 'Et nytt stevne er privat. Du kan dele det med medarrangører under «Oppsett». Stager du lager for stevnet, er skjult for resten av klubben til dagen etter stevnet.' }),
     h('p.muted', { text: 'Tid føres inn manuelt (fra timeren). Tidstillegg regnes ut etter 6.2: A 0 · B 1 · C 3 · bom 10 s, NS 10 s, prosedyrefeil 10 s. Brutt øvelse = dårligste tid + 5 s.' }),
     rows.length ? list : h('p.muted', { text: 'Ingen stevner ennå.' })));
 }
 
-async function openMatch(host, api, id, startTab = 'score') {
+async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
   const user = api.user;
-  let m, entries;
-  try { [m, entries] = await Promise.all([api.getMatch(id), api.entries(id)]); } catch (e) { toast(e.message, 'err'); return; }
-  m.stages ||= []; m.competitors ||= [];
-  const mayRun = can(user, 'run_matches');
+  let m, entries, members = [], lib = [];
+  try { [m, entries, members, lib] = await Promise.all([api.getMatch(id), api.entries(id), api.members().catch(() => []), api.listStages().catch(() => [])]); } catch (e) { toast(e.message, 'err'); return; }
+  m.stages ||= []; m.competitors ||= []; m.organizers ||= [];
+  const mine = m.created_by === user.id;
+  // Bare arrangørene kan endre stevnet. Etter stevnet kan resten av klubben se det.
+  const mayRun = can(user, 'run_matches') && isMember(m, user.id);
+  const libById = new Map(lib.map((r) => [r.id, r]));
   let tab = startTab;
-  const state = { stageId: m.stages[0]?.id || null, compId: null };
+  const state = { stageId: m.stages[0]?.id || null, compId: null, sharing: m.organizers.length > 0, who: '' };
   const page = h('div.page-inner');
   host.replaceChildren(page);
 
@@ -42,7 +73,7 @@ async function openMatch(host, api, id, startTab = 'score') {
 
   const render = () => {
     page.replaceChildren(
-      h('div.page-head', {}, h('button.link', { type: 'button', text: '← Alle stevner', onclick: () => renderMatches(host, api) }), h('h2', { text: m.name }), h('span.muted', { text: m.match_date || '' })),
+      h('div.page-head', {}, h('button.link', { type: 'button', text: '← Alle stevner', onclick: () => renderMatches(host, api, ctx) }), h('h2', { text: m.name }), h('span.muted', { text: m.match_date || '' })),
       h('div.tabs', {}, ...[['setup', 'Oppsett'], ['score', 'Skåring'], ['results', 'Resultater']].map(([k, l]) => h('button.tab' + (tab === k ? '.on' : ''), { type: 'button', text: l, onclick: () => { tab = k; render(); } }))),
       tab === 'setup' ? setup() : tab === 'score' ? scoring() : resultsView());
   };
@@ -54,19 +85,36 @@ async function openMatch(host, api, id, startTab = 'score') {
     name.addEventListener('change', () => { m.name = name.value.trim() || 'Stevne'; saveMatch(); });
     const date = h('input', { type: 'date', value: m.match_date || '', disabled: !mayRun });
     date.addEventListener('change', () => { m.match_date = date.value; saveMatch(); });
+    date.addEventListener('change', () => render());
     wrap.append(h('fieldset.box', {}, h('legend', { text: 'Stevne' }), h('div.row', {}, h('div.field', {}, h('label', { text: 'Navn' }), name), h('div.field', {}, h('label', { text: 'Dato' }), date))));
+    wrap.append(accessBox());
 
     const st = h('fieldset.box', {}, h('legend', { text: `Øvelser (${m.stages.length})` }));
-    st.append(h('p.muted.small', { text: 'Stagene kopieres inn i stevnet når du legger dem til. Endringer i biblioteket etterpå påvirker ikke stevnet.' }));
-    m.stages.forEach((s, i) => st.append(h('div.list-row', {},
-      h('span', { text: `${i + 1}. ${s.title}` }), h('small.muted', { text: `${s.targets.length} mål · min. ${s.minShots} skudd` }),
+    st.append(h('p.muted.small', { text: 'Skåringen bruker en låst kopi av hver stage. Lagrer du en stage som hører til stevnet, oppdateres kopien automatisk så lenge ingen har ført skåring på den.' }));
+    m.stages.forEach((s, i) => { const src = libById.get(s.sourceId); st.append(h('div.list-row', {},
+      h('span', { text: `${i + 1}. ${src?.match_id === m.id ? '🔒 ' : ''}${s.title}` }), h('small.muted', { text: `${s.targets.length} mål · min. ${s.minShots} skudd` }),
+      src && ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(src.id) }) : null,
+      mayRun && src && src.revision > (s.sourceRevision || 0) ? h('button', { type: 'button', text: `Oppdater til versjon ${src.revision}`, title: 'Stagen er endret etter at den ble lagt inn i stevnet.', onclick: async () => {
+        if (entries.some((e) => e.stage_id === s.id) && !(await confirmBox('Det er ført skåring på denne øvelsen. Oppdatere kopien likevel? Målene kan ha endret seg.', 'Oppdater'))) return;
+        try { const full = await api.getStage(src.id); Object.assign(s, stageEntry(full, normalizeStage(full.data))); await saveMatch(); render(); toast('Øvelsen er oppdatert.'); } catch (e) { toast(e.message, 'err'); }
+      } }) : null,
       h('button', { type: 'button', text: '🖨 Skåringsskjema', onclick: () => doPrint(scoreSheetHtml(s.stage, m.competitors)) }),
       mayRun ? h('button.icon', { type: 'button', title: 'Flytt opp', text: '↑', disabled: !i, onclick: () => { m.stages.splice(i - 1, 0, m.stages.splice(i, 1)[0]); saveMatch(); render(); } }) : null,
       mayRun ? h('button.icon.danger', { type: 'button', title: 'Fjern', text: '✕', onclick: async () => {
         if (entries.some((e) => e.stage_id === s.id) && !(await confirmBox('Det er ført skåring på denne øvelsen. Fjerne den likevel? Skåringen slettes ikke, men vises ikke.', 'Fjern'))) return;
         m.stages.splice(i, 1); saveMatch(); render();
-      } }) : null)));
-    if (mayRun) st.append(h('button', { type: 'button', text: '+ Legg til stage fra biblioteket', onclick: () => pickStage() }));
+      } }) : null)); });
+    // Stager laget for stevnet som ikke er med i skåringen (f.eks. fjernet, eller lagret av en medarrangør).
+    const loose = lib.filter((r) => r.match_id === m.id && !r.archived && !m.stages.some((s) => s.sourceId === r.id));
+    if (loose.length) {
+      st.append(h('p.small', { text: 'Stager i stevnet som ikke er med i skåringen:' }));
+      for (const r of loose) st.append(h('div.list-row', {}, h('span', { text: '🔒 ' + r.title }), h('small.muted', { text: api.name(r.created_by) }),
+        ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(r.id) }) : null,
+        mayRun ? h('button', { type: 'button', text: 'Legg til', onclick: () => addFromLibrary(r) }) : null));
+    }
+    if (mayRun) st.append(h('div.actions', {},
+      can(user, 'create_stages') && ctx.newStageFor ? h('button.primary', { type: 'button', text: '+ Ny stage for stevnet', title: 'Lag en ny stage som er skjult for resten av klubben til dagen etter stevnet.', onclick: () => ctx.newStageFor(m) }) : null,
+      h('button', { type: 'button', text: '+ Legg til stage fra biblioteket', onclick: () => pickStage() })));
     wrap.append(st);
 
     const cp = h('fieldset.box', {}, h('legend', { text: `Skyttere (${m.competitors.length})` }));
@@ -97,25 +145,74 @@ async function openMatch(host, api, id, startTab = 'score') {
       } }));
     }
     wrap.append(cp);
-    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Arkiver stevnet', onclick: async () => { if (await confirmBox('Arkivere stevnet?', 'Arkiver')) { m.archived = true; await saveMatch(); renderMatches(host, api); } } })));
+    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Arkiver stevnet', onclick: async () => { if (await confirmBox('Arkivere stevnet?', 'Arkiver')) { m.archived = true; await saveMatch(); renderMatches(host, api, ctx); } } })));
     return wrap;
+  };
+
+  /** Hvem som har tilgang til stevnet. Bare den som opprettet det, kan endre. */
+  const accessBox = () => {
+    const box = h('fieldset.box.access', {}, h('legend', { text: 'Tilgang' }));
+    const rel = releaseDate(m.match_date);
+    box.append(h('p.notice', { text: isReleased(m) ? 'Stevnet er over. Stagene og resultatene er delt med resten av klubben.'
+      : rel ? `Stagene i stevnet er skjult for resten av klubben til ${dmy(rel)} (dagen etter stevnet).` : 'Stagene i stevnet er skjult for resten av klubben til dagen etter stevnet. Sett dato over.' }));
+    const nameOf = (id) => { const p = members.find((x) => x.id === id); return p ? `${p.full_name || '(uten kallenavn)'} · ${p.email}` : api.name(id); };
+    if (!mine) {
+      box.append(h('p.small', { text: `Opprettet av ${api.name(m.created_by)}.` }), h('p.small', { text: m.organizers.length ? 'Medarrangører: ' + m.organizers.map(nameOf).join(', ') : 'Ingen medarrangører.' }),
+        h('p.muted.small', { text: 'Bare den som opprettet stevnet, kan endre hvem som har tilgang.' }));
+      return box;
+    }
+    const save = async () => { await saveMatch(); renderList(); };
+    const seg = h('div.seg', { role: 'group', 'aria-label': 'Tilgang' }, ...[['private', 'Privat – bare meg'], ['shared', 'Del med medarrangører']].map(([k, l]) => h('button' + ((k === 'shared') === state.sharing ? '.on' : ''), {
+      type: 'button', text: l, 'aria-pressed': String((k === 'shared') === state.sharing),
+      onclick: async () => {
+        if (k === 'private' && m.organizers.length && !(await confirmBox('Gjøre stevnet privat? Medarrangørene mister tilgangen til stevnet og stagene i det.', 'Gjør privat'))) return;
+        state.sharing = k === 'shared';
+        if (!state.sharing && m.organizers.length) { m.organizers = []; await saveMatch(); }
+        render();
+      },
+    })));
+    box.append(seg);
+    const listHost = h('div.member-list');
+    const renderList = () => {
+      const q = state.who.trim().toLowerCase();
+      const others = members.filter((p) => p.id !== user.id).filter((p) => !q || `${p.full_name} ${p.email}`.toLowerCase().includes(q));
+      listHost.replaceChildren(...others.map((p) => {
+        const c = h('input', { type: 'checkbox' });
+        c.checked = m.organizers.includes(p.id);
+        c.addEventListener('change', () => { m.organizers = c.checked ? [...new Set([...m.organizers, p.id])] : m.organizers.filter((x) => x !== p.id); save(); });
+        return h('label.check.member', {}, c, h('span', {}, h('strong', { text: p.full_name || '(uten kallenavn)' }), h('small.muted', { text: ' ' + p.email })));
+      }), others.length ? '' : h('p.muted.small', { text: members.length > 1 ? 'Ingen treff.' : 'Ingen andre brukere ennå.' }));
+      count.textContent = m.organizers.length ? `${m.organizers.length} valgt` : 'Ingen valgt ennå';
+    };
+    const count = h('small.muted');
+    if (state.sharing) {
+      const search = h('input', { type: 'search', placeholder: 'Søk på kallenavn eller e-post', value: state.who, 'aria-label': 'Søk etter medarrangør' });
+      search.addEventListener('input', () => { state.who = search.value; renderList(); });
+      box.append(h('div.field', {}, h('label', {}, 'Medarrangører ', count), search), listHost,
+        h('p.muted.small', { text: 'Medarrangørene kan se og endre stevnet og stagene i det, og føre skåring.' }));
+      renderList();
+    }
+    return box;
+  };
+
+  const addFromLibrary = async (r) => {
+    try {
+      const full = await api.getStage(r.id);
+      m.stages.push({ id: uid('s'), ...stageEntry(full, normalizeStage(full.data)) });
+      await saveMatch(); render();
+      return true;
+    } catch (e) { toast(e.message, 'err'); return false; }
   };
 
   const pickStage = async () => {
     let rows;
-    try { rows = (await api.listStages()).filter((r) => !r.archived && r.kind === 'stage'); } catch (e) { return toast(e.message, 'err'); }
+    // Stager fra andre (hemmelige) stevner tas ikke med – de skal ikke lekke inn hit.
+    try { rows = (await api.listStages()).filter((r) => !r.archived && r.kind === 'stage' && (!r.match_id || r.match_id === m.id)); } catch (e) { return toast(e.message, 'err'); }
     const b = h('div.lib-list');
     const dm = modal('Velg stage', b, { wide: true });
     if (!rows.length) b.append(h('p.muted.pad', { text: 'Ingen lagrede stager.' }));
-    for (const r of rows) b.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: r.title }), h('p.facts', { text: [r.summary?.facility, r.summary?.minTotal != null ? 'min. ' + r.summary.minTotal + ' skudd' : ''].filter(Boolean).join(' · ') })),
-      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Legg til', onclick: async () => {
-        try {
-          const full = await api.getStage(r.id);
-          const stage = normalizeStage(full.data);
-          m.stages.push({ id: uid('s'), sourceId: r.id, sourceRevision: full.revision, title: [stage.meta.stageNo, stage.meta.title].filter(Boolean).join(' – ') || r.title, minShots: totals(stage).total, targets: scoringTargets(stage), stage: clone(stage) });
-          await saveMatch(); dm.close(); render();
-        } catch (e) { toast(e.message, 'err'); }
-      } }))));
+    for (const r of rows) b.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: (r.match_id ? '🔒 ' : '') + r.title }), h('p.facts', { text: [r.summary?.facility, r.summary?.minTotal != null ? 'min. ' + r.summary.minTotal + ' skudd' : ''].filter(Boolean).join(' · ') })),
+      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Legg til', onclick: async () => { if (await addFromLibrary(r)) dm.close(); } }))));
   };
 
   // ---------- Skåring ----------

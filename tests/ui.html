@@ -141,6 +141,49 @@ try {
   ok(await wait(() => $('#page-match table.results')?.textContent.includes('Ola')), 'resultatliste viser skytter');
   click($('#builderBtn'));
   ok(await wait(() => !$('#page-editor').hidden), 'tilbake til byggeren');
+
+  // Bil: velg modell i egenskapene
+  click(pal('Bil'));
+  ptr(svg, 'pointerdown', r.left + 640, r.top + 300); ptr(svg, 'pointerup', r.left + 640, r.top + 300);
+  const modelSel = await wait(() => [...$$('#side select')].find((x) => [...x.options].some((o) => o.value === 'volvo240')));
+  ok(!!modelSel && modelSel.value === 'amarok', 'bil har modellvalg (Amarok som standard)');
+  if (modelSel) { modelSel.value = 'gwagen'; modelSel.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  ok(await wait(() => $('#side .props-head').innerHTML.includes('#5d4a33') && $('.plan2d').innerHTML.includes('#4e5b39')), 'G-Wagen valgt: ikon og 2D-tegning i kamuflasje');
+  // Tønne: hvit eller blå
+  click(pal('Plasttønne (200 l)'));
+  ptr(svg, 'pointerdown', r.left + 760, r.top + 300); ptr(svg, 'pointerup', r.left + 760, r.top + 300);
+  click(await wait(() => btnText($('#side'), 'Hvit')));
+  ok(await wait(() => $('#side .props-head').innerHTML.includes('#f1f2ee')), 'tønna kan gjøres hvit');
+
+  // Stevne med tilgang og egen (skjult) stage
+  click($('#matchBtn'));
+  click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));
+  const acc = await wait(() => $('#page-match fieldset.access'));
+  ok(!!acc && btnText(acc, 'Privat')?.classList.contains('on'), 'nytt stevne er privat');
+  click(btnText(acc, 'Del med medarrangører'));
+  ok(await wait(() => $('#page-match .member-list')), 'deling viser liste over medlemmer (kallenavn og e-post)');
+  click(btnText($('#page-match'), 'Ny stage for stevnet'));
+  { const fk = await wait(() => btnText($('dialog[open]'), 'Forkast'), 2000); if (fk) click(fk); } // ulagrede endringer i byggeren
+  const nsTitle = await wait(() => $('dialog[open] #nsTitle'));
+  ok(!!nsTitle && $('dialog[open]').textContent.includes('Ny stage for'), 'ny stage for stevnet åpner dialogen i byggeren');
+  if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
+  ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
+  click($('#saveBtn'));
+  (await wait(() => $('dialog[open] form')))?.requestSubmit();
+  ok(await wait(() => $('#docState').textContent === 'lagret'), 'stagen er lagret');
+  click($('#matchBtn'));
+  const card = await wait(() => $$('#page-match .lib-card').filter((c) => c.querySelector('.facts')?.textContent.startsWith('Privat')).pop()); // det siste (nyeste) stevnet
+  if (card) click(btnText(card, 'Åpne'));
+  click(await wait(() => btnText($('#page-match'), 'Oppsett')));
+  ok(await wait(() => $$('#page-match .list-row').some((x) => x.textContent.includes('🔒 Hemmelig stage'))), 'den lagrede stagen ligger i stevnets øvelser');
+  click($('#builderBtn'));
+  await wait(() => !$('#page-editor').hidden);
+
+  // Smalere vindu: egenskapene står fortsatt til høyre
+  f.style.width = '860px'; await sleep(400);
+  const cR = $('.center').getBoundingClientRect(), sR = $('.side').getBoundingClientRect();
+  ok(sR.left >= cR.right - 2 && Math.abs(sR.top - cR.top) < 4, 'egenskapspanelet står til høyre også i smalt vindu (860 px)', `senter ${Math.round(cR.left)}-${Math.round(cR.right)}, panel fra ${Math.round(sR.left)}`);
+  f.style.width = '1400px';
 } catch (e) { ok(false, 'testkjøring', e.stack); }
 ok(!errors.length, 'ingen ufangede feil i appen', errors.join(' | '));
 document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');

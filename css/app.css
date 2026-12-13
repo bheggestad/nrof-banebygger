@@ -191,6 +191,13 @@ dialog.modal > :not(header) { overflow: auto; }
 .lib-card { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
 .lib-card h3 { margin: 0 0 2px; font-size: 15px; }
 .lib-card .facts { margin: 2px 0; color: #2f4a3a; font-size: 13px; }
+/* Stevner: tilgang og skjulte stager */
+.lib-card .match-tag, .match-link p { margin: 2px 0; font-size: 12.5px; color: #5d3e8a; }
+.match-link { border-color: #cdbfe3; background: #faf8fd; }
+.access .seg { margin: 4px 0 8px; flex-wrap: wrap; }
+.member-list { display: grid; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
+.member-list .member { display: flex; gap: 8px; align-items: center; padding: 3px 2px; font-weight: 400; }
+.member-list .member:hover { background: #f3f7f3; }
 .lib-card .desc { margin: 4px 0; font-size: 13px; color: #3b4a40; }
 .lib-card .actions { margin: 0; justify-content: flex-end; max-width: 330px; }
 table.users td { vertical-align: top; }
@@ -264,7 +271,15 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 
 /* ---------- Smale skjermer ---------- */
 @media (max-width: 1100px) { .editor { grid-template-columns: 180px minmax(0, 1fr) 290px; } .pal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 800px) {
+/* Egenskapene står til høyre så lenge det er plass (som i den gamle banebyggeren). */
+@media (max-width: 900px) {
+  .editor { grid-template-columns: 124px minmax(0, 1fr) 260px; }
+  .pal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .pal { font-size: 9.5px; min-height: 56px; padding: 4px 1px 3px; } .pal svg { width: 28px; height: 28px; }
+  .pal-hint { display: none; }
+  .toolbar { gap: 6px; padding: 5px 6px; }
+}
+@media (max-width: 620px) {
   .editor { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
   .palette { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--line); }
   .pal-grid { grid-template-columns: repeat(6, 1fr); }

@@ -2,6 +2,7 @@
 import { CONFIG } from '../config.js';
 import { totals } from '../core/stage.js';
 import { effectivePerms } from './perms.js';
+import { canSeeStage } from '../core/matchaccess.js';
 
 export function summaryOf(stage) {
   const t = totals(stage);
@@ -66,17 +67,24 @@ class SupabaseApi {
     return this.names;
   }
   name(id) { return this.names.get(id) || 'Ukjent'; }
+  /** Aktive medlemmer (kallenavn og e-post) – til valg av medarrangører. */
+  async members() {
+    const { data, error } = await this.sb.from('profiles').select('id, email, full_name').eq('active', true).order('full_name');
+    if (error) throw friendly(error);
+    for (const p of data || []) this.names.set(p.id, p.full_name || p.email);
+    return data || [];
+  }
 
   // --- Stager og maler ---
   async listStages() {
-    const { data, error } = await this.sb.from('stages').select('id, kind, title, summary, tags, created_by, updated_by, created_at, updated_at, revision, archived, facility_id').order('updated_at', { ascending: false }).limit(2000);
+    const { data, error } = await this.sb.from('stages').select('id, kind, title, summary, tags, created_by, updated_by, created_at, updated_at, revision, archived, facility_id, match_id').order('updated_at', { ascending: false }).limit(2000);
     if (error) throw friendly(error);
     await this.memberNames();
     return data;
   }
   async getStage(id) { const { data, error } = await this.sb.from('stages').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
-  async saveStage({ id, baseRevision, kind, stage, facilityId }) {
-    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null };
+  async saveStage({ id, baseRevision, kind, stage, facilityId, matchId }) {
+    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: kind === 'stage' ? matchId || null : null };
     if (!id) {
       const { data, error } = await this.sb.from('stages').insert({ ...row, created_by: this.user.id, updated_by: this.user.id }).select().single();
       if (error) throw friendly(error);
@@ -115,10 +123,12 @@ class SupabaseApi {
   async invite(email) { const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }); if (error) throw friendly(error); }
 
   // --- Stevner og skåring ---
-  async listMatches() { const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by').order('match_date', { ascending: false }); if (error) throw friendly(error); return data; }
+  async listMatches() { const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by, organizers').order('match_date', { ascending: false }); if (error) throw friendly(error); return data; }
   async getMatch(id) { const { data, error } = await this.sb.from('matches').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
   async saveMatch(m) {
     const row = { name: m.name, match_date: m.match_date || null, stages: m.stages, competitors: m.competitors, archived: !!m.archived };
+    // Hvem som har tilgang, endres bare av den som opprettet stevnet (håndheves også i databasen).
+    if (!m.id || m.created_by === this.user.id) row.organizers = (m.organizers || []).filter((x) => x && x !== this.user.id);
     if (!m.id) { const { data, error } = await this.sb.from('matches').insert({ ...row, created_by: this.user.id }).select().single(); if (error) throw friendly(error); return data; }
     const { data, error } = await this.sb.from('matches').update(row).eq('id', m.id).select().single(); if (error) throw friendly(error); return data;
   }
@@ -146,15 +156,19 @@ class LocalApi {
   #table(db, t) { return (db[t] ||= []); }
   #id() { return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2); }
   async memberNames() { return new Map([[this.user.id, this.user.full_name]]); }
+  async members() { return [{ id: this.user.id, email: this.user.email, full_name: this.user.full_name }]; }
   name(id) { return id === this.user.id ? this.user.full_name : 'Ukjent'; }
   async signOut() {}
   async updateMyName(n) { this.user.full_name = n; }
 
-  async listStages() { return this.#table(this.#db(), 'stages').map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+  async listStages() {
+    const db = this.#db(), matches = new Map(this.#table(db, 'matches').map((m) => [m.id, m]));
+    return this.#table(db, 'stages').filter((r) => canSeeStage(r, matches, this.user.id)).map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  }
   async getStage(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); if (!r) throw new Error('Finner ikke stagen.'); return r; }
-  async saveStage({ id, baseRevision, kind, stage, facilityId }) {
+  async saveStage({ id, baseRevision, kind, stage, facilityId, matchId }) {
     const db = this.#db(), rows = this.#table(db, 'stages'), now = new Date().toISOString();
-    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, updated_by: this.user.id, updated_at: now };
+    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: kind === 'stage' ? matchId || null : null, updated_by: this.user.id, updated_at: now };
     let out;
     if (!id) { out = { id: this.#id(), ...row, created_by: this.user.id, created_at: now, revision: 1, archived: false }; rows.push(out); }
     else {
@@ -196,7 +210,9 @@ class LocalApi {
   async saveMatch(m) {
     const db = this.#db(), rows = this.#table(db, 'matches'), now = new Date().toISOString();
     let out = m.id && rows.find((r) => r.id === m.id);
-    if (!out) { out = { ...m, id: this.#id(), created_by: this.user.id, updated_at: now }; rows.push(out); } else Object.assign(out, m, { updated_at: now });
+    const organizers = (m.organizers || []).filter((x) => x && x !== this.user.id);
+    if (!out) { out = { ...m, organizers, id: this.#id(), created_by: this.user.id, updated_at: now }; rows.push(out); }
+    else Object.assign(out, m, { created_by: out.created_by, organizers: out.created_by === this.user.id ? organizers : out.organizers || [], updated_at: now });
     this.#save(db);
     return out;
   }

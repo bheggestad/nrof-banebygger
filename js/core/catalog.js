@@ -34,7 +34,10 @@ const icon = {
   table: '<rect x="-40" y="-20" width="80" height="12" fill="#b88b61" stroke="#593d27" stroke-width="3"/><path d="M-34 -8V40M34 -8V40" stroke="#593d27" stroke-width="6"/>',
   chair: '<path d="M-18 -40V40M-18 6H20V40" fill="none" stroke="#593d27" stroke-width="7"/>',
   barrel: '<path d="M-22 -32Q-27 0 -22 34Q0 42 22 34Q27 0 22 -32Z" fill="#2552a1" stroke="#163b78" stroke-width="3"/><ellipse cy="-32" rx="23" ry="7" fill="#3869bc" stroke="#163b78" stroke-width="2"/><path d="M-25 -8Q0 -2 25 -8M-25 14Q0 20 25 14" fill="none" stroke="#163b78" stroke-width="2"/>',
+  barrelWhite: '<path d="M-22 -32Q-27 0 -22 34Q0 42 22 34Q27 0 22 -32Z" fill="#f1f2ee" stroke="#8d938f" stroke-width="3"/><ellipse cy="-32" rx="23" ry="7" fill="#fbfcf9" stroke="#8d938f" stroke-width="2"/><path d="M-25 -8Q0 -2 25 -8M-25 14Q0 20 25 14" fill="none" stroke="#a3a9a4" stroke-width="2"/>',
   tire: '<ellipse rx="34" ry="20" fill="#30383c"/><ellipse rx="17" ry="9" fill="#fafbf8"/>',
+  volvo240: '<path d="M-21 -46H21Q24 -46 24 -42V43Q24 46 21 46H-21Q-24 46 -24 43V-42Q-24 -46 -21 -46Z" fill="#f2f1ea" stroke="#77786f" stroke-width="3"/><rect x="-22" y="-48" width="44" height="5" rx="1.5" fill="#2a2c2e"/><rect x="-22" y="43" width="44" height="5" rx="1.5" fill="#2a2c2e"/><path d="M-19 -18H19L17 -6H-17Z" fill="#a9c3cf"/><rect x="-18" y="-6" width="36" height="46" rx="2" fill="#e5e4dc" stroke="#9a9b92" stroke-width="1.5"/><path d="M-14 -4V38M14 -4V38" stroke="#3a3c3e" stroke-width="2"/><path d="M-17 38H17L18 41H-18Z" fill="#a9c3cf"/>',
+  gwagen: '<rect x="-23" y="-45" width="46" height="88" rx="3" fill="#4d5a39" stroke="#23281b" stroke-width="3"/><path d="M-23 -30Q-10 -36 -4 -24Q2 -14 -12 -8Q-23 -6 -23 -14Z M8 -40Q20 -42 23 -32V-18Q12 -14 8 -24Z M-6 2Q8 -2 14 8Q18 18 6 22Q-8 22 -8 12Z M-23 22Q-12 20 -10 30Q-10 40 -23 40Z M10 30Q20 26 23 34V43H8Z" fill="#5d4a33"/><path d="M-14 -20Q-6 -22 -6 -14Q-10 -10 -14 -14Z M14 12Q20 10 20 16Q16 20 13 17Z M-18 30Q-14 28 -14 34Q-18 36 -19 33Z M0 -36Q6 -38 6 -32Q2 -29 0 -32Z" fill="#20221d"/><path d="M-20 -30H20V-25H-20Z" fill="#a9c3cf"/><path d="M-20 41H20" stroke="#20221d" stroke-width="2"/><circle cy="47" r="7" fill="#25282b"/>',
   car: '<rect x="-24" y="-46" width="48" height="92" rx="10" fill="#59634a" stroke="#2d3426" stroke-width="3"/><path d="M-19 -24H19L16 -11H-16Z" fill="#a9c3cf"/><rect x="-17" y="-11" width="34" height="21" rx="3" fill="#4b5440"/><path d="M-16 10H16L17 14H-17Z" fill="#a9c3cf"/><rect x="-19" y="16" width="38" height="27" rx="2" fill="#363d2e" stroke="#2d3426" stroke-width="2"/><path d="M-19 25H19M-19 34H19" stroke="#4b5440" stroke-width="1.5"/>',
   sandbag: '<path d="M-32 -18Q0 -28 32 -18L29 -8Q38 12 26 24Q0 31 -26 24Q-38 12 -29 -8Z" fill="#c6af7b" stroke="#887247" stroke-width="3"/>',
   ammo: '<rect x="-32" y="-18" width="64" height="40" rx="3" fill="#586745" stroke="#2d3d2b" stroke-width="3"/><path d="M-12 -18V-28H12V-18" fill="none" stroke="#2d3d2b" stroke-width="4"/>',
@@ -98,7 +101,7 @@ export const CATALOG = {
   cone: T({ name: 'Kjegle / stolpe', cat: 'oppsett', w: .38, d: .38, h: 1.0, centerOnly: true, topView: 'cone', noLabel: true, icon: icon.cone, fill: '#1d1f21', tip: 'Brukes som hjørne- og knekkpunkt for sperrebånd. Båndet snapper til midten av kjeglen.' }),
 
   // --- Dekning og hindre ---
-  barricade: T({ name: 'Barrikade', cat: 'dekning', w: 1.2, d: .12, h: 1.8, resizable: true, panel: true, icon: icon.barricade, fill: '#426347' }),
+  barricade: T({ name: 'Barrikade', cat: 'dekning', w: 1.2, d: .02, h: 1.8, tip: 'Kryssfiner, 20 mm. Klikk åpningene i tegningen under for å markere dem med rødt (vises i 2D og 3D).', resizable: true, panel: true, icon: icon.barricade, fill: '#426347' }),
   wall: T({ name: 'Vegg', cat: 'dekning', w: 1.2, d: .1, h: 2.0, resizable: true, panel: true, opening: 'none', icon: icon.wall, fill: '#c4aa7c' }),
   wallWindow: T({ name: 'Vegg med vindu', cat: 'dekning', w: 1.2, d: .1, h: 2.0, resizable: true, panel: true, opening: 'window', icon: icon.wallWindow, fill: '#c4aa7c' }),
   wallDoor: T({ name: 'Vegg med dør', cat: 'dekning', w: 1.2, d: .1, h: 2.2, resizable: true, panel: true, opening: 'door', icon: icon.wallDoor, fill: '#c4aa7c' }),
@@ -106,9 +109,16 @@ export const CATALOG = {
   bench: T({ name: 'Skytebukk', cat: 'dekning', surface: 'beam', w: 1.0, d: .5, h: .8, resizable: true, icon: icon.bench, fill: '#b69a67' }),
   table: T({ name: 'Bord', cat: 'dekning', surface: 'top', w: 1.2, d: .6, h: .75, resizable: true, icon: icon.table, fill: '#b88b61' }),
   chair: T({ name: 'Stol', cat: 'dekning', surface: 'seat', w: .45, d: .48, h: .85, facing: true, icon: icon.chair, fill: '#9c7658' }),
-  barrel: T({ name: 'Plasttønne (200 l)', cat: 'dekning', surface: 'round', w: .58, d: .58, h: .9, stackable: true, icon: icon.barrel, fill: '#2552a1' }),
+  barrel: T({ name: 'Plasttønne (200 l)', cat: 'dekning', surface: 'round', w: .58, d: .58, h: .9, stackable: true, icon: icon.barrel, fill: '#2552a1',
+    tints: { blue: { name: 'Blå', fill: '#2552a1', icon: icon.barrel }, white: { name: 'Hvit', fill: '#eef0ec', icon: icon.barrelWhite } } }),
   tire: T({ name: 'Bildekk', cat: 'dekning', surface: 'round', w: .65, d: .65, h: .25, stackable: true, icon: icon.tire, fill: '#30383c' }),
-  car: T({ name: 'Bil (VW Amarok)', cat: 'dekning', w: 1.95, d: 5.35, h: 1.88, facing: true, topView: 'car', icon: icon.car, fill: '#59634a' }),
+  // Bil: modellen velges i egenskapene. Målene følger modellen (nominelle mål fra produsenten).
+  car: T({ name: 'Bil', cat: 'dekning', w: 1.95, d: 5.35, h: 1.88, facing: true, topView: 'car', icon: icon.car, fill: '#59634a', tip: 'Velg modell i egenskapene: VW Amarok, Volvo 240 stasjonsvogn eller Mercedes G-Wagen.',
+    variants: {
+      amarok: { name: 'VW Amarok (grønn)', w: 1.95, d: 5.35, h: 1.88, fill: '#59634a', icon: icon.car },
+      volvo240: { name: 'Volvo 240 stasjonsvogn (hvit)', w: 1.71, d: 4.79, h: 1.46, fill: '#f2f1ea', icon: icon.volvo240 },
+      gwagen: { name: 'Mercedes G-Wagen (kamuflasje)', w: 1.82, d: 4.84, h: 1.98, fill: '#4d5a39', icon: icon.gwagen },
+    } }),
   sandbag: T({ name: 'Sandsekk', cat: 'dekning', surface: 'top', w: .55, d: .3, h: .2, stackable: true, icon: icon.sandbag, fill: '#c6af7b' }),
 
   // --- Oppgaver ---
@@ -159,16 +169,43 @@ export const isPaper = (type) => ['paper3', 'paper2'].includes(CATALOG[type]?.sc
 /** Faktiske mål for et objekt: katalogverdi med eventuell overstyring. */
 export function dims(item) {
   const c = CATALOG[item.type] || {};
-  return { w: item.w ?? c.w ?? 1, d: item.d ?? c.d ?? .1, h: item.h ?? c.h ?? 1, top: item.top ?? c.top ?? 0 };
+  const v = variantOf(item) || c;
+  return { w: item.w ?? v.w ?? c.w ?? 1, d: item.d ?? v.d ?? c.d ?? .1, h: item.h ?? v.h ?? c.h ?? 1, top: item.top ?? c.top ?? 0 };
 }
 
-/** Ikon for et bestemt objekt (grønn figur, NS med kryss …). */
+/** Modellen (bil) for et objekt, eller null for typer uten modellvalg. */
+export function variantOf(item) {
+  const vs = CATALOG[item?.type]?.variants;
+  if (!vs) return null;
+  return vs[item.model] || Object.values(vs)[0];
+}
+export const variantKey = (item) => { const vs = CATALOG[item?.type]?.variants; return vs ? (vs[item.model] ? item.model : Object.keys(vs)[0]) : null; };
+
+/** Fargen (tønne) for et objekt, eller null for typer uten fargevalg. */
+export function tintOf(item) {
+  const ts = CATALOG[item?.type]?.tints;
+  if (!ts) return null;
+  return ts[item.tint] || Object.values(ts)[0];
+}
+
+/** Fyllfarge i 2D: modell/farge først, ellers katalogen. */
+export const fillOf = (item) => (variantOf(item) || tintOf(item) || CATALOG[item?.type] || {}).fill;
+
+/** Navn som tar med modellen, f.eks. «Bil – Volvo 240 stasjonsvogn (hvit)». */
+export function typeName(item) {
+  const c = CATALOG[item?.type];
+  if (!c) return '';
+  const v = variantOf(item), t = tintOf(item);
+  return v ? `${c.name} – ${v.name}` : t && item.tint ? `${c.name}, ${t.name.toLowerCase()}` : c.name;
+}
+
+/** Ikon for et bestemt objekt (grønn figur, NS med kryss, bilmodell, tønnefarge …). */
 export function iconOf(item) {
   const c = CATALOG[item?.type];
   if (!c) return '';
   if (c.noShoot && c.figure && item.cross) return fig(c.figure, 'ns', { ns: true, cross: true });
   if (c.colors && item.color === 'green') return greenIcon[item.type] || c.icon;
-  return c.icon;
+  return (variantOf(item) || tintOf(item))?.icon || c.icon;
 }
 
 /** Figurplaten: bredde, høyde og høyde over foten (stativet/staken). null for andre typer. */

@@ -38,7 +38,7 @@ export async function openAdmin(api) {
         } catch (err) { toast(err.message, 'err', 7000); }
       } },
       h('div.field', {}, h('label', { for: 'invEmail', text: 'E-post' }), email),
-      h('div.field', {}, h('label', { for: 'invName', text: 'Navn' }), name),
+      h('div.field', {}, h('label', { for: 'invName', text: 'Kallenavn' }), name),
       h('div.field', {}, h('label', { for: 'invRole', text: 'Rolle' }), role),
       h('div.field', {}, h('label.check', {}, send, ' Send e-post nå'), h('button.primary', { type: 'submit', text: 'Inviter' }))),
       h('p.muted.small', { text: 'Bare adresser på denne listen kan logge inn. Personen får en e-post med kode og lenke – ikke noe passord å huske.' }));

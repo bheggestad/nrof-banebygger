@@ -218,6 +218,8 @@ export function hitTest(stage, item, p, tol) {
   }
   const f = worldFootprint(stage, item);
   if (pointInPolygon(p, f)) return true;
+  // Tynne plater (barrikade i 20 mm kryssfiner): treff også like ved platen.
+  if (CATALOG[item.type]?.panel && f.some((a, i) => distToSegment(p, a, f[(i + 1) % f.length]) <= tol)) return true;
   const ctr = pose(stage, item);
   return dist(p, ctr) <= tol;
 }
@@ -382,7 +384,15 @@ export function normalizeItem(r) {
     for (const k of ['openW', 'openH', 'openX', 'openZ']) if (r[k] != null) o[k] = num(r[k], -10, 10, undefined);
     if (r.skyHigh) o.skyHigh = true;
   }
-  if (r.type === 'barricade') o.openings = Array.isArray(r.openings) ? [...new Set(r.openings.filter((x) => typeof x === 'string').slice(0, 12))] : [];
+  if (r.type === 'barricade') {
+    o.openings = Array.isArray(r.openings) ? [...new Set(r.openings.filter((x) => typeof x === 'string').slice(0, 12))] : [];
+    if (o.d >= 0.1 && o.d <= 0.13) delete o.d; // gammel standardtykkelse (12 cm) → kryssfiner 20 mm
+  }
+  if (c.variants) {
+    if (c.variants[r.model]) o.model = r.model;
+    if (o.label && o.label.startsWith('Bil (VW Amarok)')) o.label = 'Bil' + o.label.slice(15); // gammelt automatisk navn
+  }
+  if (c.tints && c.tints[r.tint] && r.tint !== Object.keys(c.tints)[0]) o.tint = r.tint;
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);
   if (c.taskPoint && r.penalty) o.penalty = Math.round(num(r.penalty, 0, 120, 0));
