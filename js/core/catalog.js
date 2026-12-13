@@ -9,8 +9,6 @@ const swingIcon = (n, color = 'brown') => {
   if (n === 1) return post + `<g transform="translate(0 -10) scale(.6)">${fig('half', color, { rings: [2] })}</g>`;
   return post + `<path d="M-23 2L0 16L23 2" stroke="#435365" stroke-width="4" fill="none"/><g transform="translate(-24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g><g transform="translate(24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g>`;
 };
-/** Droneskive i papp hengende i to liner fra galgen. */
-const droneIcon = (color) => `<path d="M-22 -47H22M-15 -47V-36M15 -47V-36" stroke="#7a6a52" stroke-width="3"/><g transform="translate(0 5) scale(.86)">${fig('drone', color, { rings: [1, 3] })}</g>`;
 const stand = '<path d="M0 30V44M-14 44H14" stroke="#7a6a52" stroke-width="4"/>';
 
 const icon = {
@@ -40,17 +38,15 @@ const icon = {
   car: '<rect x="-24" y="-46" width="48" height="92" rx="10" fill="#59634a" stroke="#2d3426" stroke-width="3"/><path d="M-19 -24H19L16 -11H-16Z" fill="#a9c3cf"/><rect x="-17" y="-11" width="34" height="21" rx="3" fill="#4b5440"/><path d="M-16 10H16L17 14H-17Z" fill="#a9c3cf"/><rect x="-19" y="16" width="38" height="27" rx="2" fill="#363d2e" stroke="#2d3426" stroke-width="2"/><path d="M-19 25H19M-19 34H19" stroke="#4b5440" stroke-width="1.5"/>',
   sandbag: '<path d="M-32 -18Q0 -28 32 -18L29 -8Q38 12 26 24Q0 31 -26 24Q-38 12 -29 -8Z" fill="#c6af7b" stroke="#887247" stroke-width="3"/>',
   ammo: '<rect x="-32" y="-18" width="64" height="40" rx="3" fill="#586745" stroke="#2d3d2b" stroke-width="3"/><path d="M-12 -18V-28H12V-18" fill="none" stroke="#2d3d2b" stroke-width="4"/>',
-  task: '<circle r="32" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><text y="16" text-anchor="middle" font-size="46" font-weight="bold" fill="#66529a">?</text>',
+  task: '<circle r="32" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><text y="16" text-anchor="middle" font-size="46" font-weight="bold" fill="#66529a">!</text>',
   grenadeArea: '<circle r="32" fill="none" stroke="#947238" stroke-width="3" stroke-dasharray="6 4"/><circle r="16" fill="#d9d0ae" stroke="#947238" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15">ØV</text>',
   handGrenade: '<ellipse cy="10" rx="20" ry="25" fill="#2f6fd0" stroke="#1b437e" stroke-width="3"/><path d="M-9 -14V-26H9V-14Z" fill="#9aa3ab" stroke="#4d555c" stroke-width="2"/><path d="M9 -23L21 -10V16" fill="none" stroke="#4d555c" stroke-width="4"/><circle cx="-14" cy="-28" r="6" fill="none" stroke="#9aa3ab" stroke-width="3"/>',
-  // AR-15 og pistol sett fra siden (= ovenfra når de ligger på siden). Tom magasinbrønn.
+  // Rifle og pistol sett fra siden (= ovenfra når de ligger på siden). Tom magasinbrønn.
   propRifle: '<path d="M-48 -7L-31 -5H-22V-10H30V-4H44V-6H49V0H44V-1H30V3H-12L-16 16H-22L-18 3H-22V1H-31L-43 12H-48Z" fill="#2f3438" stroke="#121416" stroke-width="1.6" stroke-linejoin="round"/><path d="M-6 3V12H2V3" fill="none" stroke="#2f3438" stroke-width="2.4"/><path d="M-12 8H-6" stroke="#2f3438" stroke-width="1.8"/><path d="M-20 -10V-12M-14 -10V-12M-8 -10V-12M-2 -10V-12M4 -10V-12M10 -10V-12M16 -10V-12M22 -10V-12" stroke="#2f3438" stroke-width="2.4"/>',
   propPistol: '<path d="M-32 -17H34V-4H30V2H-8L-15 30H-34L-26 0L-34 -4Z" fill="#2c3034" stroke="#111315" stroke-width="2" stroke-linejoin="round"/><path d="M-8 2Q-6 13 4 13Q9 13 9 2" fill="none" stroke="#2c3034" stroke-width="3.2"/><path d="M-31 27H-17" stroke="#08090a" stroke-width="3.5"/><path d="M28 -17V-21H31V-17M-27 -17V-21H-21V-17" fill="#2c3034" stroke="#2c3034" stroke-width="2"/><path d="M-26 -14V-7M-22 -14V-7M-18 -14V-7" stroke="#111315" stroke-width="1.5"/>',
   // Oppgavepunkt: lilla skilt (som «Annen oppgave») med M72-rør
-  m72: '<circle r="34" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><g transform="rotate(-28)"><path d="M-27 -6H27V6H-27Z" fill="#66529a"/><path d="M-20 -9V9M20 -9V9" stroke="#3f2f6b" stroke-width="5"/></g><text y="28" text-anchor="middle" font-size="15" font-weight="700" fill="#66529a">M72</text>',
+  m72: '<rect x="-44" y="-6" width="88" height="12" rx="3" fill="#55603f" stroke="#2c331f" stroke-width="2"/><rect x="-48" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="41" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="-8" y="-4" width="18" height="8" rx="1" fill="#3a4430"/><path d="M-30 -6V6M24 -6V6" stroke="#2c331f" stroke-width="1.5"/>',
   drone: '<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>',
-  droneTask: '<circle r="34" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><g transform="translate(0 -4) scale(.6)"><path d="M-30 -22L30 22M30 -22L-30 22" stroke="#66529a" stroke-width="8"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#66529a"/><g fill="#fff" stroke="#66529a" stroke-width="4"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g></g><text y="29" text-anchor="middle" font-size="13" font-weight="700" fill="#66529a">OPPG</text>',
-  droneTarget: droneIcon('brown'),
   magPistol: '<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
   magRifle: '<path d="M-15 -30H10Q7 4 18 28L-5 33Q-18 10 -15 -30Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
   text: '<text y="14" text-anchor="middle" font-size="44" font-weight="700" fill="#20353c">T</text>',
@@ -64,7 +60,7 @@ const icon = {
   holderTrack: '<rect x="-46" y="-16" width="92" height="32" fill="#3f6b3a" stroke="#244222" stroke-width="3"/><g font-size="15" font-weight="700" text-anchor="middle" fill="#fff"><text x="-26" y="6">1</text><text x="0" y="6">2</text><text x="26" y="6">3</text></g>',
   lath: '<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>',
 };
-const greenIcon = { droneTarget: droneIcon('green'), full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
+const greenIcon = { full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
 
 /** Tidstillegg (sekunder per skudd/hendelse), Skytereglement 2026 del II nivå 3, tabell 6.2. */
 export const PENALTY = {
@@ -92,7 +88,6 @@ export const CATALOG = {
   swingSteelDouble: T({ name: 'Dobbel svinger, stål', cat: 'bevegelig', w: 1.15, d: .54, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.swingSteelDouble, fill: '#e8b21c' }),
   swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', colors: true, w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: CARD }),
   swingFigDouble: T({ name: 'Dobbel svinger, figur', cat: 'bevegelig', colors: true, w: 1.31, d: .56, h: 1.54, scoring: 'paper3', moving: true, figures: 2, facing: true, icon: icon.swingFigDouble, fill: CARD }),
-  droneTarget: T({ name: 'Droneskive', cat: 'mal', drone: 'target', paper: 'drone', colors: true, prefix: 'D', w: .6, d: .6, h: 2.3, scoring: 'paper3', facing: true, icon: icon.droneTarget, fill: CARD, tip: 'Pappskive formet som en drone, hengt i en galge. Ringene er merket 10–2, men skåres i tre soner som helfiguren: A = 9–10, B = 7–8, C = resten. Kan byttes til oppgave eller rekvisitt i egenskapene.' }),
   ns: T({ name: 'No Shoot, helfigur', cat: 'ns', figure: 'full', w: .5, d: .32, h: 1.7, noShoot: true, facing: true, tiltable: true, icon: icon.ns, fill: '#f6f6f2' }),
   nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', figure: 'half', w: .5, d: .32, h: 1.32, noShoot: true, facing: true, tiltable: true, icon: icon.nsHalf, fill: '#f6f6f2' }),
 
@@ -118,17 +113,16 @@ export const CATALOG = {
 
   // --- Oppgaver ---
   ammo: T({ name: 'Ammokasse', cat: 'oppgave', loose: true, surface: 'top', w: .36, d: .19, h: .25, icon: icon.ammo, fill: '#586745' }),
-  m72: T({ name: 'M72-oppgave', cat: 'oppgave', taskPoint: true, sign: 'M72', facing: true, w: .6, d: .6, h: 1.1, icon: icon.m72, fill: '#edf0fb', tip: 'Oppgavepunkt for M72 (ikke en rekvisitt). Pilen viser skuddretningen. Beskriv oppgaven, og sett tidstillegg hvis den ikke utføres.' }),
-  droneTask: T({ name: 'Drone-oppgave', cat: 'oppgave', taskPoint: true, sign: 'drone', drone: 'task', facing: true, w: .6, d: .6, h: 1.1, icon: icon.droneTask, fill: '#edf0fb', tip: 'Oppgavepunkt for drone (f.eks. observere eller melde). Kan byttes til mål eller rekvisitt i egenskapene.' }),
-  task: T({ name: 'Annen oppgave', cat: 'oppgave', taskPoint: true, sign: '?', w: .3, d: .3, h: .3, icon: icon.task, fill: '#edf0fb' }),
+  m72: T({ name: 'M72', cat: 'oppgave', loose: true, silhouette: [-48, -7.5, 48, 7.5], w: .67, d: .075, h: .095, icon: icon.m72, fill: '#55603f', tip: 'M72 (lukket rør) som ligger på bakken, et bord eller en tønne. Lag oppgaven med «Annen oppgave» og beskriv hva som skal gjøres.' }),
+  task: T({ name: 'Annen oppgave', cat: 'oppgave', taskPoint: true, sign: '!', facing: true, w: .6, d: .6, h: 1.1, icon: icon.task, fill: '#edf0fb', tip: 'Oppgavepunkt med høyt skilt. Pilen viser retningen (f.eks. mot målet for M72). Beskriv oppgaven, og sett tidstillegg hvis den ikke utføres.' }),
   grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, icon: icon.grenadeArea, fill: '#d9d0ae' }),
   handGrenade: T({ name: 'Håndgranat (blå øving)', cat: 'oppgave', loose: true, w: .08, d: .08, h: .11, icon: icon.handGrenade, fill: '#2f6fd0' }),
-  drone: T({ name: 'Drone (rekvisitt)', cat: 'oppgave', drone: 'prop', loose: true, w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d', tip: 'Drone som ligger på bakken. Kan byttes til mål eller oppgave i egenskapene.' }),
+  drone: T({ name: 'Drone', cat: 'oppgave', loose: true, w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d', tip: 'Drone som ligger på bakken, eller oppå et bord, en tønne e.l.' }),
   magPistol: T({ name: 'Magasin, pistol', cat: 'oppgave', loose: true, w: .045, d: .14, h: .035, icon: icon.magPistol, fill: '#526075' }),
   magRifle: T({ name: 'Magasin, rifle', cat: 'oppgave', loose: true, w: .075, d: .2, h: .035, icon: icon.magRifle, fill: '#526075' }),
   text: T({ name: 'Tekst / nummer', cat: 'oppgave', w: .6, d: .3, h: 0, icon: icon.text, fill: 'none', noFootprint: true }),
   // Våpen som utstyr: uten magasin, liggende på siden (utkastet opp). Legges oppå bord, tønne o.l.
-  propRifle: T({ name: 'Rifle (AR-15)', cat: 'oppgave', loose: true, silhouette: [-48, -12, 49, 16], w: .86, d: .165, h: .048, icon: icon.propRifle, fill: '#2f3438', tip: 'AR-15 uten magasin, liggende på siden. Slipp den på et bord, en tønne, skytebukk e.l., så havner den oppå.' }),
+  propRifle: T({ name: 'Rifle', cat: 'oppgave', loose: true, silhouette: [-48, -12, 49, 16], w: .86, d: .165, h: .048, icon: icon.propRifle, fill: '#2f3438', tip: 'Rifle uten magasin, liggende på siden. Slipp den på et bord, en tønne, skytebukk e.l., så havner den oppå.' }),
   propPistol: T({ name: 'Pistol', cat: 'oppgave', loose: true, silhouette: [-34, -21, 34, 30], w: .21, d: .135, h: .031, icon: icon.propPistol, fill: '#2c3034', tip: 'Pistol uten magasin, liggende på siden. Slipp den på et bord, en tønne e.l., så havner den oppå.' }),
 
   // --- Linjer og områder (punktlister i banekoordinater) ---
@@ -156,8 +150,6 @@ export const CATEGORIES = [
   ['anlegg', 'Anlegg'],
 ];
 
-/** Dronen kan brukes som mål, oppgave eller rekvisitt (samme objekt, ulik type). */
-export const DRONE_ROLES = [['target', 'Mål', 'droneTarget'], ['task', 'Oppgave', 'droneTask'], ['prop', 'Rekvisitt', 'drone']];
 
 export const isScored = (type) => !!CATALOG[type]?.scoring;
 export const isNoShoot = (type) => !!CATALOG[type]?.noShoot;

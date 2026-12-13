@@ -94,17 +94,6 @@ function signTexture(text, bg, fg = '#ffffff', border = true) {
     x.fillText(text, W / 2, H / 2 + 5);
   }));
 }
-/** Oppgaveskilt med drone-piktogram (hvitt på lilla). */
-function droneSignTexture() {
-  return cachedTex('sign:drone', () => canvasTex(128, 128, (x, W, H) => {
-    x.fillStyle = C.purple; x.fillRect(0, 0, W, H);
-    x.strokeStyle = '#fff'; x.fillStyle = '#fff'; x.lineCap = 'round';
-    x.lineWidth = 9; x.beginPath(); x.moveTo(30, 34); x.lineTo(98, 94); x.moveTo(98, 34); x.lineTo(30, 94); x.stroke();
-    x.lineWidth = 6;
-    for (const [cx, cy] of [[30, 34], [98, 34], [30, 94], [98, 94]]) { x.beginPath(); x.arc(cx, cy, 15, 0, Math.PI * 2); x.stroke(); }
-    x.beginPath(); x.roundRect(50, 46, 28, 36, 9); x.fill();
-  }));
-}
 function numberTexture(n) {
   return cachedTex('num:' + n, () => canvasTex(128, 128, (x, W, H) => {
     x.fillStyle = '#ffffff'; x.font = `700 ${String(n).length > 2 ? 64 : 88}px Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -191,11 +180,6 @@ function figureTexture(kind, colorKey, cross) {
       if (colorKey !== 'ns') {
         x.lineWidth = 0.0055 * PX;
         for (const [a, b] of f.rings) { path(stadium(0, f.center, a, b, 18)); x.stroke(); }
-        if (f.rotors) { // rotorsirkler på droneskiva (stiplet, bare pynt)
-          x.setLineDash([0.02 * PX, 0.014 * PX]);
-          for (const [u, v, r] of f.rotors) { x.beginPath(); x.arc(X(u), Y(v), r * .72 * PX, 0, Math.PI * 2); x.stroke(); }
-          x.setLineDash([]);
-        }
         if (f.head) {
           const [x0, y0, x1, y1] = f.head, top9 = f.center + f.rings[1][1];
           x.strokeRect(X(x0), Y(y1), (x1 - x0) * PX, (y1 - y0) * PX);
@@ -830,13 +814,13 @@ function ammoCan(o) {
   return g;
 }
 /**
- * Oppgavepunkt: lilla skilt på en stake. Store punkter (M72, drone) står i en malt rute på bakken
+ * Oppgavepunkt: lilla skilt på en stake. Store punkter står i en malt rute på bakken
  * med pil i skuddretningen (fronten), som startposisjonen.
  */
 function task(o) {
   const c = CATALOG[o.type], { w, d, h } = dims(o);
   const g = new THREE.Group(), big = w >= .5;
-  const face = c.sign === 'drone' ? droneSignTexture() : signTexture(c.sign || '?', C.purple, '#ffffff', false);
+  const face = signTexture(c.sign || '?', C.purple, '#ffffff', false);
   const front = mat('#ffffff', { map: face }), side = mat(C.purple);
   if (big) {
     const paint = mat('#7a63b8', { roughness: .9 }), t = .04;
@@ -883,28 +867,25 @@ function handGrenade(o) {
   g.scale.set(w / .08, h / .105, d / .08);
   return g;
 }
-/** Droneskive: pappskive formet som en drone, hengt i to liner fra en tregalge (stolpe bak, arm fram over midten). */
-function droneTarget(o) {
-  const { w, d } = dims(o);
-  const f = FIGURES.drone, hang = o.hang ?? 1.6, g = new THREE.Group();
-  const top = Math.max(1.0, hang + f.h / 2 + .3), pz = -d / 2 + .05;
-  // Firkantet fotramme av lekter (stabil, og fyller fotavtrykket i 2D).
-  const fw = w * .96, fd = d * .96, t = .06;
-  g.add(box(fw, .03, t, C.woodDark, 0, 0, fd / 2 - t / 2), box(fw, .03, t, C.woodDark, 0, 0, -fd / 2 + t / 2));
-  g.add(box(t, .03, fd - 2 * t, C.woodDark, fw / 2 - t / 2, 0, 0), box(t, .03, fd - 2 * t, C.woodDark, -fw / 2 + t / 2, 0, 0));
-  g.add(box(fw - 2 * t, .03, t, C.woodDark, 0, .03, pz));
-  g.add(box(.05, top, .05, C.wood, 0, 0, pz));
-  g.add(box(.045, .045, -pz + .03, C.wood, 0, top - .045, pz / 2 + .015));
-  g.add(beam([0, top - .35, pz], [0, top - .03, pz + .3], .03, .022, C.wood)); // skråstag
-  // Tverrlekt ytterst på armen, og to liner ned til de øvre rotorene.
-  const ly = top - .045;
-  g.add(box(f.w * .8, .035, .04, C.wood, 0, ly - .035, 0));
-  const plate = figurePlate('drone', o.color === 'green' ? 'green' : 'brown', false);
-  plate.position.set(0, hang - f.center, .025); g.add(plate);
-  for (const [u, v, r] of f.rotors.filter(([, v]) => v > f.center)) {
-    const y0 = hang - f.center + v + r * .85;
-    g.add(box(.004, ly - .035 - y0, .004, '#202326', u, y0, .025));
+/** M72 (lukket rør) liggende: olivengrønt rør med gummilokk i begge ender, avtrekkerhus og siktedeksler på oversiden. */
+function m72Tube(o) {
+  const { w, d, h } = dims(o);
+  const g = new THREE.Group(), R = .034, L = .67;
+  const olive = mat('#55603f', { roughness: .72 }), dark = mat('#2c331f', { roughness: .7 }), rubber = mat('#1f2326', { roughness: .9 });
+  const tubeX = (r, len, x, m) => { const c = shade(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 28).rotateZ(Math.PI / 2), m)); c.position.set(x, R + .004, 0); return c; };
+  g.add(tubeX(R, L - .07, 0, olive));
+  for (const s of [-1, 1]) {
+    g.add(tubeX(R + .004, .035, s * (L / 2 - .0175), rubber)); // endelokk
+    g.add(tubeX(R + .006, .006, s * (L / 2 - .038), dark)); // klemring
+    g.add(tubeX(R + .0015, .01, s * .17, dark)); // skjøt mellom yttre og indre rør
   }
+  g.add(box(.115, .024, .052, null, .045, 2 * R + .002, 0, olive)); // avtrekkerhus
+  g.add(box(.03, .014, .022, null, .075, 2 * R + .026, 0, rubber)); // avtrekkerdeksel
+  g.add(box(.022, .01, .03, null, .0, 2 * R + .026, 0, dark)); // sikring
+  g.add(box(.04, .018, .036, null, -.2, 2 * R + .002, 0, dark)); // bakre sikte (nedfelt)
+  g.add(box(.03, .016, .03, null, .25, 2 * R + .002, 0, dark)); // fremre sikte (nedfelt)
+  for (const x of [-.29, .29]) g.add(box(.012, .012, 2 * R + .012, null, x, R * 2 - .004, 0, dark)); // reimfester
+  g.scale.set(w / L, h / (2 * R + .03), d / (2 * R + .01));
   return g;
 }
 function drone(o) {
@@ -1077,7 +1058,7 @@ const builders = {
   bench, table: (o) => furniture(o, false), chair: (o) => furniture(o, true),
   barrel: (o) => stack(o, () => barrelUnit(o)), tire: (o) => stack(o, () => tireUnit(o)), sandbag: (o) => stack(o, () => sandbagUnit(o)),
   car: amarok,
-  ammo: ammoCan, task, m72: task, droneTask: task, grenadeArea, handGrenade, drone, droneTarget,
+  ammo: ammoCan, task, m72: m72Tube, grenadeArea, handGrenade, drone,
   magPistol: (o) => magazine(o, false), magRifle: (o) => magazine(o, true),
   propRifle: arRifle, propPistol: pistolModel,
   text: () => new THREE.Group(),

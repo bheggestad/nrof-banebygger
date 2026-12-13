@@ -17,14 +17,14 @@
 <div id="v" class="view v3d"></div>
 <div id="pick"></div>
 <script type="module">
-// Eksempelstagen pluss alle rekvisitter, med faste kameravinkler: ?cam=oversikt|skytter|bil|mal|ns|kjegler|rekvisitter|trekasse
+// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|mal|ns|kjegler|utstyr|trekasse
 const { store } = await import('../js/core/store.js');
 const { Editor } = await import('../js/editor.js');
 const { demoStage } = await import('../js/data/demo.js');
 const { makeItem } = await import('../js/core/stage.js');
 const { View3D } = await import('../js/view/view3d.js');
 const s = demoStage();
-const props = ['handGrenade', 'm72', 'droneTask', 'droneTarget', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor', 'propRifle', 'propPistol'];
+const props = ['handGrenade', 'm72', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor', 'propRifle', 'propPistol'];
 props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 30 + Math.floor(i / 8) * 2.2 }, { rot: 0 })));
 store.load(s);
 const editor = new Editor(store, null);
@@ -38,7 +38,7 @@ const CAMS = {
   mal: () => look([14.2, 1.7, 4.2], [14.2, 1.3, 0]),
   ns: () => look([21.9, 1.5, 10.6], [21.9, 0.85, 8.2]),
   kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
-  rekvisitter: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
+  utstyr: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
   trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
   bord: () => look([17.6, 1.45, 22.75], [17.55, 0.75, 21.8]),
   rifle: () => { const r = s.items.find((o) => o.type === 'propRifle'); look([r.x + 0.15, 0.55, r.y + 0.55], [r.x, 0.02, r.y]); },
@@ -46,8 +46,8 @@ const CAMS = {
   holder: () => look([12.2, 1.3, 7], [12.2, 1.0, 0]),
   holderBak: () => look([10.2, 2.2, -3.2], [11.8, 0.8, -0.3]),
   oppgaver: () => look([4.2, 1.9, 34.8], [3.6, 0.8, 30]),
-  drone: () => look([9.5, 2.2, 13.5], [8, 1.6, 9]),
-  m72: () => look([17.5, 2.4, 24.5], [20.6, 0.5, 21.6]),
+  m72: () => look([17.9, 1.3, 22.6], [17.6, 0.75, 21.6]),
+  oppgave: () => look([19.6, 1.9, 24.0], [20.6, 0.6, 21.6]),
   overlegg: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 0.5, 1.9, 1.7], [t.x, 1.45, 0]); },
   overleggSide: () => { const n = s.items.find((o) => o.type === 'ns' && o.parent), t = s.items.find((o) => o.id === n.parent); look([t.x + 1.6, 1.6, 1.2], [t.x, 1.45, 0]); },
 };

@@ -1,7 +1,7 @@
 // Felles kontroller for 2D og 3D: verktøy, plassering, tegning, utklippstavle og hurtigtaster.
 import { CATALOG, dims, isNoShoot, isPaper, figureBoard } from './core/catalog.js';
 import { makeItem, pose, hitTest, moveItem, overlayOffset, center, MAX_ITEMS, normalizeItem, supportOf } from './core/stage.js';
-import { holderPositions, trackNormalAt } from './core/track.js';
+import { holderPositions, trackNormalAt, mountPoint } from './core/track.js';
 import { Snapper } from './core/snap.js';
 import { uid, normAngle, polylineLength, polygonArea } from './core/geometry.js';
 import { toast } from './ui/dom.js';
@@ -100,8 +100,10 @@ export class Editor extends EventTarget {
         // Forsiden vender samme vei som kassen.
         const fig = !!figureBoard({ type });
         const q = holderPositions(track).reduce((b, h) => (!b || Math.hypot(h.wx - p.x, h.wy - p.y) < Math.hypot(b.wx - p.x, b.wy - p.y) ? h : b), null);
+        const mp = fig ? mountPoint(track, p) : null;
         if (q && Math.hypot(q.wx - p.x, q.wy - p.y) < 0.6) { p = fig ? { x: q.x, y: q.y } : { x: q.wx, y: q.wy }; holder = q.n; }
-        const n = q && holder != null ? q : trackNormalAt(track, p);
+        else if (mp) p = { x: Math.round(mp.x * 1000) / 1000, y: Math.round(mp.y * 1000) / 1000 }; // mellom numrene: rett bak forveggen der den slippes
+        const n = q && holder != null ? q : (mp || trackNormalAt(track, p));
         if (n) extra.rot = normAngle(Math.atan2(-n.nx, n.ny) * 180 / Math.PI);
       } else {
         // Ellers vendes målet mot startposisjonen hvis den finnes.

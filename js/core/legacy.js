@@ -72,7 +72,7 @@ export function importLegacy(data) {
     const type = (WALLS.has(o.type) && o.type === 'wall' && o.points?.length >= 2) ? 'wallLine' : TYPE_MAP[o.type];
     if (!type || !CATALOG[type]) { notes.push('Ukjent objekttype hoppet over: ' + o.type); continue; }
     const base = { id: safeId(o.id), type, label: str(o.label).slice(0, 60), note: str(o.note).slice(0, 300), locked: !!o.locked, layer: 'stage' };
-    // Gammel M72 var en rekvisitt; nå er den et oppgavepunkt med egne standardmål.
+    // Oppgavepunkter har egne standardmål; annet tar med målene fra gammel 3D-utforming.
     if (o.layout3d && !CATALOG[type].taskPoint) { base.w = o.layout3d.w; base.d = o.layout3d.d; base.h = o.layout3d.h; if (o.layout3d.base > 0) base.z = o.layout3d.base; }
 
     if (LINE_TYPES.has(o.type) && Array.isArray(o.points) && o.points.length >= 2) {

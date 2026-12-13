@@ -43,13 +43,11 @@ try {
   ok(await wait(() => $('#side .props-head')), 'plassert helfigur, egenskaper vises');
   ok($('#side').textContent.includes('Våpen og treffkrav'), 'egenskaper viser treffkrav');
 
-  // Drone: plasser som mål, bytt til oppgave i egenskapene
-  click(pal('Droneskive'));
+  // Annen oppgave: plasser fra paletten, egenskaper viser tidstillegg
+  { const b = $$('.pal').find((x) => x.querySelector('span')?.textContent === 'Annen oppgave'); b.closest('details').open = true; click(b); }
   ptr(svg, 'pointerdown', r.left + 220, r.top + 220); ptr(svg, 'pointerup', r.left + 220, r.top + 220);
-  ok(await wait(() => $('#side .props-head')?.textContent.includes('Droneskive')), 'droneskive plassert fra paletten');
-  click(btnText($('#side'), 'Oppgave'));
-  ok(await wait(() => $('#side .props-head')?.textContent.includes('Drone-oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'drone byttet til oppgave i egenskapene');
-  ok($$('.pal').some((b) => b.querySelector('span')?.textContent === 'M72-oppgave' && b.closest('details').open), 'M72-oppgave finnes i paletten (gruppen er åpen)');
+  ok(await wait(() => $('#side .props-head')?.textContent.includes('Annen oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'oppgave plassert fra paletten, med tidstillegg');
+  ok(['M72', 'Drone', 'Rifle', 'Pistol'].every((n) => $$('.pal').some((b) => b.querySelector('span')?.textContent === n && b.closest('details').open)), 'M72, drone, rifle og pistol finnes i paletten (gruppen er åpen)');
 
   // Tegn AO
   click(pal('AO (operasjonsområde)') || $$('.pal').find((b) => b.textContent.includes('AO')));

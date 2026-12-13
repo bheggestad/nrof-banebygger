@@ -285,7 +285,24 @@ try {
   ok(near(inH.x, backH.x) && near(inH.y, backH.y) && near(inH.rot, 0), 'mål sluppet på trekassen settes i nærmeste holder og vender samme vei som kassen', `${inH.x},${inH.y} rot ${inH.rot} / holder ${backH.x},${backH.y}`);
   const fbH = (await import('../js/core/catalog.js')).figureBoard(inH);
   const trkH = dims(trk).h, zH = S.elevation(store.stage, inH);
-  ok(near(zH + fbH.low, trkH + T.BOARD_CLEAR) && T.BOARD_CLEAR >= 0.05, 'figur i holderen: underkant av skiva over kassen', `underkant ${(zH + fbH.low).toFixed(2)} / kasse ${trkH}`);
+  ok(near(zH + fbH.low, trkH, 0.005), 'figur i holderen: underkant av skiva i høyde med kassen', `underkant ${(zH + fbH.low).toFixed(3)} / kasse ${trkH}`);
+  // Sluppet midt mellom to numre, eller i grøfta bak: likevel i holderlinjen og like høyt.
+  {
+    const a = hp.find((q) => q.ny > 0.99 && q.x > 10), b = hp.find((q) => q.n === a.n + 1);
+    const tr = trk.trench || 0;
+    editor.placeAt('half', { x: (a.wx + b.wx) / 2, y: (a.wy + b.wy) / 2 - dims(trk).d / 2 - tr * 0.7 });
+    const mid = store.stage.items[store.stage.items.length - 1], fbM = (await import('../js/core/catalog.js')).figureBoard(mid);
+    const offM = (mid.x - a.wx) * a.nx + (mid.y - a.wy) * a.ny;
+    ok(near(offM, -dims(trk).d / 2 - T.MOUNT_GAP, 0.01) && near(S.elevation(store.stage, mid) + fbM.low, trkH, 0.005), 'figur sluppet mellom numrene / i grøfta settes rett bak kassen, underkant i høyde med kassen', `off ${offM.toFixed(3)} z ${S.elevation(store.stage, mid).toFixed(3)} grøft ${tr}`);
+    store.mutate((st) => { st.items = st.items.filter((x) => x.id !== mid.id); });
+    // Egne nummerplasseringer: flyttes langs kassen og står på forsiden.
+    const t2 = JSON.parse(JSON.stringify(trk));
+    t2.holders = T.holderList(t2).slice(0, 3).map((q, i) => ({ s: [1.1, 3.75, 6.2][i], n: [11, 12, 15][i] }));
+    const hp2 = T.holderPositions(S.normalizeItem(t2));
+    const L1 = Math.hypot(t2.points[1].x - t2.points[0].x, t2.points[1].y - t2.points[0].y);
+    ok(hp2.length === 3 && hp2.map((q) => q.n).join() === '11,12,15' && near(hp2[0].wx, t2.points[0].x + (t2.points[1].x - t2.points[0].x) * 1.1 / L1, 0.01), 'egne nummerplasseringer langs kassen lagres og brukes', hp2.map((q) => `${q.n}@${q.s}`).join(' '));
+    ok(T.trackProject(t2, { x: hp2[1].wx + hp2[1].nx * 0.4, y: hp2[1].wy + hp2[1].ny * 0.4 }).s.toFixed(2) === '3.75', 'et punkt foran kassen projiseres til riktig plass langs kassen');
+  }
   const offH = (inH.x - backH.wx) * backH.nx + (inH.y - backH.wy) * backH.ny;
   ok(offH < -dims(trk).d / 2 && offH > -dims(trk).d / 2 - 0.1, 'figuren står rett bak kassen', offH.toFixed(3));
   ok(T.trackParts(trk).find((q) => q.kind === 'back')?.h === trkH, 'bakveggen er like høy som kassen');
@@ -319,7 +336,7 @@ try {
   ok(figIcon && /rotate\(90\)/.test(figIcon.getAttribute('transform')), 'hele figursymbolet roterer med målet i 2D', figIcon?.getAttribute('transform'));
 
   // ---------- 7d. Våpen som utstyr, oppå bord/tønne/skytebukk ----------
-  ok(!CATALOG.propRifle.hidden && !CATALOG.propPistol.hidden && CATALOG.propRifle.name.includes('AR-15'), 'rifle (AR-15) og pistol finnes som utstyr i paletten');
+  ok(!CATALOG.propRifle.hidden && !CATALOG.propPistol.hidden && CATALOG.propRifle.name === 'Rifle', 'rifle og pistol finnes som utstyr i paletten');
   const sE = S.newStage();
   const tbl = S.makeItem(sE, 'table', { x: 5, y: 5 }, { rot: 30 }); sE.items.push(tbl);
   const rif = S.makeItem(sE, 'propRifle', { x: 5.1, y: 5.05 }); sE.items.push(rif);
@@ -338,38 +355,28 @@ try {
     const THREE = await import('three');
     let meshes = 0; const gR = buildObject(rif); gR.traverse((m) => { if (m.isMesh) meshes++; });
     const bbR = new THREE.Box3().setFromObject(gR), szR = bbR.getSize(new THREE.Vector3());
-    ok(meshes > 60 && near(szR.x, dims(rif).w, .01) && near(szR.y, dims(rif).h, .01) && near(bbR.min.y, 0, .002), 'AR-15 er detaljert og ligger på siden innenfor sine mål', `${meshes} deler, ${szR.x.toFixed(3)} × ${szR.z.toFixed(3)} × ${szR.y.toFixed(3)}`);
+    ok(meshes > 60 && near(szR.x, dims(rif).w, .01) && near(szR.y, dims(rif).h, .01) && near(bbR.min.y, 0, .002), 'rifla er detaljert og ligger på siden innenfor sine mål', `${meshes} deler, ${szR.x.toFixed(3)} × ${szR.z.toFixed(3)} × ${szR.y.toFixed(3)}`);
     let pm = 0; buildObject(pis).traverse((m) => { if (m.isMesh) pm++; });
     ok(pm > 20, 'pistolen er detaljert', pm + ' deler');
   }
 
-  // ---------- 7c. M72-oppgave og drone (mål / oppgave / rekvisitt) ----------
+  // ---------- 7c. Oppgaver, M72 og drone som utstyr ----------
   const sD = S.newStage({ mode: 'rifle' });
   sD.items.push(S.makeItem(sD, 'start', { x: 10, y: 20 }, { rot: 180 }));
-  ok(CATALOG.m72.taskPoint && CATALOG.m72.cat === 'oppgave' && !CATALOG.m72.scoring, 'M72 er et oppgavepunkt, ikke en rekvisitt');
-  const dr = S.makeItem(sD, 'drone', { x: 10, y: 5 }); sD.items.push(dr);
-  S.retype(sD, dr, 'droneTarget');
-  ok(dr.type === 'droneTarget' && dr.label === 'D1' && dr.weapon === 'rifle' && dr.rifleHits === 2 && near(dr.rot, 0, 0.5), 'drone som mål: får D-nummer, våpen, treffkrav og vender mot start', `${dr.label} ${dr.weapon} ${dr.rifleHits} rot ${dr.rot}`);
-  ok(S.totals(sD).rifle === 2 && S.scoringTargets(sD).some((t) => t.itemId === dr.id && t.scoring === 'paper3'), 'droneskiva er papp med tre soner (A/B/C)');
-  {
-    const { FIGURES: F, ringLabels: RL } = await import('../js/core/figures.js');
-    const lab = RL('drone').map((l) => l[0]);
-    ok(F.drone.outline.length > 40 && ['10', '9', '8', '7', '6', '5', '4', '3', '2'].every((n) => lab.includes(n)), 'droneskive: silhuett og ringtall 10–2 på armene', lab.join(' '));
-  }
-  S.retype(sD, dr, 'droneTask');
-  ok(dr.type === 'droneTask' && !('weapon' in dr) && dr.label === 'Drone-oppgave 1' && S.totals(sD).total === 0, 'drone som oppgave: ingen skudd, nytt navn', dr.label);
-  dr.label = 'Dronen ved bilen';
-  S.retype(sD, dr, 'drone');
-  ok(dr.type === 'drone' && dr.label === 'Dronen ved bilen', 'drone som rekvisitt: eget navn beholdes');
-  const m72 = S.makeItem(sD, 'm72', { x: 12, y: 18 }, { note: 'Simuler avfyring mot bilen.', penalty: 15 }); sD.items.push(m72);
+  ok(CATALOG.m72.loose && !CATALOG.m72.taskPoint && !CATALOG.m72.scoring && CATALOG.drone.loose && !CATALOG.drone.scoring, 'M72 og drone er utstyr som kan legges på bord o.l.');
+  ok(!CATALOG.droneTarget && !CATALOG.droneTask && CATALOG.task.w >= .5 && CATALOG.task.facing, 'ingen droneskive eller egne M72-/drone-oppgaver; «Annen oppgave» har høyt skilt');
+  ok(!Object.values(CATALOG).some((c) => /rekvisitt|AR-15/i.test(c.name + ' ' + (c.tip || ''))), 'ingen navn eller hjelpetekster bruker «rekvisitt» eller «AR-15»');
+  const oldDT = S.normalizeItem({ id: 'od', type: 'droneTarget', x: 1, y: 1, h: 2.7, weapon: 'rifle' }), oldM = S.normalizeItem({ id: 'om', type: 'm72', x: 1, y: 1, note: 'x', penalty: 10 });
+  ok(oldDT?.type === 'drone' && oldDT.h == null && oldM?.type === 'task' && oldM.penalty === 10, 'gamle droneskiver blir drone, gamle M72-oppgaver med tillegg blir oppgave');
+  const m72 = S.makeItem(sD, 'task', { x: 12, y: 18 }, { note: 'Simuler avfyring mot bilen.', penalty: 15 }); sD.items.push(m72);
   const tT = S.scoringTargets(sD).find((t) => t.itemId === m72.id);
-  ok(tT?.scoring === 'task' && tT.penalty === 15, 'M72 med tidstillegg får egen skåringskolonne');
+  ok(tT?.scoring === 'task' && tT.penalty === 15, 'oppgave med tidstillegg får egen skåringskolonne');
   ok(scoreEntry([tT], { time: 20, hits: { [tT.key]: { notDone: true } } }).penalty === 15 && scoreEntry([tT], { time: 20, hits: {} }).penalty === 0, 'ikke utført oppgave gir tidstillegget');
   const backM = S.normalizeItem(JSON.parse(JSON.stringify(m72)));
   ok(backM.penalty === 15 && backM.note.includes('Simuler'), 'oppgavens tidstillegg og tekst lagres');
   const bh = briefHtml(sD, '<svg></svg>'), sh = scoreSheetHtml(sD);
-  ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('Ikke utf.'), 'brief og skåringsskjema viser M72-oppgaven');
-  sD.items.push(S.makeItem(sD, 'droneTask', { x: 3, y: 3 }));
+  ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('Ikke utf.'), 'brief og skåringsskjema viser oppgaven');
+  sD.items.push(S.makeItem(sD, 'task', { x: 3, y: 3 }));
   ok(checkStage(sD).some((r) => r.text.includes('skriv hva skytteren skal gjøre')), 'kontrollen varsler om oppgave uten beskrivelse');
 
   // ---------- 8. Import fra gammel banebygger ----------

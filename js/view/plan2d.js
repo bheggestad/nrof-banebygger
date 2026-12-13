@@ -5,7 +5,7 @@ import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segments
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
 import { panelOpenings } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
-import { trackParts, holderPositions, tapePosts } from '../core/track.js';
+import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -339,6 +339,14 @@ export class Plan2D {
           const on = this.vertexSel?.id === single.id && this.vertexSel.i === i;
           out.push(`<circle data-h="v:${i}" cx="${q.x}" cy="${q.y}" r="${6.5 * p}" fill="${on ? '#ff8b16' : '#fff'}" stroke="#0b7bd6" stroke-width="${2 * p}" class="hv"/>`);
         });
+        // Holdernumrene kan dras langs kassen (de følger forsiden og står fast på kassen).
+        if (CATALOG[single.type].supports) {
+          const fs = Math.max(dims(single).d * .55, 11 * p), off = dims(single).d / 2 + fs * .55;
+          for (const q of holderPositions(single)) {
+            const cx = q.wx + q.nx * off, cy = q.wy + q.ny * off, r = Math.max(fs * .62, 9 * p);
+            out.push(`<g data-h="n:${q.i}" class="hnum"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" fill-opacity=".25" stroke="#0b7bd6" stroke-width="${1.5 * p}"/><title>Dra nummer ${q.n} langs kassen</title></g>`);
+          }
+        }
       } else if (!single.parent) {
         const ps = pose(s, single), { w, d } = dims(single);
         const R = Math.max(w, d) / 2 + Math.max(this.iconSize() * 0.55, 26 * p);
@@ -460,6 +468,11 @@ export class Plan2D {
       } else {
         const [k, iStr] = handle.split(':');
         let i = +iStr;
+        if (k === 'n') {
+          this.g = { kind: 'num', id: single.id, i, moved: false };
+          this.store.beginGesture();
+          return;
+        }
         this.store.beginGesture();
         if (k === 'm') {
           const [a, b] = segmentsOf(single)[i];
@@ -547,6 +560,17 @@ export class Plan2D {
       this.editor.statusText(`Rotasjon ${normAngle(a)}°`);
       return;
     }
+    if (g.kind === 'num') {
+      const o = s.items.find((x) => x.id === g.id), pr = trackProject(o, w);
+      if (!pr) return;
+      const step = this.editor.snapOn && !e.altKey ? 0.05 : 0.01;
+      const sv = round(clamp(Math.round(pr.s / step) * step, 0, trackLength(o)), 0.001);
+      g.moved = true;
+      let n = 0;
+      this.store.preview((st) => { const it = st.items.find((x) => x.id === g.id); it.holders = holderList(it); it.holders[g.i].s = sv; n = it.holders[g.i].n; });
+      this.editor.statusText(`Nummer ${n}: ${round(sv, 0.01)} m fra starten av kassen`);
+      return;
+    }
     if (g.kind === 'vertex') {
       const o = s.items.find((x) => x.id === g.id);
       const prev = o.points[g.i - 1] || (o.closed ? o.points[o.points.length - 1] : null);
@@ -578,6 +602,15 @@ export class Plan2D {
         const anchors = worldAnchors(s, moved);
         const r = sn.move(anchors, center(s, moved), this.project);
         if (r.kind) { dx += r.dx; dy += r.dy; snapKind = r.kind; snapAt = r.at; }
+      }
+      // En pappfigur som dras inn over trekassen, settes i holderlinjen rett bak forveggen.
+      if (g.orig.length === 1 && !prim.points && figureBoard(prim) && snapKind !== 'holder') {
+        const c0 = { x: prim.x + dx, y: prim.y + dy };
+        for (const t of s.items) {
+          if (!CATALOG[t.type]?.supports || !t.points) continue;
+          const mp = mountPoint(t, c0);
+          if (mp) { dx = mp.x - prim.x; dy = mp.y - prim.y; snapKind = 'holder'; snapAt = mp; break; }
+        }
       }
       this.hover = snapKind ? { p: w, snap: snapKind, snapAt } : null;
       this.store.preview((st) => {

@@ -1,11 +1,11 @@
 // Sidepaneler: palett, egenskaper, stage/brief, regelkontroll og måloversikt.
-import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, DRONE_ROLES, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
-import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf, retype } from '../core/stage.js';
+import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf } from '../core/catalog.js';
+import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf } from '../core/stage.js';
 import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
 import { FIG_COLORS } from '../core/figures.js';
 import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
-import { holderPositions } from '../core/track.js';
+import { holderPositions, holderList, trackLength } from '../core/track.js';
 import { normAngle, clamp } from '../core/geometry.js';
 import { h, esc, modal, toast, confirmBox } from './dom.js';
 import { fmtLen } from '../editor.js';
@@ -96,7 +96,6 @@ export function renderProps(host, store, editor) {
   host.append(field('Navn / nummer', text(o.label, (v) => upd((x) => (x.label = v.slice(0, 60)), 'label'), { max: 60 })));
   host.append(field(c.taskPoint ? 'Hva skal gjøres (vises i briefen)' : 'Forklaring (vises i briefen)', text(o.note, (v) => upd((x) => (x.note = v.slice(0, 300)), 'note'), { area: true, rows: 2, max: 300, placeholder: o.type === 'm72' ? 'F.eks. Ta M72 fra kassen, simuler avfyring mot kjøretøyet.' : c.taskPoint ? 'F.eks. Observer dronen og meld retning.' : '' })));
 
-  if (c.drone) host.append(droneBox(o, c, upd));
   if (c.taskPoint) host.append(taskBox(o, upd));
   if (c.scoring) host.append(targetBox(o, store, upd));
   if (c.colors) host.append(colorField(o, upd));
@@ -112,7 +111,7 @@ export function renderProps(host, store, editor) {
       host.append(row, h('small.hint', { text: 'Stolper settes i hvert knekkpunkt og på lange strekk. Der det allerede står en kjegle, brukes den.' }));
     }
     if (o.type === 'transport') {
-      const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'propRifle', 'propPistol', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
+      const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'm72', 'propRifle', 'propPistol', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Gjenstand som flyttes fra A til B', select(opts, o.carried || '', (v) => upd((x) => (v ? (x.carried = v) : delete x.carried)))));
     }
     if (c.supports) host.append(trackBox(o, c, upd));
@@ -253,24 +252,6 @@ function tiltField(o, store, upd) {
 }
 
 /** Figurfarge: brun papp (standard) eller grønn. */
-/** Dronen: samme objekt kan være mål, oppgave eller rekvisitt. */
-function droneBox(o, c, upd) {
-  const box = h('fieldset.box', {}, h('legend', { text: 'Drone' }));
-  const seg = h('div.seg', { role: 'group', 'aria-label': 'Bruk dronen som' }, ...DRONE_ROLES.map(([role, l, type]) => h('button' + (c.drone === role ? '.on' : ''), {
-    type: 'button', 'aria-pressed': String(c.drone === role), text: l, disabled: o.locked,
-    onclick: () => upd((x, s) => retype(s, x, type)),
-  })));
-  box.append(h('div.field', {}, h('label', { text: 'Bruk som' }), seg));
-  if (c.drone === 'target') {
-    // Høyden på galgen (h) følger dronen, så navnelapp og fotavtrykk stemmer.
-    const hi = num(o.hang ?? 1.6, { min: 0.3, max: 4, step: 0.1, onchange: (v) => upd((x) => { if (v == null) { delete x.hang; delete x.h; } else { x.hang = clamp(v, 0.3, 4); x.h = Math.round((x.hang + 0.7) * 100) / 100; } }, 'hang') });
-    hi.disabled = o.locked;
-    box.append(field('Høyde til midten av skiva (m)', hi, 'Skiva henger i to liner fra en galge. Galgen blir høy nok automatisk.'));
-  }
-  box.append(h('small.hint', { text: { target: 'Mål: pappskive med ringer 10–2, skåres i tre soner (A = 9–10, B = 7–8, C = resten). Minimum 2 treff.', task: 'Oppgave: beskriv hva skytteren skal gjøre, og sett eventuelt tidstillegg.', prop: 'Rekvisitt: dronen ligger på bakken, uten oppgave eller skåring.' }[c.drone] }));
-  return box;
-}
-
 /** Oppgavepunkt: valgfritt tidstillegg hvis oppgaven ikke utføres (føres på skåringsskjemaet). */
 function taskBox(o, upd) {
   const box = h('fieldset.box', {}, h('legend', { text: 'Oppgave' }));
@@ -309,16 +290,49 @@ function trackBox(o, c, upd) {
     return field(l, i);
   };
   const spacing = o.numSpacing ?? c.numSpacing;
+  const custom = Array.isArray(o.holders) && o.holders.length > 0;
+  // Jevn fordeling: endring her lager numrene på nytt (egne plasseringer forkastes).
+  const even = (k, l, def, opt, round = false) => {
+    const i = num(+(o[k] ?? def).toFixed(2), { ...opt, onchange: (v) => upd((x) => { delete x.holders; if (v == null) delete x[k]; else x[k] = round ? Math.round(v) : v; }, k) });
+    i.disabled = o.locked;
+    return field(l, i);
+  };
   const r = h('div.row3');
-  r.append(mk('numStart', 'Første nummer', c.numStart, { min: 0, max: 9999, step: 1 }, true), mk('numSpacing', 'Avstand (m)', spacing, { min: 0, max: 50, step: 0.1 }), mk('numOffset', 'Første fra start (m)', spacing / 2, { min: 0, max: 100, step: 0.1 }));
+  r.append(even('numStart', 'Første nummer', c.numStart, { min: 0, max: 9999, step: 1 }, true), even('numSpacing', 'Avstand (m)', spacing, { min: 0, max: 50, step: 0.1 }), even('numOffset', 'Første fra start (m)', spacing / 2, { min: 0, max: 100, step: 0.1 }));
   box.append(r);
+  box.append(holderListBox(o, upd, spacing, custom));
   const trench = o.trench || 0;
   const r2 = h('div.row');
   r2.append(mk('trench', 'Grøft bak kassen (m)', 0, { min: 0, max: 10, step: 0.05 }));
   if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', dims(o).h, { min: 0.2, max: 10, step: 0.05 }));
   box.append(r2);
   box.append(check('Snu forsiden (numrene på den andre siden)', o.flip, (v) => upd((x) => (v ? (x.flip = true) : delete x.flip))));
-  box.append(h('small.hint', { text: 'Pappfigurer som slippes på trekassen, settes i nærmeste holder rett bak kassen, med underkant av skiva 10 cm over kassen. Bakveggen er like høy som kassen hvis ikke annet er satt. Avstand 0 = ingen numre.' }));
+  box.append(h('small.hint', { text: 'Pappfigurer som slippes på trekassen eller i grøfta, settes i holderen rett bak kassen (nærmeste nummer hvis det er innen 0,6 m), med underkant av skiva i høyde med kassen. Bakveggen er like høy som kassen hvis ikke annet er satt. Avstand 0 = ingen numre.' }));
+  return box;
+}
+
+/** Numrene på kassen, ett og ett: nummer og plassering langs kassen. Kan også dras i skissen. */
+function holderListBox(o, upd, spacing, custom) {
+  const list = holderList(o), L = trackLength(o);
+  const box = h('details.box', { open: custom || null }, h('summary', { text: `Numre og plassering (${list.length})${custom ? ' – tilpasset' : ''}` }));
+  const edit = (fn) => upd((x) => { x.holders = holderList(x); fn(x.holders); x.holders.sort((a, b) => a.s - b.s); });
+  const tbl = h('div.holders');
+  list.forEach((q, i) => {
+    const ni = num(q.n, { min: 0, max: 9999, step: 1, onchange: (v) => v != null && edit((hs) => { hs[i].n = Math.round(v); }) });
+    const si = num(+q.s.toFixed(2), { min: 0, max: +L.toFixed(2), step: 0.05, onchange: (v) => v != null && edit((hs) => { hs[i].s = Math.round(clamp(v, 0, L) * 1000) / 1000; }) });
+    ni.disabled = si.disabled = o.locked;
+    ni.setAttribute('aria-label', `Nummer ${i + 1}`); si.setAttribute('aria-label', `Plassering for nummer ${q.n} (m)`);
+    tbl.append(h('span', { text: 'Nr' }), ni, h('span', { text: 'm' }), si,
+      h('button.link', { type: 'button', text: '✕', title: `Fjern nummer ${q.n}`, disabled: o.locked, onclick: () => edit((hs) => { hs.splice(i, 1); }) }));
+  });
+  box.append(tbl);
+  box.append(h('div.row', {},
+    h('button', { type: 'button', text: '+ Nummer', disabled: o.locked, onclick: () => edit((hs) => {
+      const last = hs[hs.length - 1], step = spacing > 0.2 ? spacing : 2;
+      hs.push({ s: Math.round(clamp(last ? last.s + step : step / 2, 0, L) * 1000) / 1000, n: last ? last.n + 1 : 1 });
+    }) }),
+    custom ? h('button', { type: 'button', text: 'Fordel jevnt på nytt', disabled: o.locked, onclick: () => upd((x) => { delete x.holders; }) }) : null));
+  box.append(h('small.hint', { text: 'Plassering = meter langs kassen fra første hjørnepunkt. Du kan også dra numrene i skissen når kassen er valgt (lås opp først). Numrene står på forsiden av kassen i 3D.' }));
   return box;
 }
 

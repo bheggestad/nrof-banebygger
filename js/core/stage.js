@@ -272,7 +272,7 @@ export function targetSummaryText(stage) {
   s += '. Minimum ' + t.total + ' skudd' + (min.length ? ' (' + min.join(', ') + ')' : '') + '.';
   if (stage.items.some((o) => CATALOG[o.type]?.scoring && !CATALOG[o.type].scoring.startsWith('self'))) s += ' Papp skal ha minimum 2 treff';
   const self = stage.items.filter((o) => CATALOG[o.type]?.scoring === 'self');
-  const what = [self.some((o) => !CATALOG[o.type].drone) ? 'stål' : '', self.some((o) => CATALOG[o.type].drone) ? 'droneskiver' : ''].filter(Boolean).join(' og ');
+  const what = self.length ? 'stål' : '';
   if (what) s += (s.endsWith('treff') ? ', ' + what : ' ' + what[0].toUpperCase() + what.slice(1)) + ' må falle for å telle';
   if (!s.endsWith('.')) s += '.';
   return s;
@@ -331,7 +331,12 @@ export function normalizeStage(raw) {
   return s;
 }
 
+// Typer som er tatt ut: droneskive og drone-/M72-oppgave. M72 med tidstillegg blir en vanlig oppgave, ellers M72-røret.
+const RETIRED = { droneTarget: 'drone', droneTask: 'task' };
+
 export function normalizeItem(r) {
+  if (r && RETIRED[r.type]) r = { ...r, type: RETIRED[r.type], w: undefined, d: undefined, h: undefined };
+  else if (r?.type === 'm72' && r.penalty > 0) r = { ...r, type: 'task', w: undefined, d: undefined, h: undefined };
   if (!r || !CATALOG[r.type]) return null;
   const c = CATALOG[r.type];
   const o = { id: /^[\w-]{1,80}$/.test(r.id) ? r.id : uid(), type: r.type, label: str(r.label, 60), note: str(r.note, 300), locked: !!r.locked, layer: r.layer === 'facility' ? 'facility' : 'stage' };
@@ -354,6 +359,8 @@ export function normalizeItem(r) {
       if (r.numSpacing != null) o.numSpacing = num(r.numSpacing, 0, 50, 2);
       if (r.numOffset != null) o.numOffset = num(r.numOffset, 0, 100, 1);
       if (r.flip) o.flip = true;
+      // Egne holderplasseringer: s = meter langs kassen fra første punkt, n = nummeret som står der.
+      if (Array.isArray(r.holders)) o.holders = r.holders.slice(0, 400).filter((q) => q && Number.isFinite(Number(q.s))).map((q) => ({ s: num(q.s, 0, 5000, 0), n: Math.round(num(q.n, 0, 9999, 1)) }));
     }
     return o;
   }
@@ -379,13 +386,12 @@ export function normalizeItem(r) {
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);
   if (c.taskPoint && r.penalty) o.penalty = Math.round(num(r.penalty, 0, 120, 0));
-  if (c.drone === 'target' && r.hang != null) o.hang = num(r.hang, 0.3, 4, 1.6);
   return o;
 }
 
 /**
- * Bytter type på et objekt (dronen som mål / oppgave / rekvisitt) og beholder id, plassering og forklaring.
- * Automatiske navn (T3, D1, «Drone (rekvisitt) 2» …) lages på nytt; egne navn beholdes.
+ * Bytter type på et objekt og beholder id, plassering og forklaring.
+ * Automatiske navn (T3, D1, «Drone 2» …) lages på nytt; egne navn beholdes.
  */
 export function retype(stage, item, type) {
   const from = CATALOG[item.type], to = CATALOG[type];
@@ -399,7 +405,7 @@ export function retype(stage, item, type) {
     const n = defaultHits(type);
     Object.assign(item, { weapon: stage.mode === 'combined' ? 'optional' : stage.mode, rifleHits: n, pistolHits: n, optionalHits: n });
   }
-  // Fra liggende rekvisitt til noe med front: vend mot startposisjonen, som nye mål.
+  // Fra liggende utstyr til noe med front: vend mot startposisjonen, som nye mål.
   const st = to.facing && !from.facing && stage.items.find((x) => x.type === 'start');
   if (st) { const q = pose(stage, st); item.rot = normAngle(Math.atan2(-(q.x - item.x), q.y - item.y) * 180 / Math.PI); }
   // NS-overlegg som var festet på et mål blir stående fritt der de var.

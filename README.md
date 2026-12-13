@@ -6,7 +6,7 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
 
 - **2D og 3D med samme modell.** Alt lagres i meter. Fotavtrykket i 2D er i riktig målestokk og er det samme som 3D bygger på. Symbolene oppå er bare lesbare markører.
 - **Snapping** til hjørner, midtpunkter, kanter, kryss og rutenett, i både 2D og 3D (samme motor). Hold `Alt` for fri plassering og `Shift` for 45°-trinn.
-- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade med pålagte åpninger, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse, oppgaver og rekvisitter.
+- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade med pålagte åpninger, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse med flyttbare holdernumre, oppgaver og utstyr (M72, drone, rifle, pistol, magasiner).
 - **Regelkontroll** mot 8.10–8.14, 9.2, 9.5, 9.7, 10.1, 5.3 og 2.3: skuddtall (maks 60/50), magasiner, minsteavstand til stål (10/50 m), NS bak mål, mål som vender bort, AO og briefens seks punkter.
 - **A4-brief** med baneskisse, de seks punktene fra 8.14, måloversikt og forklaringer. **Skåringsskjema** (liggende A4) med A/B/C/bom per mål.
 - **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV.
