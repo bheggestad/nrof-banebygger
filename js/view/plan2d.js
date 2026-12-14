@@ -1,6 +1,6 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
-import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, fillOf } from '../core/catalog.js';
+import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, variantOf, fillOf } from '../core/catalog.js';
 import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes } from '../core/stage.js';
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
@@ -308,14 +308,15 @@ export class Plan2D {
     const p = this.px(1);
     const fp = localFootprint(o), fw = fp[1].x * 2, fd = fp[2].y * 2;
     const board = figureBoard(o);
+    const sil = variantOf(o)?.silhouette || c.silhouette;
     let body = '';
     if (c.topView === 'car') body += this.#carTop(o, w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);
     else if (board) body += this.#figureTop(s, o, board, w, d);
-    else if (c.silhouette) {
-      // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse.
-      const [x0, y0, x1, y1] = c.silhouette;
-      body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${c.icon}</g>`;
+    else if (sil) {
+      // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse (også såret soldat ovenfra).
+      const [x0, y0, x1, y1] = sil;
+      body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${iconOf(o)}</g>`;
     } else if (!c.noFootprint) {
       // Tynne plater (kryssfiner 20 mm) tegnes minst 3 px tykke, så de alltid synes.
       const dv = c.panel && d < .05 ? Math.max(d, this.px(3)) : d;
@@ -335,7 +336,7 @@ export class Plan2D {
     const size = this.iconSize();
     if (o.type === 'text') {
       out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
-    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(c.silhouette && w >= size * .7)) {
+    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(sil && w >= size * .7)) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
       const k = (o.parent ? 0.75 : 1) * size / 100;
       // Hele symbolet snur med objektet (rett opp = vender mot skytteren). Tiltet NS vises i tillegg skrått.

@@ -63,6 +63,10 @@ const icon = {
   berm: '<path d="M-44 30L-30 -20H30L44 30Z" fill="#8d8a82" stroke="#5d5a52" stroke-width="3"/><path d="M-36 6H36" stroke="#a3a097" stroke-width="2"/>',
   holderTrack: '<rect x="-46" y="-16" width="92" height="32" fill="#3f6b3a" stroke="#244222" stroke-width="3"/><g font-size="15" font-weight="700" text-anchor="middle" fill="#fff"><text x="-26" y="6">1</text><text x="0" y="6">2</text><text x="26" y="6">3</text></g>',
   lath: '<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>',
+  // Leirdue stående på høykant i en klype på en pinne (sett forfra).
+  clayStanding: '<path d="M0 44V12M-8 44H8" stroke="#6e7378" stroke-width="3.5" fill="none"/><path d="M-7 14H7V8H-7Z" fill="#6e7378"/><ellipse cy="-12" rx="22" ry="22" fill="#ec7a25" stroke="#99531e" stroke-width="3"/><circle cy="-12" r="11" fill="none" stroke="#f59a4e" stroke-width="3"/>',
+  // Såret soldat sett ovenfra (ligger på ryggen, hodet opp): kamuflert uniform, vest, hjelm, støvler.
+  soldier: '<g stroke="#262a22" stroke-width="1.2"><path d="M-14 2H-4L-6 40H-16Z" fill="#5d6a3e"/><path d="M2 2H12L13 26L9 39H2Z" fill="#5d6a3e"/><path d="M-16 40H-6V48H-16Z M2 39H10V47H2Z" fill="#1c1d1b"/><path d="M-18 -27L-13 -27L-12 -45L-17 -46Z M18 -27L13 -27L12 -45L17 -46Z" fill="#5d6a3e"/><rect x="-14" y="-30" width="28" height="34" rx="6" fill="#5d6a3e"/><rect x="-10" y="-26" width="20" height="24" rx="3" fill="#434b31"/><circle cy="-38" r="9" fill="#55603a"/></g><g fill="#2a2d24"><ellipse cx="-7" cy="18" rx="3" ry="6"/><ellipse cx="7" cy="12" rx="3" ry="5"/><ellipse cx="-4" cy="-38" rx="3" ry="2"/></g><g fill="#6b5338"><ellipse cx="-8" cy="30" rx="2.5" ry="4"/><ellipse cx="8" cy="28" rx="2.5" ry="4"/><ellipse cx="3" cy="-41" rx="3" ry="2"/></g><circle cx="-14.5" cy="-47.5" r="2.6" fill="#c99a72"/><circle cx="14.5" cy="-47.5" r="2.6" fill="#c99a72"/><path d="M-12 12H-2V16H-12Z" fill="#111"/><path d="M-12 20H-2V27H-12Z" fill="#f2f0ea"/><path d="M-9 22H-5V25H-9Z" fill="#8c1f1f"/>',
 };
 const greenIcon = { full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
 
@@ -74,6 +78,72 @@ export const PENALTY = {
   ns: 10, // per truffet NS-figur
   pe: 10, // prosedyrefeil
 };
+
+
+/**
+ * Våpenprofiler i millimeter, sett fra høyre side: x fra kolbe (0) mot munning, y opp (løpets akse ≈ 0).
+ * Brukes både til 2D-symbolet (sideprofilen sett ovenfra når våpenet ligger på siden) og 3D-modellen.
+ */
+export const GUN_PROFILES = {
+  // Mauser M98 (K98k-type): trestokk med halvpistolgrep og gjennomgående hull for remmen i kolben.
+  boltRifle: {
+    len: [0, 1110], y: [-132, 34],
+    stock: [[0, 10], [200, 10], [270, -6], [330, -4], [560, -4], [575, 2], [1000, 2], [1010, -2], [1005, -14], [760, -22], [470, -30], [440, -36], [380, -40], [345, -46], [320, -70], [300, -78], [280, -72], [255, -55], [20, -128], [0, -132]],
+    slot: [[184, -58], [210, -52], [212, -46], [208, -43], [182, -49], [180, -54]],
+    guard: [[380, -38], [470, -38], [462, -50], [440, -68], [400, -70], [388, -58]],
+    guardHole: [[400, -42], [455, -42], [438, -62], [404, -63]],
+    handguard: [[575, 4], [830, 4], [830, 14], [820, 19], [585, 19], [575, 12]],
+    icon: [['#6b4226', 'stock', 'slot'], ['#2a2d30', [[300, -6], [560, -6], [560, 17], [300, 17]]], ['#6b4226', 'handguard'], ['#2a2d30', [[560, -9], [1110, -8], [1110, 8], [560, 9]]], ['#2a2d30', 'guard', 'guardHole'], ['#2a2d30', [[392, 14], [400, 14], [404, 52], [394, 52]]], ['#2a2d30', [[1080, 8], [1100, 8], [1100, 30], [1080, 30]]]],
+  },
+  // Benelli M4-type: halvautomatisk hagle med pistolgrep, rørmagasin under løpet og ghost ring-sikte.
+  shotgun: {
+    len: [0, 1010], y: [-112, 52],
+    stock: [[0, 22], [60, 22], [300, 10], [300, -8], [268, -14], [120, -70], [60, -104], [22, -112], [0, -112]],
+    grip: [[300, -8], [352, -8], [350, -24], [340, -54], [330, -100], [306, -104], [296, -98], [304, -50], [300, -20]],
+    receiver: [[300, -8], [520, -8], [520, 30], [310, 30], [300, 20]],
+    forend: [[520, -30], [790, -30], [800, -20], [800, 32], [790, 34], [520, 34]],
+    guard: [[360, -8], [420, -8], [418, -30], [400, -40], [372, -40], [362, -30]],
+    guardHole: [[370, -12], [412, -12], [408, -30], [376, -33]],
+    icon: [['#222427', 'stock'], ['#222427', 'grip'], ['#1d2023', 'receiver'], ['#1d2023', [[330, 30], [360, 30], [360, 52], [330, 52]]], ['#2a2d30', [[520, 8], [1010, 8], [1010, 29], [520, 29]]], ['#2a2d30', [[520, -27], [960, -27], [960, -1], [520, -1]]], ['#222427', 'forend'], ['#222427', 'guard', 'guardHole']],
+  },
+  // AG-3 (G3): fast kolbe, trommelsikte, ladehåndtaksrør over løpet, smalt håndvern og 20-skudds magasin.
+  autoRifle: {
+    len: [0, 1025], y: [-200, 52],
+    stock: [[0, 22], [14, 22], [240, 10], [262, 4], [262, -30], [240, -36], [40, -124], [14, -128], [0, -128]],
+    receiver: [[262, -12], [570, -12], [570, 22], [275, 26], [262, 22]],
+    lower: [[330, -12], [455, -12], [455, -22], [440, -26], [420, -28], [408, -100], [380, -104], [360, -98], [372, -40], [350, -30], [330, -26]],
+    guard: [[418, -24], [470, -24], [466, -40], [444, -50], [420, -46]],
+    guardHole: [[426, -28], [460, -28], [456, -38], [442, -44], [426, -41]],
+    handguard: [[570, -26], [800, -24], [810, -18], [810, 22], [800, 26], [570, 26]],
+    mag: [[466, -30], [528, -30], [536, -190], [476, -196]],
+    icon: [['#2d3329', 'stock'], ['#2a2d30', 'receiver'], ['#2d3329', 'lower'], ['#2d3329', 'guard', 'guardHole'], ['#2a2d30', [[462, -30], [530, -30], [530, -12], [462, -12]]], ['#2a2d30', 'mag'], ['#2a2d30', [[570, 18], [870, 18], [870, 42], [570, 42]]], ['#2a2d30', [[570, -1], [1025, -1], [1025, 17], [570, 17]]], ['#2d3329', 'handguard'], ['#2a2d30', [[272, 22], [300, 22], [300, 49], [272, 49]]], ['#2a2d30', [[874, 30], [900, 30], [900, 52], [874, 52]]]],
+  },
+  // Colt 1911-type: stålsleide, rett grep med valnøttplater, hane og grepssikring.
+  pistol: {
+    len: [-26, 216], y: [-116, 37],
+    slide: [[0, 0], [216, 0], [216, 26], [212, 30], [4, 30], [0, 26]],
+    frame: [[-14, -2], [100, -2], [100, -8], [214, -8], [214, 0], [78, 0], [78, -10], [70, -16], [62, -22], [44, -108], [2, -112], [-8, -104], [-6, -60], [-12, -12]],
+    panel: [[4, -24], [46, -24], [40, -100], [8, -102], [0, -60]],
+    beaver: [[-26, -4], [-6, -4], [-6, -30], [-12, -28], [-18, -14], [-26, -8]],
+    hammer: [[-12, 26], [0, 22], [0, 6], [-6, 4], [-16, 18], [-20, 28]],
+    guard: [[70, -14], [112, -8], [110, -26], [98, -36], [74, -38], [66, -26]],
+    guardHole: [[76, -16], [104, -12], [102, -26], [94, -32], [78, -32], [72, -24]],
+    icon: [['#2a2d30', 'frame'], ['#6b4226', 'panel'], ['#2a2d30', 'beaver'], ['#2a2d30', 'hammer'], ['#2a2d30', 'guard', 'guardHole'], ['#33373b', 'slide'], ['#2a2d30', [[200, 30], [210, 30], [210, 37], [200, 37]]], ['#2a2d30', [[2, -116], [44, -116], [44, -110], [2, -110]]]],
+  },
+};
+/** 2D-symbol og silhuettboks for et våpen ut fra profilen (sideprofil, oversiden opp = lokal −y). */
+function gunIcon(key) {
+  const P = GUN_PROFILES[key], [x0, x1] = P.len, [y0, y1] = P.y, k = 98 / (x1 - x0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const pt = ([x, y]) => `${((x - cx) * k).toFixed(1)} ${(-(y - cy) * k).toFixed(1)}`;
+  const ring = (pts) => 'M' + pts.map(pt).join('L') + 'Z';
+  const svg = P.icon.map(([fill, shape, hole]) => {
+    const d = ring(typeof shape === 'string' ? P[shape] : shape) + (hole ? ring(P[hole]) : '');
+    return `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="#0c0d0e" stroke-width=".8" stroke-linejoin="round"/>`;
+  }).join('');
+  const hh = (y1 - y0) / 2 * k;
+  return { icon: svg, silhouette: [-49, -hh, 49, hh] };
+}
+const GUN_ICONS = Object.fromEntries(Object.keys(GUN_PROFILES).map((k) => [k, gunIcon(k)]));
 
 const T = (o) => ({ kind: 'object', resizable: false, facing: false, scoring: null, figures: 1, ...o });
 const CARD = FIG_COLORS.brown.fill;
@@ -87,7 +157,12 @@ export const CATALOG = {
   plate: T({ name: 'Stålplate, rund', cat: 'mal', w: .33, d: .33, h: .92, scoring: 'self', steel: true, facing: true, icon: icon.plate, fill: '#e8b21c' }),
   square: T({ name: 'Stålplate, firkant', cat: 'mal', w: .33, d: .33, h: .92, scoring: 'self', steel: true, facing: true, icon: icon.square, fill: '#e8b21c' }),
   pop: T({ name: 'Popper', cat: 'mal', w: .37, d: .35, h: 1.03, scoring: 'self', steel: true, facing: true, icon: icon.pop, fill: '#e8b21c' }),
-  clay: T({ name: 'Leirdue', cat: 'mal', w: .11, d: .11, h: .03, scoring: 'self', fragment: true, icon: icon.clay, fill: '#ec7a25', resizable: true }),
+  clay: T({ name: 'Leirdue', cat: 'mal', w: .11, d: .11, h: .03, scoring: 'self', fragment: true, icon: icon.clay, fill: '#ec7a25', resizable: true,
+    variantLabel: 'Plassering', variantHint: null,
+    variants: {
+      lying: { name: 'Liggende', w: .11, d: .11, h: .03, icon: icon.clay, fill: '#ec7a25' },
+      standing: { name: 'Stående (i klype på pinne)', w: .11, d: .05, h: .2, icon: icon.clayStanding, fill: '#ec7a25' },
+    } }),
   swingSteelSingle: T({ name: 'Svinger, stål', cat: 'bevegelig', w: .59, d: .48, h: 1.17, scoring: 'self', steel: true, moving: true, facing: true, icon: icon.swingSteelSingle, fill: '#e8b21c' }),
   swingSteelDouble: T({ name: 'Dobbel svinger, stål', cat: 'bevegelig', w: 1.15, d: .54, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.swingSteelDouble, fill: '#e8b21c' }),
   swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', colors: true, w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: CARD }),
@@ -135,6 +210,16 @@ export const CATALOG = {
   text: T({ name: 'Tekst / nummer', cat: 'oppgave', w: .6, d: .3, h: 0, icon: icon.text, fill: 'none', noFootprint: true }),
   // Våpen som utstyr: uten magasin, liggende på siden (utkastet opp). Legges oppå bord, tønne o.l.
   propRifle: T({ name: 'Rifle', cat: 'oppgave', loose: true, silhouette: [-48, -12, 49, 16], w: .86, d: .165, h: .048, icon: icon.propRifle, fill: '#2f3438', tip: 'Rifle uten magasin, liggende på siden. Slipp den på et bord, en tønne, skytebukk e.l., så havner den oppå.' }),
+  unknownWeapon: T({ name: 'Ukjent våpen', cat: 'oppgave', loose: true, w: 1.11, d: .17, h: .09, icon: GUN_ICONS.boltRifle.icon, fill: '#6b4226', variantLabel: 'Type', variantHint: 'Liggende på siden. Slipp det på et bord, en tønne e.l., så havner det oppå.',
+    tip: 'Ukjent våpen til en våpenhåndteringsoppgave: boltrifle, hagle, automatgevær eller pistol. Velg type i egenskapene, og beskriv oppgaven med «Annen oppgave».',
+    variants: {
+      boltRifle: { name: 'Boltrifle (Mauser M98)', w: 1.11, d: .17, h: .09, fill: '#6b4226', ...GUN_ICONS.boltRifle },
+      shotgun: { name: 'Hagle (Benelli M4)', w: 1.01, d: .165, h: .065, fill: '#222427', ...GUN_ICONS.shotgun },
+      autoRifle: { name: 'Automatgevær (AG-3)', w: 1.025, d: .25, h: .058, fill: '#2d3329', ...GUN_ICONS.autoRifle },
+      pistol: { name: 'Pistol (Colt 1911)', w: .215, d: .135, h: .033, fill: '#2a2d30', ...GUN_ICONS.pistol },
+    } }),
+  // Såret soldat: figur i full størrelse (1:1) i norsk skogskamuflasje, liggende på ryggen. Hodet mot lokal −y.
+  woundedSoldier: T({ name: 'Såret soldat', cat: 'oppgave', w: .66, d: 1.88, h: .34, silhouette: [-18.5, -50, 18.5, 50], icon: icon.soldier, fill: '#5d6a3e', tip: 'Soldat i full størrelse i norsk skogskamuflasje som ligger på bakken, f.eks. en såret kamerat i en oppgave. Beskriv hva som skal gjøres med «Annen oppgave».' }),
   propPistol: T({ name: 'Pistol', cat: 'oppgave', loose: true, silhouette: [-34, -21, 34, 30], w: .21, d: .135, h: .031, icon: icon.propPistol, fill: '#2c3034', tip: 'Pistol uten magasin, liggende på siden. Slipp den på et bord, en tønne e.l., så havner den oppå.' }),
 
   // --- Linjer og områder (punktlister i banekoordinater) ---

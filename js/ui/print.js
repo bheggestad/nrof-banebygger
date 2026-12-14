@@ -4,7 +4,7 @@ import { BRIEF_FIELDS, totals, targetSummaryText, scoringTargets } from '../core
 import { checkStage } from '../core/rules.js';
 import { h, esc, modal, $ } from './dom.js';
 
-const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert – rifle før pistol' };
+const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
 const WEAPON = { rifle: 'Rifle', pistol: 'Pistol', both: 'Rifle og pistol', optional: 'Valgfritt', '': 'Ikke valgt' };
 
 export function briefHtml(stage, planSvg, opts = {}) {

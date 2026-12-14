@@ -99,7 +99,7 @@ export function renderProps(host, store, editor) {
   if (c.taskPoint) host.append(taskBox(o, upd));
   if (c.scoring) host.append(targetBox(o, store, upd));
   if (c.colors) host.append(colorField(o, upd));
-  if (c.variants) host.append(field('Modell', select(Object.entries(c.variants).map(([k, v]) => [k, v.name]), variantKey(o), (v) => upd((x) => { x.model = v; delete x.w; delete x.d; delete x.h; })), 'Målene følger modellen.'));
+  if (c.variants) host.append(field(c.variantLabel || 'Modell', select(Object.entries(c.variants).map(([k, v]) => [k, v.name]), variantKey(o), (v) => upd((x) => { x.model = v; delete x.w; delete x.d; delete x.h; })), c.variantHint === undefined ? 'Målene følger modellen.' : c.variantHint || undefined));
   if (c.tints) host.append(tintField(o, c, upd));
   if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
 
@@ -451,7 +451,7 @@ export function renderStagePanel(host, store, ctx) {
   meta.append(row2);
   meta.append(field('Kort beskrivelse', text(s.meta.description, (v) => upd((st) => (st.meta.description = v.slice(0, 1500)), 'desc'), { area: true, rows: 2, max: 1500 })));
   meta.append(field('Emneknagger (komma mellom)', text(s.meta.tags.join(', '), (v) => upd((st) => (st.meta.tags = v.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 20)), 'tags'), { max: 800 })));
-  const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert (rifle før pistol)']], s.mode, (v) => upd((st) => {
+  const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']], s.mode, (v) => upd((st) => {
     st.mode = v;
     for (const o of st.items) if (isScored(o.type)) o.weapon = v === 'combined' ? (o.weapon || 'optional') : v;
   }));
@@ -459,14 +459,14 @@ export function renderStagePanel(host, store, ctx) {
   host.append(meta);
 
   const brief = h('fieldset.box', {}, h('legend', { text: 'Beskrivelse av øvelsen (8.14)' }));
-  for (const [k, label, hint] of BRIEF_FIELDS) {
+  for (const [k, label, hint, optional] of BRIEF_FIELDS) {
     if (k === 'targets') {
       brief.append(h('div.field', {}, h('label', { text: label }), h('p.auto', { text: targetSummaryText(s) }), text(s.brief.targets, (v) => upd((st) => (st.brief.targets = v), 'b' + k), { area: true, rows: 2, placeholder: 'Tillegg (valgfritt)' })));
       continue;
     }
-    brief.append(field(label + ' *', text(s.brief[k], (v) => upd((st) => (st.brief[k] = v), 'b' + k), { area: true, rows: k === 'angles' ? 4 : 2, placeholder: hint })));
+    brief.append(field(label + (optional ? '' : ' *'), text(s.brief[k], (v) => upd((st) => (st.brief[k] = v), 'b' + k), { area: true, rows: k === 'angles' ? 4 : 2, placeholder: hint })));
   }
-  brief.append(field('Rekkefølgekrav', text(s.brief.sequence, (v) => upd((st) => (st.brief.sequence = v), 'bseq'), { area: true, rows: 2, placeholder: s.mode === 'combined' ? 'Rifle før pistol. Angi eventuelt hvor overgangen skal skje.' : 'Fritekst' })));
+  brief.append(field('Rekkefølgekrav', text(s.brief.sequence, (v) => upd((st) => (st.brief.sequence = v), 'bseq'), { area: true, rows: 2, placeholder: 'Oppgaver eller mål som skal skytes i bestemt rekkefølge, f.eks. T1–T3 før T4.' })));
   brief.append(field('Magasinbytte / begrensninger', text(s.brief.magazine, (v) => upd((st) => (st.brief.magazine = v), 'bmag'), { area: true, rows: 2 })));
   brief.append(field('Gjennomføring / øvrige opplysninger', text(s.brief.extra, (v) => upd((st) => (st.brief.extra = v), 'bext'), { area: true, rows: 4 })));
   brief.append(h('button.link', { type: 'button', text: 'Sett inn eksempelbrief fra reglementet', onclick: () => insertExample(store) }));
@@ -534,7 +534,6 @@ function insertExample(store) {
     b.signals ||= 'Start på signal – stopp ved siste skudd.';
     b.start ||= 'Stående ferdigstilling.';
     b.weapon ||= st.mode === 'combined' ? 'Rifle ladd og sikret, pistol halvladd i hylster.' : st.mode === 'rifle' ? 'Rifle ladd og sikret.' : 'Pistol ladd i hylster.';
-    if (st.mode === 'combined' && !b.sequence) b.sequence = 'Rifle før pistol. Husk å sikre rifla ved våpenbytte!';
   });
   toast('Tomme felt er fylt med eksempeltekst fra reglementet (12). Tilpass til stagen.');
 }

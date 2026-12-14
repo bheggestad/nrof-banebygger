@@ -2,14 +2,15 @@
 import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
 import { toWorld, toLocal, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
-import { holderPositions, trackZone, BOARD_CLEAR, bermHeightAt, trackExtent } from './track.js';
+import { holderPositions, trackZone, BOARD_CLEAR, bermHeightAt, trackExtent, trackParts } from './track.js';
 
 export const FORMAT = 'nrof-stage-1';
 export const MAX_ITEMS = 600;
 
+/** [nøkkel, tittel, hjelpetekst, valgfritt] – felter uten «valgfritt» må fylles ut (regelkontroll 8.14). */
 export const BRIEF_FIELDS = [
   ['angles', 'Sikkerhetsvinkler og andre begrensninger', 'H/V-side, peke over kulefang … osv.'],
-  ['area', 'Operasjonsområde og spesielle begrensninger', 'Sperrebånd, vegger, lekter, skytelinje …'],
+  ['area', 'Operasjonsområde og spesielle begrensninger', 'Sperrebånd, vegger, lekter, skytelinje …', true],
   ['targets', 'Antall og typer mål, minimum antall skudd', 'Fylles ut automatisk fra målene. Legg til eventuelle tillegg her.'],
   ['signals', 'Start- og sluttsignal', 'Signal fra timer, siste skudd … osv.'],
   ['start', 'Startposisjon', 'Sittende, stående, våpen i svak/sterk hånd … osv.'],
@@ -209,6 +210,36 @@ export function bermUnder(stage, p) {
     if (hgt != null && hgt > best) best = hgt;
   }
   return best;
+}
+
+/**
+ * Terrenghøyden i p: overkant av trekasse, grøftebunn, bakvegg og voll (0 = bakken).
+ * Brukes for snorer og sperrebånd, så de ligger oppå i stedet for å gå gjennom.
+ */
+export function terrainAt(stage, p) {
+  let best = bermUnder(stage, p);
+  for (const t of stage.items) {
+    if (!CATALOG[t.type]?.supports || !t.points) continue;
+    for (const part of trackParts(t)) if (part.h > best && pointInPolygon(p, part.poly)) best = part.h;
+  }
+  return best;
+}
+
+/**
+ * Forløpet til en slakk snor fra a til b ({x, y, z}, z = høyde): den ligger på terrenget (over kasse, bakvegg
+ * og voll) og stiger jevnt opp til festene i endene. Gir punkter omtrent hver 5. cm.
+ */
+export function ropeProfile(stage, a, b) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(8, Math.min(240, Math.ceil(L / .05)));
+  const R = Math.max(.05, Math.min(.45, L / 3));
+  const rise = (z, d) => { const t = Math.min(1, d / R); return z * (1 - t * t * (3 - 2 * t)); };
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const z = i === 0 ? a.z : i === n ? b.z : Math.max(terrainAt(stage, p) + .012, rise(a.z, t * L), rise(b.z, (1 - t) * L));
+    pts.push({ ...p, z });
+  }
+  return pts;
 }
 
 /** Høyden på oversiden av et objekt i punktet p (banekoordinater), eller null hvis p ikke er på flaten. */
@@ -483,7 +514,8 @@ export function linkRopes(stage) {
     if (!src) continue;
     const ps = pose(stage, src), pt = pose(stage, o), rel = CATALOG[o.type].release;
     const b = rel ? toWorld(pt, rel) : { x: pt.x, y: pt.y };
-    out.push({ id: o.id, a: { x: ps.x, y: ps.y, z: elevation(stage, src) + .06 }, b: { x: b.x, y: b.y, z: elevation(stage, o) + (rel?.z ?? .3) } });
+    const A = { x: ps.x, y: ps.y, z: elevation(stage, src) + .06 }, B = { x: b.x, y: b.y, z: elevation(stage, o) + (rel?.z ?? .3) };
+    out.push({ id: o.id, a: A, b: B, path: ropeProfile(stage, A, B) });
   }
   return out;
 }

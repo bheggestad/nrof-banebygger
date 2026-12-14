@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CATALOG, dims, figureBoard } from '../core/catalog.js';
-import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes } from '../core/stage.js';
+import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes, terrainAt } from '../core/stage.js';
 import { buildObject, buildLine, gravelTexture } from './models3d.js';
 import { DEG, dist, bounds, toWorld, normAngle } from '../core/geometry.js';
 
@@ -135,6 +135,7 @@ export class View3D {
     const s = this.store.stage;
     const seen = new Set();
     const cones = s.items.filter((o) => o.type === 'cone').map((o) => ({ x: o.x, y: o.y }));
+    const terrainKey = JSON.stringify(s.items.filter((o) => CATALOG[o.type]?.supports && o.points).map((o) => [o.points, o.d, o.h, o.trench, o.backH, o.flip, o.bermMode, o.bermShelf, o.bermH, o.bermTop]));
     for (const o of s.items) {
       seen.add(o.id);
       const { x, y, rot, labelDx, labelDy, label, note, locked, ...rest } = o;
@@ -142,7 +143,12 @@ export class View3D {
       const ctx = {};
       // I trekassen: staken går helt ned (i holderen bak kassen, til grøftebunnen).
       if (!o.points && figureBoard(o) && supportOf(s, o)) { ctx.onTrack = true; ctx.drop = Math.round(Math.max(0, elevation(s, o) - 0.04) * 1000) / 1000; }
-      if (o.type === 'tape') ctx.cones = cones;
+      if (o.type === 'tape') {
+        ctx.cones = cones;
+        // Terrenget (kasse, bakvegg, voll) bestemmer høyden på stolper og bånd. Nøkkelen bygger båndet på nytt når terrenget endres.
+        ctx.terrainKey = terrainKey;
+        ctx.terrain = (p) => terrainAt(s, p); // funksjon – tas ikke med i JSON-nøkkelen
+      }
       const shapeKey = JSON.stringify(o.points ? o : rest) + (parent ? JSON.stringify([parent.type, parent.w, parent.d]) : '') + JSON.stringify(ctx);
       let c = this.cache.get(o.id);
       if (!c || c.shapeKey !== shapeKey) {
@@ -168,18 +174,15 @@ export class View3D {
     this.#drawPreview();
   }
 
-  /** Snorer fra utløser til bevegelige mål: henger litt ned mot bakken mellom endene. */
+  /** Snorer fra utløser til bevegelige mål: ligger slakk på terrenget (kasse, bakvegg, voll) mellom festene. */
   #ropes(s) {
     if (!this.ropes) { this.ropes = new THREE.Group(); this.scene.add(this.ropes); }
     for (const m of this.ropes.children) m.geometry.dispose();
     this.ropes.clear();
     const m = this.ropeMat || (this.ropeMat = new THREE.MeshStandardMaterial({ color: '#efece2', roughness: .9 }));
     for (const r of linkRopes(s)) {
-      const A = new THREE.Vector3(r.a.x, r.a.z, r.a.y), B = new THREE.Vector3(r.b.x, r.b.z, r.b.y);
-      const mid = A.clone().lerp(B, .5); mid.y = Math.min(A.y, B.y, .03) + .01;
-      const q1 = A.clone().lerp(mid, .7), q2 = B.clone().lerp(mid, .7); q1.y = q2.y = mid.y;
-      const curve = new THREE.CatmullRomCurve3([A, q1, mid, q2, B]);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, .005, 5, false), m);
+      const curve = new THREE.CatmullRomCurve3(r.path.map((p) => new THREE.Vector3(p.x, p.z, p.y)), false, 'centripetal');
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(400, r.path.length * 2), .005, 5, false), m);
       tube.castShadow = true;
       this.ropes.add(tube);
     }

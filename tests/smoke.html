@@ -102,6 +102,18 @@ try {
         }
         for (const o of st.items.filter((x) => x.points)) { const obj = view3d.cache.get(o.id)?.obj; const hits = obj ? coplanarOverlaps(obj) : []; if (hits.length) zb.push(`${o.type}: ${hits[0].a} ↔ ${hits[0].b}`); }
         ok(!zb.length, '3D: ingen doble flater som blafrer (samme plan, ulikt utseende)', zb.join('\n   '));
+        const vb = [];
+        for (const [type, c] of Object.entries(CATALOG)) {
+          if (!c.variants || type === 'car') continue; // bilene har speil utenfor karosseriet (dekkes av fotavtrykkstesten)
+          for (const k of Object.keys(c.variants)) {
+            const o = { ...S.makeItem(st, type, { x: 0, y: 0 }), model: k }, D = dims(o), sz = new THREE.Box3().setFromObject(buildObject(o)).getSize(new THREE.Vector3());
+            if (Math.abs(sz.x - D.w) > .12 || Math.abs(sz.z - D.d) > .12 || Math.abs(sz.y - D.h) > .12) vb.push(`${type}/${k}: 3D ${sz.x.toFixed(2)}×${sz.z.toFixed(2)}×${sz.y.toFixed(2)} / 2D ${D.w}×${D.d}×${D.h}`);
+          }
+        }
+        ok(!vb.length, 'modellvalgene (leirdue, ukjent våpen) har samme mål i 3D som i 2D', vb.join('\n   '));
+        const sold = new THREE.Box3().setFromObject(buildObject(S.makeItem(st, 'woundedSoldier'))).getSize(new THREE.Vector3());
+        ok(near(sold.z, 1.88, .12) && sold.y < .4, 'såret soldat i full størrelse (1,8 m), liggende', sold.toArray().map((v) => v.toFixed(2)).join(' × '));
+        ok(Object.keys(CATALOG.unknownWeapon.variants).join() === 'boltRifle,shotgun,autoRifle,pistol' && Object.keys(CATALOG.clay.variants).join() === 'lying,standing', 'ukjent våpen har fire typer, leirdua liggende/stående');
         ok(!!view3d.renderer.capabilities.logarithmicDepthBuffer, '3D: logaritmisk dybdebuffer (lag noen tidels mm fra hverandre blafrer ikke på avstand)');
       }
       // Linjer: voll og vegglinje
@@ -273,6 +285,13 @@ try {
   ok(Array.isArray(issues) && issues.length > 0, 'regelkontroll kjører (' + issues.length + ' funn)');
   const empty = checkStage(S.newStage());
   ok(empty.some((r) => r.ref === '10.1') && empty.some((r) => r.text.includes('Ingen skytbare mål')), 'tom stage: kontrollen savner AO og mål');
+  ok(!empty.some((r) => r.text.includes('Operasjonsområde og spesielle begrensninger')), 'briefen: «Operasjonsområde og spesielle begrensninger» er valgfritt');
+  { const e2 = S.newStage(); for (const [k] of S.BRIEF_FIELDS) e2.brief[k] = ''; const r2 = checkStage(e2);
+    ok(S.BRIEF_FIELDS.filter((f) => !f[3] && f[0] !== 'targets').every(([, l]) => r2.some((r) => r.text.includes(l))), 'briefen: de andre punktene må fortsatt fylles ut'); }
+  {
+    const src = (await Promise.all(['../js/ui/panels.js', '../js/app.js', '../js/ui/print.js'].map((u) => fetch(u).then((r) => r.text())))).join('\n');
+    ok(!/rifle før pistol/i.test(src), 'øvelsestype heter bare «Kombinert», og rekkefølgekrav har ikke «rifle før pistol» som hjelpetekst');
+  }
   const over = S.newStage({ mode: 'pistol' });
   for (let i = 0; i < 26; i++) over.items.push(S.makeItem(over, 'full', { x: i, y: 5 }));
   ok(checkStage(over).some((r) => r.level === 'error' && r.ref === '8.12'), '52 pistolskudd gir feil (maks 50, 8.12)');
@@ -573,6 +592,27 @@ try {
     ok(near(S.elevation(sB, pl), 0.7, 1e-6) && near(S.elevation(sB, pf), 0.7, 1e-6), 'stål og figurer på det flate partiet står i 0,7 m høyde', `${S.elevation(sB, pl)} / ${S.elevation(sB, pf)}`);
     const tg = S.normalizeItem({ ...tk, bermMode: 'ground' });
     ok(near(T.bermHeightAt(tg, at(o0 + 1)), 0, 1e-6) && near(T.bermHeightAt(tg, at(o0 + 2 + 2)), 2, 1e-6), 'vollen kan gå helt ned til bakken');
+    // Snor og sperrebånd følger terrenget: Mikke Mus rett bak bakveggen, popperen i grøfta.
+    {
+      const sR = S.newStage(); sR.items.push(tk);
+      const mkR = S.makeItem(sR, 'mickey', at(o0 + 1)), ppR = S.makeItem(sR, 'pop', { ...at(d2 + 1), x: 11.6 });
+      mkR.link = ppR.id; sR.items.push(mkR, ppR);
+      ok(near(S.terrainAt(sR, at(o0 - .1)), 0.7, 1e-9) && near(S.terrainAt(sR, at(d2 + 1)), 0.04, 1e-9) && near(S.terrainAt(sR, at(0)), C.dims(tk).h, 1e-9) && near(S.terrainAt(sR, at(o0 + 1)), 0.7, 1e-9), 'terrenget: kasse, grøftebunn, bakvegg og flatt parti');
+      const rope = S.linkRopes(sR)[0], under = rope.path.filter((q) => q.z < S.terrainAt(sR, q) - 1e-9);
+      ok(!under.length && rope.path.some((q) => S.terrainAt(sR, q) >= .7 - 1e-9), 'snoren ligger oppå bakveggen og det flate partiet (aldri under terrenget)', under.length + ' punkter under');
+      ok(Math.min(...rope.path.map((q) => q.z)) >= 0.04 && near(rope.b.z, 1.0, 1e-6), 'snoren går ikke ned til bakkenivå bak bakveggen; festet på stolpen er 0,3 m over det flate partiet');
+      const { buildLine } = await import('../js/view/models3d.js');
+      const tape = { ...S.makeItem(sR, 'tape'), points: [at(-2), at(o0 + 5)] };
+      const tg3 = buildLine(tape, { cones: [], terrain: (q) => S.terrainAt(sR, q) });
+      const bad = [];
+      tg3.traverse((m) => {
+        if (!m.isMesh || m.geometry.type !== 'BufferGeometry') return;
+        const pa = m.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i += 2) { const q = { x: pa.getX(i), y: pa.getZ(i) }; if (pa.getY(i) < S.terrainAt(sR, q) - 1e-6) bad.push(q); }
+      });
+      const posts = tg3.children.filter((c) => !c.isMesh || c.geometry.type !== 'BufferGeometry');
+      ok(!bad.length && posts.length >= 2 && posts.every((c) => near(c.position.y, S.terrainAt(sR, { x: c.position.x, y: c.position.z }), 1e-6)), 'sperrebåndet ligger over terrenget, og stolpene står på det', bad.length + ' under, ' + posts.length + ' stolper');
+    }
     // 90°-hjørne: vollen følger kassen rundt hjørnet uten glipe (samme linje og gjæring).
     const tc = S.normalizeItem({ id: 'bc', type: 'holderTrack', points: [{ x: 0, y: 10 }, { x: 0, y: 0 }, { x: 10, y: 0 }], trench: 2, bermMode: 'wall', flip: true });
     const nP = tc.points.length, backPoly = T.trackParts(tc).find((p) => p.kind === 'back').poly;

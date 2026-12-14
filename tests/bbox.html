@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="nb"><head><meta charset="utf-8"><title>Mål per del</title>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head><body><pre id="out">Kjører …</pre>
+<script type="module">
+// Skriver ut boksen (min/maks) for hver del av en modell: ?type=woundedSoldier[&model=…]
+const THREE = await import('three');
+const S = await import('../js/core/stage.js');
+const { buildObject } = await import('../js/view/models3d.js');
+const q = new URLSearchParams(location.search);
+const o = { ...S.makeItem(S.newStage(), q.get('type') || 'woundedSoldier'), ...(q.get('model') ? { model: q.get('model') } : {}) };
+const g = buildObject(o); g.updateMatrixWorld(true);
+const f = (v) => v.toArray().map((x) => x.toFixed(3)).join(',');
+const lines = [];
+g.traverse((m) => { if (m.isMesh) { const b = new THREE.Box3().setFromObject(m); lines.push(`${m.geometry.type} min ${f(b.min)} max ${f(b.max)}`); } });
+const all = new THREE.Box3().setFromObject(g);
+document.getElementById('out').textContent = `ALLE min ${f(all.min)} max ${f(all.max)}\n` + lines.join('\n');
+</script></body></html>

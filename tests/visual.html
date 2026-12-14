@@ -40,6 +40,14 @@ const mk2 = makeItem(s, 'mickey', { x: 46, y: 50 }, { rot: 0 }), pp2 = makeItem(
 mk2.link = pp2.id; s.items.push(mk2, pp2);
 s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 50, y: 38 }, { x: 50, y: 30 }, { x: 60, y: 30 }], trench: 2.25, bermMode: 'wall', bermShelf: 2, bermH: 4, bermTop: 1.6 });
 s.items.push(makeItem(s, 'square', { x: 55, y: 26 }, { rot: 0 }));
+// Mikke Mus rett bak bakveggen med popperen i grøfta: snoren skal gå over bakveggen og ligge på det flate partiet.
+const mk3 = makeItem(s, 'mickey', { x: 57.5, y: 26 }, { rot: 0 }), pp3 = makeItem(s, 'pop', { x: 59, y: 28.6 }, { rot: 0 });
+mk3.link = pp3.id; s.items.push(mk3, pp3);
+// Sperrebånd på tvers av kassen, grøfta, bakveggen og opp vollen.
+s.items.push({ ...makeItem(s, 'tape', { x: 0, y: 0 }), points: [{ x: 52, y: 33 }, { x: 52, y: 21 }] });
+// Ukjente våpen, såret soldat og stående leirdue.
+['boltRifle', 'shotgun', 'autoRifle', 'pistol'].forEach((m, i) => s.items.push(makeItem(s, 'unknownWeapon', { x: 62 + (i % 2) * 1.4, y: 40 + Math.floor(i / 2) * 0.6 }, { rot: 0, model: m })));
+s.items.push(makeItem(s, 'woundedSoldier', { x: 66, y: 41 }, { rot: 0 }), makeItem(s, 'clay', { x: 67.2, y: 40 }, { rot: 0, model: 'standing' }), makeItem(s, 'clay', { x: 67.5, y: 40 }, { rot: 0 }));
 store.load(s);
 const editor = new Editor(store, null);
 const q = new URLSearchParams(location.search);
@@ -80,6 +88,12 @@ const CAMS = {
   trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
   mikke: () => look([47.0, 1.4, 47.0], [46.5, 0.75, 44]),
   mikkeSpeil: () => look([45.6, 1.4, 53.0], [45.6, 0.75, 50]),
+  mikkeVoll: () => look([61.5, 2.6, 31.5], [57, 0.8, 26.8]),
+  sperrebaand: () => look([56.5, 3.0, 34.5], [52, 0.8, 27]),
+  vapen: () => look([62.7, 1.2, 41.6], [62.7, 0, 40.3]),
+  soldat: () => look([67.6, 1.3, 42.6], [66, 0.1, 41]),
+  soldatHode: () => look([66.5, 0.8, 39.4], [66, 0.1, 40.2]),
+  mauser: () => look([62.0, 0.5, 40.4], [62.0, 0, 40.0]),
   voll: () => look([56, 7, 41], [51, 1, 31]),
   vollHjorne: () => look([54.5, 3.2, 33.5], [51, 0.6, 27]),
   bord: () => look([17.6, 1.45, 22.75], [17.55, 0.75, 21.8]),

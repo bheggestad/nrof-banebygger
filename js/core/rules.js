@@ -22,8 +22,8 @@ export function checkStage(stage) {
   const scored = items.filter((o) => isScored(o.type));
 
   // 8.14 / 12 – beskrivelsen skal minst inneholde seks momenter.
-  for (const [k, label] of BRIEF_FIELDS) {
-    if (k === 'targets') continue; // fylles automatisk
+  for (const [k, label, , optional] of BRIEF_FIELDS) {
+    if (k === 'targets' || optional) continue; // fylles automatisk / valgfritt
     if (!String(stage.brief[k] || '').trim()) add('warn', '8.14', `Briefen mangler «${label}».`);
   }
   if (!stage.meta.title.trim()) add('warn', '8.14', 'Stagen mangler navn/nummer.');

@@ -274,7 +274,7 @@ const ULVEN_THUMB = '<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="9" y="
 async function newStageFlow(opts = {}) {
   if (!opts.skipGuard && !(await guardDirty())) return;
   const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. «Barrikade og vindu»' });
-  const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert (rifle før pistol)']].map(([v, l]) => h('option', { value: v, text: l })));
+  const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']].map(([v, l]) => h('option', { value: v, text: l })));
   const width = h('input#nsW', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   const depth = h('input#nsD', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   let layout = 'straight';
