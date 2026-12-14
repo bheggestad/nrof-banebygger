@@ -254,6 +254,19 @@ try {
       ok(lab(tg.id) && lab(tg.id).visible === false && lab(tB.id)?.visible === true, 'skytterens øye: merket bak veggen skjules, merket med fri sikt vises', `bak vegg ${lab(tg.id)?.visible} · fri sikt ${lab(tB.id)?.visible}`);
       view3d.setMode('orbit'); view3d.updateSight();
       ok(lab(tg.id)?.visible === true, 'oversikt: alle merker vises');
+      // Gjennomsiktige vegger: veggen blir gjennomsiktig, skiva ikke, og delte materialer endres ikke.
+      const wall = store.stage.items.find((o) => o.type === 'wall');
+      const mats = (id) => { const r = []; view3d.cache.get(id).obj.traverse((m) => { if (m.isMesh) r.push(...[].concat(m.material)); }); return r; };
+      const base = mats(wall.id), before = base.map((m) => m.opacity), tBase = mats(tg.id);
+      view3d.setGhost(true, 70);
+      const wm = mats(wall.id);
+      ok(wm.length && wm.every((m, i) => m !== base[i] && m.transparent && near(m.opacity, before[i] * 0.3, 0.001)), 'gjennomsiktige vegger: veggen får 70 % gjennomsiktighet', wm.map((m) => m.opacity.toFixed(2)).join(','));
+      ok(mats(tg.id).every((m, i) => m === tBase[i]), 'gjennomsiktige vegger: skiva holdes massiv');
+      ok(base.every((m, i) => m.opacity === before[i]), 'gjennomsiktige vegger: de delte materialene endres ikke');
+      view3d.setGhost(true, 40);
+      ok(mats(wall.id).every((m, i) => near(m.opacity, before[i] * 0.6, 0.001)), 'gjennomsiktige vegger: glidebryteren endrer prosenten', mats(wall.id).map((m) => m.opacity.toFixed(2)).join(','));
+      view3d.setGhost(false);
+      ok(mats(wall.id).every((m, i) => near(m.opacity, before[i], 0.001)), 'gjennomsiktige vegger: av gir vanlige vegger igjen');
       store.load(keep); }
     view3d.setActive(false);
   }

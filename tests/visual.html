@@ -17,7 +17,7 @@
 <div id="v" class="view v3d"></div>
 <div id="pick"></div>
 <script type="module">
-// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse|mikke|voll
+// Eksempelstagen pluss alt utstyr (?ghost=60 gir gjennomsiktige vegger), med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse|mikke|voll
 const { store } = await import('../js/core/store.js');
 const { Editor } = await import('../js/editor.js');
 const { demoStage } = await import('../js/data/demo.js');
@@ -65,6 +65,7 @@ if (q.get('plan')) {
 }
 const v = new View3D(document.getElementById('v'), store, editor);
 v.setActive(true);
+if (q0.get('ghost')) v.setGhost(true, q0.get('ghost')); // ?ghost=60: gjennomsiktige vegger
 if (q0.get('sel')) { const o = store.stage.items.findLast((x) => x.type === q0.get('sel')); if (o) store.select([o.id]); }
 const look = (from, at) => { v.camera.position.set(...from); v.camera.up.set(0, 1, 0); v.camera.lookAt(...at); v.camera.updateMatrixWorld(); };
 const { toWorld } = await import('../js/core/geometry.js');

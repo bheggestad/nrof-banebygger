@@ -24,6 +24,10 @@ function blocksSight(m) {
   return [].concat(m.material).some((x) => x && x.visible !== false && !(x.alphaTest > 0) && !(x.transparent && x.opacity < 0.9));
 }
 
+// Kan gjøres gjennomsiktige med knappen «Gjennomsiktig»: vegger, dører, barrikader, tønner, biler o.l.
+// (dekning) og tegnede vegger/alpingjerder. Mål, skiver, voll og trekasse holdes massive.
+export const seeThrough = (type) => CATALOG[type]?.cat === 'dekning' || type === 'wallLine' || type === 'alpineFence';
+
 export class View3D {
   constructor(host, store, editor) {
     this.host = host;
@@ -34,6 +38,8 @@ export class View3D {
     this.mode = 'orbit';
     this.fp = { x: 0, y: 0, yaw: 0, pitch: 0, eye: EYE.stand, prone: false, vy: 0, jump: 0, lean: 0, head: { x: 0, y: 0 }, keys: new Set(), fov: 55 };
     this.labelsOn = true;
+    this.ghost = { on: false, pct: 60 }; // gjennomsiktige vegger: av/på og prosent
+    this.ghostMats = new WeakMap(); // original materiale → gjennomsiktig kopi (materialene deles mellom objekter)
     this.g = null;
     this.touches = new Map();
     this.locked = false;
@@ -165,7 +171,7 @@ export class View3D {
         const obj = o.points ? buildLine(o, ctx) : buildObject(o, ctx);
         obj.traverse((m) => { m.userData.id = o.id; });
         this.world.add(obj);
-        c = { shapeKey, obj, label: c?.label || null };
+        c = { shapeKey, obj, label: c?.label || null, ghostKey: 0 };
         this.cache.set(o.id, c);
       }
       if (!o.points) {
@@ -175,6 +181,7 @@ export class View3D {
         c.obj.scale.set(p.mirror ? -1 : 1, 1, 1);
       }
       this.#label(c, o);
+      this.#ghost(c, o);
     }
     for (const [id, c] of this.cache) if (!seen.has(id)) { this.#dispose(c.obj); if (c.label) c.label.removeFromParent(); this.cache.delete(id); }
     this.#site();
@@ -211,6 +218,31 @@ export class View3D {
     c.label.element.classList.toggle('sel', this.store.selection.has(o.id));
     const s = this.store.stage, p = pose(s, o);
     c.label.position.set(p.x, elevation(s, o) + dims(o).h + .15, p.y);
+  }
+
+  /** Gjennomsiktige vegger av/på, og hvor gjennomsiktige (prosent). */
+  setGhost(on, pct = this.ghost.pct) {
+    this.ghost = { on: !!on, pct: Math.max(10, Math.min(95, Math.round(+pct || 60))) };
+    if (this.active) this.sync();
+  }
+
+  #ghost(c, o) {
+    const pct = this.ghost.on && seeThrough(o.type) ? this.ghost.pct : 0;
+    if (c.ghostKey === pct) return;
+    c.ghostKey = pct;
+    const swap = (x) => {
+      if (!pct || !x) return x;
+      let g = this.ghostMats.get(x);
+      if (!g) { g = x.clone(); g.transparent = true; g.depthWrite = false; this.ghostMats.set(x, g); }
+      g.opacity = (x.opacity ?? 1) * (1 - pct / 100);
+      return g;
+    };
+    c.obj.traverse((m) => {
+      if (!m.isMesh) return;
+      if (!m.userData.baseMat) m.userData.baseMat = m.material;
+      const base = m.userData.baseMat;
+      m.material = Array.isArray(base) ? base.map(swap) : swap(base);
+    });
   }
 
   #dispose(obj) {

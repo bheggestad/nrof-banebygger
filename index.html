@@ -88,6 +88,8 @@
               <button type="button" data-3d="shooter" title="Gå rundt som skytter (WASD, mellomrom hopper)">👁 Skytterens øye</button>
               <button type="button" data-3d="labels" title="Vis/skjul navn i 3D">🏷</button>
               <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷</button>
+              <button type="button" data-3d="ghost" title="Gjør vegger, dører, barrikader, tønner, biler o.l. delvis gjennomsiktige (av/på)">🧱 Gjennomsiktig</button>
+              <label class="ghost-pct off" title="Hvor gjennomsiktige veggene skal være"><input type="range" id="ghostPct" min="10" max="95" step="5" value="60" aria-label="Gjennomsiktighet i prosent"><span id="ghostPctText">60 %</span></label>
             </div>
             <div id="fpHelp" class="fp-help" hidden><b>WASD</b> gå · <b>Mellomrom</b> hopp · <b>Shift</b> sakte · <b>C</b> huk · <b>X</b> ligg · <b>Hjul nede + dra</b> flytt hodet · <b>Q/E</b> len · <b>Hjul</b> zoom · <b>Esc</b> slipp mus / tilbake</div>
           </div>

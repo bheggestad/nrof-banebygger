@@ -212,10 +212,22 @@ function bindToolbar() {
     top: () => view3d?.topView(),
     shooter: () => { view3d?.shooterView(); view3d?.renderer.domElement.focus(); },
     labels: () => { if (!view3d) return; view3d.labelsOn = !view3d.labelsOn; view3d.labels.domElement.hidden = !view3d.labelsOn; $$('[data-3d="labels"]').forEach((b) => b.classList.toggle('on', view3d.labelsOn)); },
+    ghost: () => setGhost(!view3d?.ghost.on),
     shot: () => { const url = view3d?.snapshot(1600, 1000); if (url) { const a = h('a', { href: url, download: (store.stage.meta.title || 'stage') + '-3d.png' }); document.body.append(a); a.click(); a.remove(); } },
   };
   $$('[data-3d]').forEach((b) => b.addEventListener('click', async () => { await ensure3d(); v3[b.dataset['3d']]?.(); }));
+  // Gjennomsiktige vegger: å dra i glidebryteren slår det også på. Prosenten huskes i nettleseren.
+  const gp = $('#ghostPct'), saved = +localStorage.getItem('nrof-ghost-pct');
+  if (saved >= 10 && saved <= 95) gp.value = saved;
+  $('#ghostPctText').textContent = gp.value + ' %';
+  gp.addEventListener('input', async () => { $('#ghostPctText').textContent = gp.value + ' %'; localStorage.setItem('nrof-ghost-pct', gp.value); await ensure3d(); setGhost(true); });
   updateToolUi();
+}
+function setGhost(on) {
+  if (!view3d) return;
+  view3d.setGhost(on, $('#ghostPct').value);
+  $$('[data-3d="ghost"]').forEach((b) => b.classList.toggle('on', view3d.ghost.on));
+  $('.ghost-pct')?.classList.toggle('off', !view3d.ghost.on);
 }
 function updateToolUi() {
   const t = editor.tool.kind;

@@ -78,6 +78,11 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .v3d-bar button { background: #ffffffeb; min-height: 30px; padding: 4px 9px; }
 .v3d-bar button.on { background: #dcebf8; border-color: #7fb2de; }
 .v3d-bar button:hover { background: #fff; }
+.v3d-bar { flex-wrap: wrap; max-width: calc(100% - 20px); }
+.v3d-bar .ghost-pct { display: flex; align-items: center; gap: 6px; background: #ffffffeb; border: 1px solid var(--line); margin-left: -1px; padding: 0 9px; border-radius: 0 6px 6px 0; font-size: 12.5px; min-height: 30px; }
+.v3d-bar .ghost-pct input { width: 90px; margin: 0; accent-color: #2f7fbf; }
+.v3d-bar .ghost-pct span { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.v3d-bar .ghost-pct.off span { color: var(--muted); }
 .seg { display: flex; gap: 0; }
 .seg button { border-radius: 0; margin-left: -1px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
