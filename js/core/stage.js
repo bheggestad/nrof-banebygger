@@ -89,7 +89,20 @@ export function pose(stage, item) {
       return { x: at.x, y: at.y, rot: p.rot || 0, mirror: !!item.mirror, parent: p };
     }
   }
-  return { x: item.x, y: item.y, rot: item.rot || 0, mirror: !!item.mirror };
+  return { x: item.x, y: item.y, rot: item.rot || 0, mirror: autoMirror(stage, item) ?? !!item.mirror };
+}
+
+/**
+ * Mål med utløser på én side (catalog.release.x ≠ 0, f.eks. Mikke Mus med popper) speilvendes automatisk
+ * slik at utløsersiden (loddet) vender mot utløseren den er koblet til. null = ingen automatikk.
+ */
+function autoMirror(stage, item) {
+  const rel = item.link && CATALOG[item.type]?.release;
+  if (!rel?.x) return null;
+  const src = stage.items.find((x) => x.id === item.link && !x.points);
+  if (!src) return null;
+  const q = toLocal({ ...item, mirror: false }, src);
+  return Math.abs(q.x) < 1e-6 ? null : (q.x < 0) === (rel.x > 0);
 }
 
 export function worldFootprint(stage, item) {

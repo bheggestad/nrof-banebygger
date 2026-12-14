@@ -88,6 +88,22 @@ try {
         if (d > tol) bad.push(`${o.type} avvik ${d.toFixed(2)} m (3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
       }
       ok(!bad.length, `3D-modell innenfor 2D-fotavtrykk (±12 cm) for ${checked} objekter, rotert 30°`, bad.join('\n   '));
+      // Blafring: ingen flater i samme plan som overlapper med ulikt utseende (alle typer og bilmodeller).
+      {
+        const { coplanarOverlaps } = await import('./zscan.js');
+        const { buildObject } = await import('../js/view/models3d.js');
+        const zb = [];
+        for (const [type, c] of Object.entries(CATALOG)) {
+          if (c.kind === 'line') continue;
+          for (const v of c.variants ? Object.keys(c.variants).map((k) => ({ model: k })) : [{}]) {
+            const hits = coplanarOverlaps(buildObject({ ...S.makeItem(st, type, { x: 0, y: 0 }), ...v }));
+            if (hits.length) zb.push(`${type}${v.model ? '/' + v.model : ''}: ${hits[0].a} ↔ ${hits[0].b}`);
+          }
+        }
+        for (const o of st.items.filter((x) => x.points)) { const obj = view3d.cache.get(o.id)?.obj; const hits = obj ? coplanarOverlaps(obj) : []; if (hits.length) zb.push(`${o.type}: ${hits[0].a} ↔ ${hits[0].b}`); }
+        ok(!zb.length, '3D: ingen doble flater som blafrer (samme plan, ulikt utseende)', zb.join('\n   '));
+        ok(!!view3d.renderer.capabilities.logarithmicDepthBuffer, '3D: logaritmisk dybdebuffer (lag noen tidels mm fra hverandre blafrer ikke på avstand)');
+      }
       // Linjer: voll og vegglinje
       const lineBad = [];
       for (const o of st.items.filter((x) => x.points && ['berm', 'wallLine', 'holderTrack'].includes(x.type))) {
@@ -592,7 +608,15 @@ try {
     const sM = S.newStage(); store.load(sM);
     editor.placeAt('mickey', { x: 5, y: 5 });
     const mk = store.stage.items.find((o) => o.type === 'mickey'), pop = store.stage.items.find((o) => o.type === 'pop');
-    ok(mk && pop && mk.link === pop.id && near(Math.hypot(pop.x - 5, pop.y - 5), Math.hypot(1.55, .35), 0.01), 'Mikke Mus-svinger plasseres med en popper som er koblet som utløser');
+    ok(mk && pop && mk.link === pop.id && near(Math.hypot(pop.x - 5, pop.y - 5), Math.hypot(1.55, .35), 0.01), 'Mikke Mus med popper plasseres med en popper som er koblet som utløser');
+    ok(C.CATALOG.mickey.name === 'Mikke Mus med popper', 'navnet er «Mikke Mus med popper»');
+    ok(S.pose(store.stage, mk).mirror === false, 'Mikke Mus: loddet vender mot popperen (popper til høyre → ikke speilvendt)');
+    const popAt = { x: pop.x, y: pop.y };
+    store.mutate((st) => { const p = st.items.find((o) => o.id === pop.id); p.x = 5 - 1.55; });
+    ok(S.pose(store.stage, store.item(mk.id)).mirror === true, 'Mikke Mus speilvendes når popperen flyttes til andre siden');
+    const rL = S.linkRopes(store.stage)[0];
+    ok(rL && rL.b.x < 5, 'snoren går til trestolpen på popperens side etter speilvending', JSON.stringify(rL?.b));
+    store.mutate((st) => Object.assign(st.items.find((o) => o.id === pop.id), popAt));
     const ropes = S.linkRopes(store.stage);
     ok(ropes.length === 1 && near(ropes[0].b.z, 0.3, 1e-6), 'snoren går fra popperen til utløserstolpen');
     plan.render();

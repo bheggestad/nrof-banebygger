@@ -210,13 +210,16 @@ function figurePlate(kind, colorKey, cross) {
   const g = new THREE.Group();
   const geo = new THREE.ExtrudeGeometry(figureShape(kind), { depth: BOARD_T, bevelEnabled: false });
   geo.translate(0, 0, -BOARD_T / 2);
-  g.add(shade(new THREE.Mesh(geo, mat(col.back, { roughness: .95 }))));
+  // ExtrudeGeometry legger bakside og forside i samme gruppe (bakside først). Forsiden får trykket som eget materiale,
+  // i stedet for et ekstra lag oppå – to lag så tett gir blafring (z-fighting) på avstand.
+  const [caps, walls] = geo.groups, half = caps.count / 2;
+  geo.clearGroups();
+  geo.addGroup(0, half, 0); geo.addGroup(half, half, 2); geo.addGroup(walls.start, walls.count, 1);
   // Litt egenlys på trykket, så hvit NS og papp får riktig farge også i skrått lys.
   const tex = figureTexture(kind, colorKey, cross);
-  const face = new THREE.Mesh(new THREE.ShapeGeometry(figureShape(kind)), mat('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: colorKey === 'ns' ? .42 : .22, roughness: .92 }));
-  face.position.z = BOARD_T / 2 + 0.0006;
-  face.receiveShadow = true;
-  g.add(face);
+  const back = mat(col.back, { roughness: .95 });
+  const front = mat('#ffffff', { map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: colorKey === 'ns' ? .42 : .22, roughness: .92 });
+  g.add(shade(new THREE.Mesh(geo, [back, back, front])));
   return g;
 }
 
@@ -324,52 +327,58 @@ function hitPaintTexture() {
   }));
 }
 /**
- * Mikke Mus-svinger (etter bilde): grått stativ med fire bein, stolpe med lagerhus, svingarm med to runde
- * plater (stor øverst, mindre nederst) til venstre, og en stang bort til en trestolpe der utløserhylsen sitter.
- * Popperen (utløseren) står for seg og er koblet med snor.
+ * Mikke Mus med popper (etter bilde). Grått stativ med fire bein og stolpe med lagerhus øverst. Svingarmen er symmetrisk:
+ * et nav med to like armer til to like store runde stålplater («ørene»), og en vektstang med lodd rett motsatt.
+ * Modellen står spent: loddet hviler på en trestolpe på +x-siden (mot popperen), platene henger ut på −x-siden.
+ * Popperen drar trestolpen vekk med snoren, loddet faller og platene svinger opp. Speilvendes mot popperen (stage.pose).
  */
 function mickeySwinger(o) {
   const { w, d, h } = dims(o);
-  const g = new THREE.Group();
+  const g = new THREE.Group(), m = new THREE.Group(); // m bygges i nominelle mål (1,45 × 0,58 × 1,2 m) og skaleres til fotavtrykket
   const grey = mat('#b4b9be', { roughness: .55, metalness: .35 });
   const dark = mat('#7d8388', { roughness: .5, metalness: .4 });
   const paint = mat('#ffffff', { map: hitPaintTexture(), roughness: .6, metalness: .2 });
+  const edge = mat('#8f1a3a', { roughness: .6 });
   const wood = mat('#c9a34a', { roughness: .8 });
-  const S = h / 1.12; // høyden kan endres; bredde/dybde følger fotavtrykket
-  const kx = w / 1.45, kz = d / .58;
-  const P = (x, y, z) => [x * kx, y * S, z * kz];
-  const rodM = (a, b, r, m) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 10), m); c.position.copy(A).add(B).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return shade(c); };
-  // Stativ: fire bein i X ut mot hjørnene av fotavtrykket, stolpe.
+  const rodM = (a, b, r, mt) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 10), mt); c.position.copy(A).add(B).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return shade(c); };
+  const alongZ = (geo) => geo.rotateX(Math.PI / 2);
+  const at = (mm, x, y, z) => { mm.position.set(x, y, z); return shade(mm); };
+  // Stativ: fire bein i X ut mot hjørnene av fotavtrykket, stolpe og lagerhus.
   for (const a of [45, 135, 225, 315]) {
-    const r = a * DEG, ex = Math.sign(Math.cos(r)) * .48, ez = Math.sign(Math.sin(r)) * .26;
-    g.add(beam(P(0, .03, 0), P(ex, .02, ez), .045, .03, null, grey));
-    g.add(box(.07, .015, .07, null, ...P(ex, 0, ez), grey));
+    const r = a * DEG, ex = Math.sign(Math.cos(r)) * .58, ez = Math.sign(Math.sin(r)) * .26;
+    m.add(beam([0, .03, 0], [ex, .02, ez], .045, .03, null, grey), box(.07, .015, .07, null, ex, 0, ez, grey));
   }
-  g.add(box(.065, .9 * S, .065, null, 0, .02 * S, 0, grey));
-  // Lagerhus øverst og stang bort til trestolpen med utløserhylsen.
-  g.add(box(.16, .12, .16, null, 0, .9 * S, 0, grey));
-  const post = P(.66, 0, -.2);
-  g.add(box(.045, .86 * S, .045, null, post[0], 0, post[2], wood));
-  g.add(box(.06, .05, .03, null, post[0], .22 * S, post[2] + .03, dark)); // snorfeste
-  g.add(rodM(P(.04, 1.0, 0), [post[0] - .03, .9 * S, post[2]], .016, grey));
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .07, 18).rotateZ(Math.PI / 2), mat('#eeeeea', { roughness: .5 }));
-  sleeve.position.set(post[0], .9 * S, post[2]); sleeve.rotation.y = Math.atan2(post[2], -post[0]) - Math.PI / 2; g.add(shade(sleeve));
-  const cap = new THREE.Mesh(new THREE.CircleGeometry(.04, 16), mat('#e36a27', { roughness: .5 }));
-  cap.position.set(post[0] + .036, .9 * S, post[2]); cap.rotation.y = Math.PI / 2; g.add(cap);
-  // Svingarmen: lagerplate med bolter og to armer til platene (svinger om akselen foran lagerhuset).
-  const arm = new THREE.Group(); arm.position.set(0, .86 * S, .1);
-  const plateShape = new THREE.Shape([[.06, .06], [-.08, .06], [-.2, -.08], [-.16, -.32], [-.06, -.3], [-.04, -.1], [.06, -.04]].map(([x, y]) => new THREE.Vector2(x * kx, y * S)));
-  const bp = new THREE.Mesh(new THREE.ExtrudeGeometry(plateShape, { depth: .012, bevelEnabled: false }), grey); bp.position.z = -.006; arm.add(shade(bp));
-  for (const [x, y] of [[0, 0], [-.07, -.02], [-.14, -.12], [-.12, -.24], [-.08, -.16]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.014, 8, 6), dark); b.position.set(x * kx, y * S, .01); arm.add(b); }
-  const big = { x: -.55, y: .12, r: .15 }, small = { x: -.4, y: -.3, r: .11 };
-  arm.add(beam([-.06 * kx, .0, .0], [(big.x + big.r * .7) * kx, big.y * S, 0], .035, .016, null, grey));
-  arm.add(beam([-.1 * kx, -.28 * S, .0], [(small.x + small.r * .7) * kx, small.y * S, 0], .03, .016, null, grey));
-  for (const p of [big, small]) {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, .012, 36).rotateX(Math.PI / 2), [paint, paint, mat('#8f1a3a', { roughness: .6 })]);
-    disc.position.set(p.x * kx, p.y * S, .012); arm.add(shade(disc));
+  m.add(box(.065, .84, .065, null, 0, .02, 0, grey), box(.16, .14, .16, null, 0, .84, 0, grey));
+  const PY = .91, PZ = .1; // akselen stikker fram foran lagerhuset
+  const axle = shade(new THREE.Mesh(alongZ(new THREE.CylinderGeometry(.025, .025, .06, 14)), dark)); axle.position.set(0, PY, .11); m.add(axle);
+  // Svingarmen i spent stilling: loddet peker mot +x (litt opp), ørene ligger symmetrisk om motsatt retning.
+  const arm = new THREE.Group(); arm.position.set(0, PY, PZ + .05);
+  const WA = 12, HALF = 28, L = .55, R = .15; // vinkel til loddet, halv vinkel mellom ørene, armlengde, plateradius
+  const dir = (deg) => [Math.cos(deg * DEG), Math.sin(deg * DEG)];
+  const hub = shade(new THREE.Mesh(alongZ(new THREE.CylinderGeometry(.085, .085, .016, 28)), grey)); arm.add(hub);
+  arm.add(at(new THREE.Mesh(new THREE.SphereGeometry(.02, 10, 8), dark), 0, 0, .01));
+  for (const s of [-1, 1]) {
+    const [cx, cy] = dir(180 + WA + s * HALF);
+    arm.add(beam([cx * .04, cy * .04, 0], [cx * (L - R * .5), cy * (L - R * .5), 0], .075, .016, null, grey)); // flat arm
+    for (const k of [.15, .3]) arm.add(at(new THREE.Mesh(new THREE.SphereGeometry(.016, 8, 6), dark), cx * k, cy * k, .01));
+    // Rund stålplate, malt forside med treffmerker (begge like store).
+    const disc = new THREE.Mesh(alongZ(new THREE.CylinderGeometry(R, R, .012, 40)), [edge, paint, paint]);
+    arm.add(at(disc, cx * L, cy * L, .016));
   }
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .12, 12).rotateX(Math.PI / 2), dark); axle.position.z = -.04; arm.add(axle);
-  g.add(arm);
+  // Vektstang bakover/ut til trestolpen, med loddet (hvit hylse med oransje ende) som hviler oppå stolpen.
+  const PX = .66, [wx, wy] = dir(WA), end = [PX, PX * wy / wx, -(PZ + .05)];
+  arm.add(rodM([0, 0, 0], end, .016, grey));
+  const v = new THREE.Vector3(...end).normalize();
+  const weight = shade(new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .11, 20), mat('#eeeeea', { roughness: .5 })));
+  weight.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v); weight.position.set(...end); arm.add(weight);
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(.05, 18), mat('#e36a27', { roughness: .5 }));
+  cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v); cap.position.copy(v.clone().multiplyScalar(.0565).add(new THREE.Vector3(...end))); arm.add(cap);
+  m.add(arm);
+  // Trestolpen under loddet, med snorfeste (mot popperen).
+  const postTop = PY + end[1] - .055;
+  m.add(box(.045, postTop, .045, null, PX, 0, 0, wood), box(.025, .05, .03, null, PX + .034, .27, 0, dark));
+  m.scale.set(w / 1.45, h / 1.2, d / .58);
+  g.add(m);
   return g;
 }
 // ---------- Oppsett ----------
@@ -483,7 +492,7 @@ function furniture(o, chair) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(leg, top - t, leg, '#593d27', sx * (w - leg) / 2, 0, sz * (d - leg) / 2));
   if (chair) {
     for (const sx of [-1, 1]) g.add(box(leg, h - top, leg, '#593d27', sx * (w - leg) / 2, top, -(d - leg) / 2));
-    g.add(box(w, (h - top) * .45, .025, '#7b5a3e', 0, h - (h - top) * .5, -(d - leg) / 2));
+    g.add(box(w - leg, (h - top) * .45, .025, '#7b5a3e', 0, h - (h - top) * .5, -(d - leg) / 2));
   } else g.add(box(w - leg * 2, .08, .02, '#7b5a3e', 0, top - t - .08, -(d - leg) / 2 + .01));
   return g;
 }
@@ -683,7 +692,7 @@ function amarok(o) {
   add(topX([[-.925, 2.5], [.925, 2.5], [.925, 2.62], [.86, 2.69], [.55, 2.715], [-.55, 2.715], [-.86, 2.69], [-.925, 2.62]], .52, .8, paint, .01));
   add(topX([[-.9, 2.5], [.9, 2.5], [.9, 2.6], [.84, 2.668], [.5, 2.7], [-.5, 2.7], [-.84, 2.668], [-.9, 2.6]], .29, .52, black, .01));
   add(box(.9, .13, .008, null, 0, .555, 2.727, gloss));
-  for (const y of [.585, .625, .66]) add(box(.9, .006, .006, null, 0, y, 2.732, steel));
+  for (const y of [.585, .625, .66]) add(box(.894, .006, .006, null, 0, y, 2.732, steel));
   add(plane(.52, .11, mat('#ffffff', { map: plateTexture('AB 12345'), roughness: .5 }), 0, .62, 2.737));
   sides((s) => {
     add(cylZ(.046, .02, s * .7, .41, 2.7, lamp));
@@ -695,7 +704,7 @@ function amarok(o) {
   const cabSide = [[1.205, .465], [1.205, 1.295], [-.405, 1.295], [-.405, .465]];
   sides((s) => {
     add(sideExtrude(cabSide, ...xs(s, .87, .93), paint, .015));
-    for (const z of [1.17, .1, -.405]) add(box(.004, .81, .006, null, s * .932, .49, z, seam));
+    for (const z of [1.17, .1, -.405]) add(box(.004, .81, .006, null, s * .933, .49, z, seam));
     add(box(.004, .006, 1.575, null, s * .932, .5, .383, seam));
     add(box(.01, .016, 5.0, null, s * .935, 1.065, -.07, paint)); // skulderlinje langs hele bilen
     add(box(.02, .022, 1.62, null, s * .915, 1.3, .39, gloss)); // vinduslist
@@ -721,7 +730,7 @@ function amarok(o) {
     add(poly([P(.04, 1.34), P(-.33, 1.34), P(-.31, 1.775), P(.04, 1.775)], tinted, 2));
     add(poly([P(.16, 1.31, .004), P(.04, 1.31, .004), P(.04, 1.81, .004), P(.16, 1.81, .004)], glossD)); // B-stolpe
     add(poly([P(-.33, 1.31, .004), P(-.425, 1.31, .004), P(-.41, 1.81, .004), P(-.31, 1.81, .004)], paintD)); // C-stolpe
-    add(poly([P(.585, 1.775, .004), P(-.32, 1.775, .004), P(-.33, 1.81, .004), P(.56, 1.81, .004)], glossD)); // list over rutene
+    add(poly([P(.585, 1.775, .004), P(-.3, 1.775, .004), P(-.3, 1.81, .004), P(.56, 1.81, .004)], glossD)); // list over rutene (slutter ved C-stolpen)
     add(poly([P(1.2, 1.31, .003), P(1.09, 1.31, .003), P(.55, 1.785, .003), P(.62, 1.785, .003)], glossD));
     add(beam([s * .89, 1.3, 1.2], [s * .785, 1.81, .57], .06, .075, null, paint)); // A-stolpe
   });
@@ -794,7 +803,7 @@ function amarok(o) {
     add(box(.085, .025, 2.24, null, s * .885, 1.27, -1.555, gloss));
     for (const z of [-.55, -2.55]) add(box(.02, .05, .05, null, s * .85, .95, z, alu));
     add(box(.07, .65, .05, null, s * .835, .62, -2.645, paint)); // bakre stolpe
-    add(box(.13, .4, .04, null, s * .865, .84, -2.665, red));
+    add(box(.124, .4, .04, null, s * .865, .84, -2.665, red));
     add(box(.1, .07, .006, null, s * .865, .96, -2.688, lamp));
     add(box(.1, .06, .006, null, s * .865, 1.04, -2.688, amber));
     add(box(.012, .4, .09, null, s * .935, .84, -2.625, red));
@@ -804,7 +813,7 @@ function amarok(o) {
   add(box(1.72, .45, .01, null, 0, .81, -.5, liner));
   add(box(1.6, .65, .05, null, 0, .62, -2.645, paint)); // bakluke
   add(box(1.58, .45, .01, null, 0, .8, -2.616, liner));
-  add(box(1.6, .02, .06, null, 0, 1.265, -2.645, gloss));
+  add(box(1.594, .02, .06, null, 0, 1.265, -2.645, gloss));
   add(box(1.58, .004, .004, null, 0, 1.18, -2.671, seam), box(1.58, .004, .004, null, 0, .74, -2.671, seam));
   add(box(.24, .05, .02, null, 0, 1.12, -2.675, gloss)); // håndtak
   add(logo(.07, 0, 1.02, -2.672, Math.PI));
@@ -917,11 +926,11 @@ function volvo240(o) {
     for (const [z, y0] of [[.76, .32], [-.37, .32], [-1.19, .62]]) add(box(.004, .88 - y0, .006, null, X, y0, z, seam));
     for (const [z0, z1] of [[2.26, 1.86], [1.07, -.78], [-1.56, -2.27]]) {
       add(box(.016, .05, z0 - z1, null, s * .858, .52, (z0 + z1) / 2, black));
-      add(box(.018, .008, z0 - z1, null, s * .859, .562, (z0 + z1) / 2, chrome));
+      add(box(.018, .008, z0 - z1 - .004, null, s * .8605, .562, (z0 + z1) / 2, chrome));
     }
     for (const z of [-.24, -1.07]) {
       add(box(.004, .05, .19, null, X, .775, z, seam));
-      add(box(.022, .032, .15, null, s * .866, .785, z, black));
+      add(box(.02, .032, .15, null, s * .867, .785, z, black));
       add(cylX(.008, .01, s * .868, chrome, 10)).position.set(s * .868, .79, z - .09);
     }
     add(box(.008, .022, .05, null, s * .859, .63, 1.98, amber)); // sideblink
@@ -944,7 +953,7 @@ function volvo240(o) {
     add(poly([P(-.33, .88, .004), P(-.43, .88, .004), P(-.43, 1.37, .004), P(-.33, 1.37, .004)], blackD)); // B-stolpe
     add(poly([P(-1.19, .88, .004), P(-1.29, .88, .004), P(-1.29, 1.37, .004), P(-1.19, 1.37, .004)], blackD)); // C-stolpe
     add(poly([P(-2.19, .88, .004), P(-2.31, .88, .004), P(-2.31, 1.37, .004), P(-2.19, 1.37, .004)], paintD)); // D-stolpe
-    add(poly([P(.3, 1.355, .004), P(-2.31, 1.355, .004), P(-2.31, 1.37, .004), P(.26, 1.37, .004)], blackD)); // list over rutene
+    add(poly([P(.3, 1.355, .004), P(-2.19, 1.355, .004), P(-2.19, 1.37, .004), P(.26, 1.37, .004)], blackD)); // list over rutene (slutter ved D-stolpen)
     add(beam([s * .835, .89, .74], [s * .777, 1.37, .2], .05, .06, null, paint)); // A-stolpe
     add(box(.014, .016, 2.55, null, s * .79, 1.362, -1.04, chrome)); // takrenne
     // Takgrind (sort) med tre føtter.
@@ -1010,7 +1019,7 @@ function volvo240(o) {
   // ---- Interiør: dashbord, ratt (venstre), seter, bagasjerom ----
   add(box(1.62, .1, 2.9, null, 0, .32, -.75, inside));
   add(box(1.6, .26, .3, null, 0, .66, .6, inside));
-  add(box(1.6, .05, .32, null, 0, .86, .62, mat('#2a2f37', { roughness: .7 })));
+  add(box(1.596, .05, .32, null, 0, .86, .62, mat('#2a2f37', { roughness: .7 })));
   add(box(.4, .07, .12, null, .4, .87, .52, inside));
   add(plane(.34, .06, mat('#0d1418', { emissive: '#283a2a', emissiveIntensity: .5 }), .4, .9, .459, Math.PI));
   add(box(.26, .2, .02, null, 0, .62, .445, mat('#22262c', { roughness: .5 }))); // radio/klima
@@ -1199,7 +1208,7 @@ function gwagen(o) {
   add(box(1.7, .025, .05, null, 0, WS.y1 + .01, WS.z1 - .01, black)); // gummilist mot kalesjen
   sides((s) => {
     const X = s * (BW + .002);
-    for (const z of [.96, .05]) add(box(.004, .58, .006, null, X, .56, z, seam)); // dørspalter
+    for (const z of [.96, .05]) add(box(.004, .58, .006, null, X + s * .001, .56, z, seam)); // dørspalter
     add(box(.004, .006, .9, null, X, .565, .5, seam));
     add(box(.012, .014, 3.2, null, s * (BW + .006), .97, -.6, camo)); // preget linje langs siden
     for (const y of [.68, 1.0]) add(box(.03, .08, .05, null, s * (BW + .012), y, .93, gloss)); // utvendige hengsler
@@ -1209,7 +1218,7 @@ function gwagen(o) {
     const P = (z, y, out = 0) => [s * (BW + out), y, z];
     add(poly([P(.92, BELT + .03), P(.09, BELT + .03), P(.09, 1.67), P(.9, 1.67)], glass, 2));
     for (const [a, b] of [[[.93, BELT], [.91, 1.70]], [[.07, BELT], [.07, 1.70]], [[.93, 1.69], [.07, 1.69]], [[.93, BELT + .015], [.07, BELT + .015]], [[.78, BELT], [.77, 1.69]]])
-      add(beam(P(a[0], a[1], .004), P(b[0], b[1], .004), .025, .035, null, a[0] === .78 ? black : camo));
+      add(beam(P(a[0], a[1], .004), P(b[0], b[1], .004), a[0] === .78 ? .02 : .025, a[0] === .78 ? .03 : .035, null, a[0] === .78 ? black : camo));
     // Speil: svart arm fra dørhengslet, stort rektangulært speil.
     add(rod([s * (BW + .02), 1.18, .9], [s * .94, 1.24, .9], .012, black));
     add(box(.035, .2, .13, null, s * .952, 1.16, .9, black));
@@ -1278,7 +1287,7 @@ function gwagen(o) {
   const door = (pts, m) => add(poly(pts.map(([x, y]) => [x, y, DZ - .012]), m, 2));
   add(box(DX1 - DX0, BELT - .6, .02, null, (DX0 + DX1) / 2, .6, DZ - .01, camo)); // nedre stålpanel
   for (const x of [DX0, DX1]) add(box(.008, 1.86 - .6, .008, null, x, .6, DZ - .022, seam)); // dørspalter
-  add(box(DX1 - DX0, .008, .008, null, (DX0 + DX1) / 2, .6, DZ - .022, seam));
+  add(box(DX1 - DX0 + .008, .008, .008, null, (DX0 + DX1) / 2, .6, DZ - .022, seam));
   // Øvre del av døra: stålramme med plastvindu (kalesjen ligger rundt).
   for (const [a, b] of [[[DX0 + .03, BELT], [DX0 + .03, 1.84]], [[DX1 - .03, BELT], [DX1 - .03, 1.84]], [[DX0 + .03, 1.84], [DX1 - .03, 1.84]], [[DX0 + .03, BELT + .02], [DX1 - .03, BELT + .02]]])
     add(beam([a[0], a[1], DZ - .03], [b[0], b[1], DZ - .03], .05, .035, null, olive));
@@ -1294,7 +1303,7 @@ function gwagen(o) {
   add(spare, box(.12, .12, .05, null, (DX0 + DX1) / 2 - .02, .94, DZ - .055, steel));
   sides((s) => {
     const x0 = s * .7;
-    add(box(.2, .2, .02, null, x0, .46, -2.322, black)); // lyktehus i støtfangerhjørnet
+    add(box(.18, .2, .02, null, x0, .46, -2.322, black)); // lyktehus i støtfangerhjørnet
     add(cylZ(.068, .025, x0, .56, -2.335, red, 24), cylZ(.03, .02, x0 + s * .07, .63, -2.335, amber, 16));
   });
   add(topX([[-.86, -2.24], [.86, -2.24], [.86, -2.31], [.84, -2.33], [-.84, -2.33], [-.86, -2.31]], .44, .6, black, .008));
@@ -1311,7 +1320,7 @@ function gwagen(o) {
   // ---- Interiør: dashbord med håndtak, ratt (venstre), seter, benker bak ----
   add(box(1.62, .08, 3.2, null, 0, .55, -.6, inside));
   add(box(1.62, .3, .28, null, 0, .86, .8, inside));
-  add(box(1.62, .05, .3, null, 0, 1.15, .82, mat('#20231e', { roughness: .7 })));
+  add(box(1.616, .05, .3, null, 0, 1.15, .82, mat('#20231e', { roughness: .7 })));
   add(rod([-.62, 1.13, .68], [-.25, 1.13, .68], .014, gloss)); // håndtaket på passasjersiden
   add(box(.36, .12, .2, null, -.1, 1.0, .62, olive)); // samband
   for (const x of [-.4, .4]) {

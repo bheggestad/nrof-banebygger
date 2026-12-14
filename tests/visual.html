@@ -36,6 +36,8 @@ s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 33, 
 // Mikke Mus-svinger med koblet popper, og trekasse med voll mot bakveggen (stålmål på det flate partiet).
 const mk = makeItem(s, 'mickey', { x: 46, y: 44 }, { rot: 0 }), pp = makeItem(s, 'pop', { x: 47.6, y: 44.4 }, { rot: 0 });
 mk.link = pp.id; s.items.push(mk, pp);
+const mk2 = makeItem(s, 'mickey', { x: 46, y: 50 }, { rot: 0 }), pp2 = makeItem(s, 'pop', { x: 44.4, y: 50.4 }, { rot: 0 }); // popper til venstre → speilvendt
+mk2.link = pp2.id; s.items.push(mk2, pp2);
 s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 50, y: 38 }, { x: 50, y: 30 }, { x: 60, y: 30 }], trench: 2.25, bermMode: 'wall', bermShelf: 2, bermH: 4, bermTop: 1.6 });
 s.items.push(makeItem(s, 'square', { x: 55, y: 26 }, { rot: 0 }));
 store.load(s);
@@ -76,7 +78,8 @@ const CAMS = {
   kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
   utstyr: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
   trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
-  mikke: () => look([47.6, 1.5, 47.2], [46.4, 0.7, 44]),
+  mikke: () => look([47.0, 1.4, 47.0], [46.5, 0.75, 44]),
+  mikkeSpeil: () => look([45.6, 1.4, 53.0], [45.6, 0.75, 50]),
   voll: () => look([56, 7, 41], [51, 1, 31]),
   vollHjorne: () => look([54.5, 3.2, 33.5], [51, 0.6, 27]),
   bord: () => look([17.6, 1.45, 22.75], [17.55, 0.75, 21.8]),

@@ -40,7 +40,7 @@ export class View3D {
   }
 
   #init() {
-    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;

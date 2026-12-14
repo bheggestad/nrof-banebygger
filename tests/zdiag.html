@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>Blafre-skann – NROF Banebygger</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<pre id="out">Kjører …</pre>
+<script type="module">
+window.addEventListener("error", (e) => { document.getElementById("out").textContent = "FEIL " + e.message; });
+window.addEventListener("unhandledrejection", (e) => { document.getElementById("out").textContent = "FEIL " + (e.reason?.stack || e.reason); });
+// Lister flater i samme plan som overlapper med ulikt utseende, for alle objekttyper. ?gap=0.002 for å se også nesten-like plan.
+const { CATALOG } = await import('../js/core/catalog.js');
+const S = await import('../js/core/stage.js');
+const { buildObject } = await import('../js/view/models3d.js');
+const { coplanarOverlaps } = await import('./zscan.js');
+const gap = +(new URLSearchParams(location.search).get('gap') || 0.00025);
+const st = S.newStage();
+const lines = [];
+for (const [type, c] of Object.entries(CATALOG)) {
+  if (c.kind === 'line') continue;
+  const variants = c.variants ? Object.keys(c.variants).map((k) => ({ model: k })) : [{}];
+  for (const v of variants) {
+    let o;
+    try { o = { ...S.makeItem(st, type, { x: 0, y: 0 }, { rot: 0 }), ...v }; } catch (e) { lines.push(`${type}: makeItem feilet ${e.message}`); continue; }
+    let g;
+    try { g = buildObject(o); } catch (e) { lines.push(`${type}: bygging feilet ${e.message}`); continue; }
+    const hits = coplanarOverlaps(g, { gap });
+    if (hits.length) lines.push(`${type}${v.model ? '/' + v.model : ''}: ${hits.length}\n` + hits.slice(0, 12).map((h) => `   ${h.a} ↔ ${h.b} @ ${h.at.join(',')} gap ${h.gap}`).join('\n'));
+  }
+}
+document.getElementById('out').textContent = 'FERDIG\n' + (lines.join('\n') || 'ingen funn');
+</script>
+</body>
+</html>
