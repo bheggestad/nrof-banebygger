@@ -261,12 +261,22 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet .sumtable tr.ns td { color: #b3261e; }
 .sheet .map { border: 0.3mm solid #999; }
 .sheet .map svg { width: 100%; height: auto; max-height: 125mm; display: block; }
-.sheet.brief .map svg[class] { max-height: 125mm; }
-.sheet.brief.land .map svg[class] { max-height: 112mm; }
-.sheet.brief.map-page .map svg[class] { max-height: 245mm; }
-.sheet.brief.map-page.land .map svg[class] { max-height: 165mm; }
-.sheet.land .bgrid { grid-template-columns: repeat(3, 1fr); }
-.sheet .snap3d { width: 100%; max-height: 90mm; object-fit: contain; border: .3mm solid #999; }
+.sheet.brief .map svg[class] { max-height: 110mm; }
+.sheet .snap3d { width: 100%; max-height: 80mm; object-fit: contain; border: .3mm solid #999; }
+/* Egne sider med stor 2D-skisse / 3D-bilde (stående eller liggende). */
+.sheet.map-page .map svg[class] { max-height: 245mm; }
+.sheet.map-page.land .map svg[class] { max-height: 165mm; }
+.sheet.view3d-page .snap3d { max-height: 250mm; }
+.sheet.view3d-page.land .snap3d { max-height: 170mm; }
+/* Briefsiden krympes litt om nødvendig, så alt får plass på én stående side. */
+.sheet.brief.fit1 { font-size: 9.5pt; gap: 3mm; }
+.sheet.brief.fit1 .bgrid { gap: 1.5mm 4mm; }
+.sheet.brief.fit1 header h1 { font-size: 16pt; }
+.sheet.brief.fit2 { font-size: 8.5pt; gap: 2mm; }
+.sheet.brief.fit2 .bgrid { gap: 1mm 4mm; }
+.sheet.brief.fit2 header h1 { font-size: 14pt; }
+.sheet.brief.fit2 .brow strong { font-size: 7.5pt; }
+.sheet.brief.fit2 .sumtable, .sheet.brief.fit2 .ttable, .sheet.brief.fit2 .legend { font-size: 8pt; }
 .sheet .bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 5mm; }
 .sheet .brow { display: grid; gap: .5mm; border-bottom: .2mm solid #ccc; padding-bottom: 1mm; break-inside: avoid; }
 .sheet .brow strong { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .02em; color: #333; }
@@ -281,8 +291,7 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet .stable th, .sheet .stable td { border: .25mm solid #555; padding: 0 1mm; height: 8.5mm; text-align: center; }
 .sheet .stable th { height: auto; padding: 1mm; font-size: 8pt; background: #eee; }
 .sheet .stable td.nm { min-width: 45mm; text-align: left; }
-.sheet .stable td.tm { width: 20mm; }
-.sheet .stable td.sg { width: 22mm; }
+.sheet .stable td.tm { width: 24mm; }
 .sheet .key { font-size: 8.5pt; color: #333; }
 .sheet table.results th, .sheet table.results td { border: .2mm solid #999; padding: 1mm 2mm; }
 
@@ -319,6 +328,8 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
   html, body { background: #fff; height: auto; }
   #printRoot .sheet { break-after: page; padding: 0; display: block; }
   #printRoot .sheet > * { margin-bottom: 3mm; }
+  #printRoot .sheet.brief.fit1 > * { margin-bottom: 2.2mm; }
+  #printRoot .sheet.brief.fit2 > * { margin-bottom: 1.5mm; }
   #printRoot .sheet:last-child { break-after: auto; }
   #printRoot .sheet.land, #printRoot .sheet.results-sheet { page: landscape; }
   #printRoot .ttable tr, #printRoot .stable tr { break-inside: avoid; }

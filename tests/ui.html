@@ -120,12 +120,17 @@ try {
   scoreChk.checked = true; scoreChk.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .sheet.score')), 'utskrift: skåringsskjema kan legges til');
   ok(!$('dialog[open] .print-preview .ttable') && $('dialog[open] .print-preview .sheet.brief .sumtable'), 'utskrift: sammendrag alltid med, måloversikt er tilvalg');
+  const order = [...$$('dialog[open] .print-preview > .sheet')].map((s) => s.classList[1]).join(',');
+  ok(order === 'brief,map-page,score' && !$('dialog[open] .print-preview .sheet.brief .map'), 'rekkefølge: brief (uten liten skisse), 2D-skisse på egen side, skåringsskjema til slutt — ' + order);
   const orientSel = $('#printOrient');
-  ok(orientSel && [...orientSel.options].map((o) => o.value).join(',') === 'auto,portrait,landscape' && /^Auto \((stående|liggende)\)$/.test(orientSel.options[0].text), '2D-skisse: auto, stående eller liggende — ' + orientSel?.options[0].text);
+  ok(orientSel && [...orientSel.options].map((o) => o.value).join(',') === 'auto,portrait,landscape' && /^Auto \((stående|liggende)\)$/.test(orientSel.options[0].text), '2D-skissens side: auto, stående eller liggende — ' + orientSel?.options[0].text);
   orientSel.value = 'landscape'; orientSel.dispatchEvent(new w.Event('change'));
-  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief.land')), 'liggende gir liggende briefside');
-  orientSel.value = 'portrait'; orientSel.dispatchEvent(new w.Event('change'));
-  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief:not(.land)')), 'stående gir stående briefside');
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.map-page.land')) && !$('dialog[open] .print-preview .sheet.brief.land'), 'liggende skisseside, briefen er fortsatt stående');
+  const mapSel = $('#printMap'); mapSel.value = 'brief'; mapSel.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief .map')) && !$('dialog[open] .print-preview .sheet.map-page') && $('#printOrient').closest('.field').hidden, 'liten skisse på briefsiden i stedet for egen side');
+  const scO = $('#printScoreOrient'); scO.value = 'landscape'; scO.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.score.land')), 'skåringsskjema kan skrives ut liggende');
+  ok($('#print3d') || /åpne 3D/.test($('dialog[open] .print-opts').textContent), '3D-bilde kan velges (egen side eller på briefen) når 3D er lastet');
   closeModal();
 
   // 3D
@@ -134,6 +139,14 @@ try {
   click($('[data-3d="shooter"]'));
   ok(await wait(() => !$('#fpHelp').hidden), 'skytterens øye aktiveres');
   click($('[data-3d="orbit"]'));
+  // Utskrift med 3D-bilde på egen side (når 3D er lastet).
+  click($('#printBtn'));
+  const s3 = await wait(() => $('#print3d'));
+  s3.value = 'page'; s3.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.view3d-page.land img.snap3d[src^="data:image"]')) && !$('dialog[open] .print-preview .sheet.brief .snap3d'), 'utskrift: egen side med stort 3D-bilde (liggende), ikke lite bilde på briefen');
+  const o3 = $('#printOrient3d'); o3.value = 'portrait'; o3.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.view3d-page:not(.land) img.snap3d')), 'utskrift: 3D-siden kan være stående');
+  closeModal();
   click($('[data-view="2d"]'));
 
   // Admin i lokal modus

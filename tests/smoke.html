@@ -445,9 +445,14 @@ try {
     ok(full?.count === 2 && full.rifle === 2 && full.pistol === 2 && pop?.count === 1 && pop.rifle === 1 && nsr?.count === 1 && bd[bd.length - 1].ns, 'sammendrag: antall av hver måltype (papp, stål, NS) og minimum skudd per våpen', JSON.stringify(bd));
     const sh2 = scoreSheetHtml(sP), bh2 = briefHtml(sP, '<svg></svg>');
     ok(bh2.includes('sumtable') && bh2.includes('Ikke skyt') && bh2.includes('Rifle (min.)') && bh2.includes('Pistol (min.)') && sh2.includes('sumtable'), 'brief og skåringsskjema har sammendraget');
-    ok(!sh2.includes('class="z"') && sh2.includes('Tillegg (s)') && sh2.includes('Prosedyrefeil') && !/>A<|>B<|>C</.test(sh2.split('<tbody>')[0].split('stable')[1] || ''), 'skåringsskjema: bare tid, tillegg og prosedyrefeil (ikke skår per blink)');
+    const shHead = sh2.split('class="stable">')[1].split('</thead>')[0].replace(/<[^>]+>/g, '|').split('|').filter(Boolean).join(',');
+    ok(shHead === 'Skytter,Klasse,Tid (s),Tillegg (s),Totaltid (s)' && sh2.includes('Prosedyrefeil = 10 s hver, føres i tillegget'), 'skåringsskjema: tid, tillegg (prosedyrefeil føres der) og totaltid – ingen signatur eller skår per blink', shHead);
+    ok(scoreSheetHtml(sP, [], { land: true }).includes('sheet score land') && !sh2.includes('score land'), 'skåringsskjema stående eller liggende');
     ok(!bh2.includes('ttable') && briefHtml(sP, '<svg></svg>', { targets: true }).includes('ttable'), 'måloversikten er et tillegg');
-    ok(briefHtml(sP, '<svg></svg>', { land: true }).includes('sheet brief land') && !briefHtml(sP, '<svg></svg>').includes(' land'), 'baneskissen kan skrives ut liggende');
+    const PRm = await import('../js/ui/print.js');
+    ok(PRm.mapPageHtml(sP, '<svg></svg>', { land: true }).includes('sheet map-page land') && !PRm.mapPageHtml(sP, '<svg></svg>').includes(' land'), 'egen side med 2D-skisse, stående eller liggende');
+    ok(PRm.view3dPageHtml(sP, 'data:image/png;base64,x', { land: true }).includes('sheet view3d-page land'), 'egen side med stort 3D-bilde');
+    ok(!briefHtml(sP, null).includes('class="map"') && briefHtml(sP, '<svg></svg>').includes('class="map"'), 'briefsiden uten den lille skissen når skissen har egen side');
     const PR = await import('../js/ui/print.js');
     ok(PR.landscapeFor('auto', 2) && !PR.landscapeFor('auto', 0.8) && PR.landscapeFor('landscape', 0.5) && !PR.landscapeFor('portrait', 3), 'auto velger liggende for brede baner');
     ok(bh2.includes('Gjennomføring / stagebrief') && !bh2.includes('øvrige opplysninger'), 'briefpunktet heter «Gjennomføring / stagebrief»');
