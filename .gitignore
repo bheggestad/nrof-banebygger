@@ -5,3 +5,7 @@
 Thumbs.db
 desktop.ini
 *.tmp
+# Deltakerlister o.l. inneholder personopplysninger – publiseres ikke.
+*.xlsx
+*.xls
+*.csv

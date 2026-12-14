@@ -268,9 +268,16 @@ async function showPage(p) {
   if (p === 'match') view3d?.setActive(false);
 }
 
-/** Stevnesiden kan lage en ny stage for stevnet og åpne stevnets stager i byggeren. */
+/** Stevnesiden kan tegne en planlagt øvelse i byggeren og åpne stevnets stager. */
 const matchCtx = {
-  newStageFor: async (m) => { if (!(await guardDirty())) return; await showPage('editor'); await loadMatches(); newStageFlow({ match: m, skipGuard: true }); },
+  // Planlagt øvelse → «Ny stage» med navn, nummer, type, banemal og magasinkrav fra øvelsen. Lagres den, kobles den til øvelsen.
+  buildStage: async (m, slot, no) => {
+    if (!(await guardDirty())) return;
+    let facility = null;
+    if (slot.facilityId) { try { const r = (await listBanemaler(api)).find((x) => x.id === slot.facilityId); if (r) facility = await getBanemal(api, r); } catch { /* uten banemal */ } }
+    await showPage('editor'); await loadMatches();
+    newStageFlow({ match: m, slot, stageNo: no, title: slot.title, mode: slot.mode, rules: slot.rules, facility, skipGuard: true });
+  },
   openStage: async (id) => {
     if (!(await guardDirty())) return;
     try { const row = await api.getStage(id); await showPage('editor'); await loadMatches(); openFromLibrary(row, normalizeStage(row.data), { skipGuard: true }); } catch (e) { toast(e.message, 'err'); }
@@ -308,8 +315,9 @@ function facilityThumb(data) {
 /** Ny stage: navn, øvelsestype, størrelse og banetype – eller en banemal – i én dialog. opts.facility: forhåndsvalgt banemal. */
 async function newStageFlow(opts = {}) {
   if (!opts.skipGuard && !(await guardDirty())) return;
-  const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. Julestevne N3 2026 - pistolstage' });
+  const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. Julestevne N3 2026 - pistolstage', value: opts.title || '' });
   const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']].map(([v, l]) => h('option', { value: v, text: l })));
+  if (opts.mode) mode.value = opts.mode;
   const width = h('input#nsW', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   const depth = h('input#nsD', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   let layout = 'straight', facility = opts.facility || null, facs = null;
@@ -355,7 +363,9 @@ async function newStageFlow(opts = {}) {
     else { s.site.layout = layout; }
     s.site.width = W; s.site.depth = D;
     if (!facility) applySite(s);
-    store.load(s, opts.match ? withMatchFlag({ id: null, kind: 'stage', match_id: opts.match.id }) : null);
+    if (opts.stageNo) s.meta.stageNo = String(opts.stageNo);
+    if (opts.rules) for (const k of ['allMagsCarried', 'forcedMagChange']) s.rules[k] = !!opts.rules[k];
+    store.load(s, opts.match ? withMatchFlag({ id: null, kind: 'stage', match_id: opts.match.id, match_slot: opts.slot?.id || null }) : null);
     m.close();
     fitAll();
     setRightTab('stage');
@@ -367,7 +377,7 @@ async function newStageFlow(opts = {}) {
   h('div.field', {}, h('label', { text: 'Eller hent fra en banemal' }), facPick, targetsRow),
   h('p.muted.small', { text: 'Alt kan endres senere under Stage-fanen → Bane.' }),
   h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lag stage' })));
-  const m = modal(opts.match ? `Ny stage for ${opts.match.name}` : 'Ny stage', body);
+  const m = modal(opts.match ? `Ny stage for ${opts.match.name}${opts.stageNo ? ' – øvelse ' + opts.stageNo : ''}` : 'Ny stage', body);
   title.focus();
 }
 
@@ -395,10 +405,11 @@ async function save() {
   if (!store.stage.meta.title.trim()) { setRightTab('stage'); toast('Gi stagen et navn før du lagrer.', 'warn'); $('#side input')?.focus(); return; }
   saving = true;
   try {
+    const slot = d.match_slot || null;
     const row = await api.saveStage({ id: d.id, baseRevision: d.revision, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility });
     store.markSaved(docOf(row));
     saveDraft();
-    toast('Lagret (versjon ' + row.revision + ').' + (await syncMatch(row)), 'ok', 5000);
+    toast('Lagret (versjon ' + row.revision + ').' + (await syncMatch(row, slot)), 'ok', 5000);
   } catch (e) {
     if (e.code === 'CONFLICT') {
       if (await confirmBox(e.message + '\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(true);
@@ -411,7 +422,7 @@ async function saveAs(fromConflict = false) {
   const u = api.user;
   if (!can(u, 'create')) return toast('Du har ikke tilgang til å lage stager. Be administrator om tilgang.', 'warn', 6000);
   const title = h('input#saveTitle', { type: 'text', maxlength: '120', required: true, value: store.stage.meta.title || '' });
-  const inMatch = store.doc?.match_id || null;
+  const inMatch = store.doc?.match_id || null, slot = store.doc?.match_slot || null;
   let where = store.doc?.visibility === 'private' ? 'private' : 'club';
   const opts = [['club', 'Klubbibliotek', 'Alle i klubben ser den.'], ['private', 'Privat bibliotek', 'Bare du ser den. Du kan dele den med klubben senere.']];
   const pick = h('div.save-where', { role: 'radiogroup', 'aria-label': 'Hvor skal stagen lagres?' });
@@ -427,7 +438,7 @@ async function saveAs(fromConflict = false) {
       store.markSaved(docOf(row));
       saveDraft();
       m.close();
-      toast('Stagen' + (row.match_id ? ' er lagret i stevnet.' : row.visibility === 'private' ? ' er lagret i ditt private bibliotek.' : ' er lagret i klubbiblioteket.') + (await syncMatch(row)), 'ok', 5000);
+      toast('Stagen' + (row.match_id ? ' er lagret i stevnet.' : row.visibility === 'private' ? ' er lagret i ditt private bibliotek.' : ' er lagret i klubbiblioteket.') + (await syncMatch(row, slot)), 'ok', 5000);
     } catch (err) { toast(err.message, 'err', 7000); }
   } },
   fromConflict ? h('p.notice', { text: 'Din versjon lagres som en ny, egen stage. Originalen er uendret.' }) : null,
@@ -440,12 +451,12 @@ async function saveAs(fromConflict = false) {
 }
 function docOf(row) { return withMatchFlag({ id: row.id, revision: row.revision, kind: 'stage', created_by: row.created_by, title: row.title, match_id: row.match_id || null, visibility: row.visibility === 'private' ? 'private' : 'club' }); }
 /** Lagret stage i et stevne: legg den inn i stevnets øvelser (eller oppdater kopien). Gir tekst til meldingen. */
-async function syncMatch(row) {
+async function syncMatch(row, slot = null) {
   if (!row.match_id) return '';
   try {
     const { syncStageToMatch } = await import('./ui/match.js');
-    const r = await syncStageToMatch(api, row.match_id, row, store.stage);
-    return r === 'added' ? ' Lagt inn i stevnet.' : r === 'updated' ? ' Stevnets kopi er oppdatert.' : r === 'scored' ? ' Det er ført skåring på stagen – oppdater kopien fra stevnesiden.' : '';
+    const r = await syncStageToMatch(api, row.match_id, row, store.stage, slot);
+    return r === 'added' ? ' Lagt inn i stevnet.' : r === 'linked' ? ' Koblet til øvelsen i stevnet.' : r === 'updated' ? ' Stevnets kopi er oppdatert.' : r === 'scored' ? ' Det er ført skåring på stagen – oppdater kopien fra stevnesiden.' : '';
   } catch (e) { return ' (Kunne ikke oppdatere stevnet: ' + e.message + ')'; }
 }
 function validFacilityId() { const id = store.stage.facility?.id; return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null; }

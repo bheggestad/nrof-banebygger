@@ -103,10 +103,10 @@ export function scoreSheetHtml(stage, competitors = [], opts = {}) {
   const types = Math.max(1, targetBreakdown(stage).length);
   const blank = opts.rows || Math.max(6, (opts.land ? 12 : 22) - Math.ceil(types * 0.6));
   const names = competitors.length ? competitors : Array.from({ length: blank }, () => ({ name: '', cls: '' }));
-  const body = names.map((c) => `<tr><td class="nm">${esc(c.name)}</td><td>${esc(c.cls || '')}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
+  const body = names.map((c) => `<tr><td class="nm">${esc(c.name || '')}</td><td>${esc(c.cls || '')}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
   return `<article class="sheet score${opts.land ? ' land' : ''}">
-    <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage))}</p></header>
-    ${summaryHtml(stage)}
+    <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, opts.extra || []))}</p></header>
+    ${opts.noSummary ? '<p class="key">Øvelsen er ikke tegnet i banebyggeren. Før tillegg for treff, bom og NS i «Tillegg».</p>' : summaryHtml(stage)}
     <table class="stable"><thead><tr><th>Skytter</th><th>Klasse</th><th>Tid (s)</th><th>Tillegg (s)</th><th>Prosedyrefeil (s)</th><th>Totaltid (s)</th></tr></thead><tbody>${body}</tbody></table>
     <p class="key">Tillegg (6.2): B = 1 s · C = 3 s · bom = 10 s per skudd. To beste treff teller per pappskive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil: før tidstillegget i sekunder (10 s per feil). Totaltid = tid + tillegg + prosedyrefeil.${tasks.length ? ' Oppgaver: ' + esc(tasks.join(' · ')) + '.' : ''}</p>
     ${footer('NROF Banebygger')}

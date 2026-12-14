@@ -179,14 +179,46 @@ try {
   click($('#matchBtn'));
   click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));
   ok(await wait(() => $('#page-match .match-setup')), 'nytt stevne – oppsett');
-  click(btnText($('#page-match'), 'Legg til stage'));
+  click(btnText($('#page-match'), 'fra biblioteket'));
   click(await wait(() => btnText($('dialog[open]'), 'Legg til')));
-  ok(await wait(() => $$('#page-match .list-row').length === 1), 'stage lagt til stevnet');
+  ok(await wait(() => $$('#page-match .stage-row').length === 1), 'stage lagt til stevnet');
   const ta = $('#page-match textarea'); ta.value = 'Ola Nordmann; T1\nKari Nordmann; Åpen';
   click(btnText($('#page-match'), 'Legg til skyttere'));
-  ok(await wait(() => $$('#page-match .match-setup tbody tr').length === 2), 'to skyttere lagt til');
+  ok(await wait(() => $$('#page-match table.comps tbody tr').length === 2), 'to skyttere lagt til');
+
+  // Øvelser uten å tegne dem: bane, type og skytebaneleder
+  { const n = $('#page-match input[aria-label="Antall øvelser"]'); type(n, '2'); }
+  click(btnText($('#page-match'), 'Legg til øvelser'));
+  ok(await wait(() => $$('#page-match .stage-row.planned').length === 2), 'to øvelser lagt til uten å tegne dem');
+  { const row = $$('#page-match .stage-row.planned')[0];
+    ok(!!row.querySelector('select') && [...row.querySelectorAll('select')].some((s) => [...s.options].some((o) => o.value === 'pistol')) && row.querySelector('input[list="rsoList"]'), 'øvelsen har bane (banemal), type og skytebaneleder');
+    ok(btnText(row, 'Tegn i byggeren'), 'ikke tegnet øvelse har «Tegn i byggeren»');
+    type(row.querySelector('input[list="rsoList"]'), 'Per Fritekst'); }
+  ok(await wait(() => $$('#page-match .stage-row')[1]?.querySelector('input[list="rsoList"]')?.value === 'Per Fritekst'), 'skytebaneleder kan skrives inn som fritekst');
+  ok(!!$('#page-match datalist#rsoList option[value="Ola Nordmann"]'), 'skytebaneleder kan velges fra lista (medlemmer og skyttere)');
+  // Sum og kontroll for stevnet
+  const sumBox = () => $('#page-match .match-sum');
+  ok(await wait(() => sumBox()?.textContent.includes('Ingen øvelse krever at alle magasiner medbringes')), 'stevnet varsler når ingen øvelse krever at alle magasiner medbringes (2.3)');
+  ok(/Totalt\s*\d+/.test(sumBox().textContent) && sumBox().textContent.includes('er ikke tegnet ennå'), 'stevnet summerer skudd og sier hvilke øvelser som ikke er tegnet', sumBox().textContent.slice(0, 160));
+  { const c = [...$$('#page-match .stage-row.planned')[0].querySelectorAll('label.check')].find((l) => l.textContent.includes('Alle medbringes')).querySelector('input'); c.checked = true; c.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  ok(await wait(() => sumBox()?.textContent.includes('Alle magasiner skal medbringes i øvelse 2')), 'magasinkravet i en øvelse oppfyller 2.3 for stevnet');
+  // Deltakerliste (CSV med samme kolonner som lista fra påmeldingen) og ledige plasser
+  { const inp = $('#page-match input[type=file]'); const dt = new w.DataTransfer();
+    dt.items.add(new w.File(['Etternavn;Fornavn;Epost;Mobil\nHansen;Per;per@example.com;12345678\nNordmann;Ola;ola@example.com;87654321\n'], 'deltakere.csv', { type: 'text/csv' }));
+    inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  ok(await wait(() => $$('#page-match table.comps tbody tr').length === 3), 'deltakerliste importert (Ola fantes fra før)', $$('#page-match table.comps tbody tr').length);
+  ok(!$('#page-match .match-setup').textContent.includes('per@example.com') && [...$$('#page-match table.comps input')].some((i) => i.value === 'Per Hansen'), 'bare navnet tas med («Fornavn Etternavn»), ikke e-post');
+  { const sp = $('#page-match input[aria-label="Ledige plasser"]'); type(sp, '2'); }
+  ok(await wait(() => $$('#page-match table.comps tr.spare').length === 2), 'to ledige plasser lagt til');
+  ok(await wait(() => $('#page-match .match-setup').textContent.includes('øvelse 2 omvendt') && $('#page-match .match-setup').textContent.includes('øvelse 3 delt i midten')), 'ulik rekkefølge: øvelse 2 omvendt, øvelse 3 delt i midten', ($('#page-match .match-setup').textContent.match(/Rekkefølge:[^.]*\./) || [''])[0]);
   click(btnText($('#page-match'), 'Skåring'));
+  ok(await wait(() => $$('#page-match .comp').length === 3), 'skåring: ledige plasser vises ikke', $$('#page-match .comp').length);
+  { const ss = $('#page-match .score-layout select'); ss.value = ss.options[1].value; ss.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  ok(await wait(() => $$('#page-match .comp span')[0]?.textContent === 'Per Hansen'), 'skåring: øvelse 2 har skytterne i omvendt rekkefølge', $$('#page-match .comp span').map((x) => x.textContent).join(','));
   click(await wait(() => $('#page-match .comp')));
+  ok(await wait(() => $('#page-match .entry')?.textContent.includes('ikke tegnet') && $('#page-match .entry')?.textContent.includes('Tillegg for treff')), 'ikke tegnet øvelse: tillegget føres samlet');
+  { const ss = $('#page-match .score-layout select'); ss.value = ss.options[0].value; ss.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  click(await wait(() => $$('#page-match .comp').find((b) => b.textContent.includes('Ola'))));
   const time = await wait(() => $('#page-match input.time'));
   type(time, '25,5');
   const zones = $$('#page-match .zone input'); if (zones[0]) type(zones[0], '2');
@@ -218,10 +250,15 @@ try {
   ok(!!acc && btnText(acc, 'Privat')?.classList.contains('on'), 'nytt stevne er privat');
   click(btnText(acc, 'Del med medarrangører'));
   ok(await wait(() => $('#page-match .member-list')), 'deling viser liste over medlemmer (kallenavn og e-post)');
-  click(btnText($('#page-match'), 'Ny stage for stevnet'));
+  click(btnText($('#page-match'), 'Legg til øvelser'));
+  { const row = await wait(() => $('#page-match .stage-row.planned'));
+    const tIn = row.querySelector('input[aria-label="Navn på øvelsen"]'); type(tIn, 'Planlagt øvelse');
+    const mSel = [...row.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'pistol')); mSel.value = 'pistol'; mSel.dispatchEvent(new w.Event('change', { bubbles: true })); }
+  click(await wait(() => btnText($('#page-match .stage-row.planned'), 'Tegn i byggeren')));
   { const fk = await wait(() => btnText($('dialog[open]'), 'Forkast'), 2000); if (fk) click(fk); } // ulagrede endringer i byggeren
   const nsTitle = await wait(() => $('dialog[open] #nsTitle'));
-  ok(!!nsTitle && $('dialog[open]').textContent.includes('Ny stage for'), 'ny stage for stevnet åpner dialogen i byggeren');
+  ok(!!nsTitle && $('dialog[open]').textContent.includes('Ny stage for') && $('dialog[open]').textContent.includes('øvelse 1'), '«Tegn i byggeren» åpner «Ny stage» for øvelsen');
+  ok(nsTitle?.value === 'Planlagt øvelse' && $('dialog[open] #nsMode')?.value === 'pistol', 'navn og type følger med fra øvelsen', (nsTitle?.value || '') + ' / ' + $('dialog[open] #nsMode')?.value);
   ok(nsTitle?.placeholder === 'F.eks. Julestevne N3 2026 - pistolstage', 'navnefeltet har forslaget «F.eks. Julestevne N3 2026 - pistolstage»');
   ok(![...$$('dialog[open] .layout-pick:not(.fac-pick) button')].some((b) => b.textContent.includes('Ulven')), 'Ulven 11B er ikke lenger en banetype', [...$$('dialog[open] .layout-pick button')].map((b) => b.textContent).join(','));
   const facBtn7 = await wait(() => btnText($('dialog[open] .fac-pick') || document.body, 'Testanlegg 7'));
@@ -240,7 +277,8 @@ try {
   const card = await wait(() => $$('#page-match .lib-card').filter((c) => c.querySelector('.facts')?.textContent.startsWith('Privat')).pop()); // det siste (nyeste) stevnet
   if (card) click(btnText(card, 'Åpne'));
   click(await wait(() => btnText($('#page-match'), 'Oppsett')));
-  ok(await wait(() => $$('#page-match .list-row').some((x) => x.textContent.includes('🔒 Hemmelig stage'))), 'den lagrede stagen ligger i stevnets øvelser');
+  ok(await wait(() => $$('#page-match .stage-row').some((x) => x.textContent.includes('🔒 1 – Hemmelig stage'))), 'den lagrede stagen ligger i stevnets øvelser', $$('#page-match .stage-row').map((x) => x.textContent.slice(0, 40)).join(' | '));
+  ok($$('#page-match .stage-row').length === 1 && !$('#page-match .stage-row.planned'), 'stagen er koblet til øvelsen (ikke lagt til som ny)');
   click($('#builderBtn'));
   await wait(() => !$('#page-editor').hidden);
 

@@ -173,6 +173,7 @@ details.box > summary { cursor: pointer; padding: 4px 0; }
 .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .checks li { display: grid; grid-template-columns: 48px 1fr; gap: 2px 8px; padding: 7px 8px; border-radius: 6px; border-left: 4px solid #aaa; background: #f7f8f7; }
 .checks li.error { border-color: var(--err); background: #fdf1f0; } .checks li.warn { border-color: #e0a100; background: #fff9e8; } .checks li.info { border-color: #7aa7c7; }
+.checks li.ok { border-color: #2f8a57; background: #eef7ee; }
 .checks .lvl { font-weight: 700; font-size: 12px; } .checks .ref { grid-column: 2; font-size: 11.5px; color: var(--muted); }
 .checks li.clickable { cursor: pointer; } .checks li.clickable:hover { filter: brightness(.97); }
 .checks .ign { grid-column: 2; justify-self: start; font-size: 12px; padding: 0; }
@@ -229,7 +230,16 @@ table.users select { width: auto; }
 .page-head h2 { margin: 6px 0; }
 .list-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef1ee; flex-wrap: wrap; }
 .list-row > span:first-child { font-weight: 600; flex: 1; }
-.match-setup textarea { margin-top: 8px; }
+.match-setup textarea { margin-top: 8px; width: 100%; }
+.table-wrap { overflow-x: auto; }
+.stage-plan td { vertical-align: middle; }
+.stage-plan td.no { font-weight: 700; width: 2.5em; }
+.stage-plan input[type=text], .stage-plan select { width: 100%; min-width: 7em; }
+.stage-plan .mags { display: grid; gap: 2px; font-size: 12.5px; white-space: nowrap; }
+.stage-plan .actions.tight { flex-wrap: nowrap; gap: 4px; margin: 0; justify-content: flex-end; }
+.stage-plan tr.planned td { background: #fafbf8; }
+.match-sum .totals { margin-bottom: 8px; }
+.match-setup table.comps tr.spare input::placeholder { font-style: italic; }
 .score-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; margin-top: 10px; }
 .comp-list { display: grid; gap: 3px; max-height: 70vh; overflow: auto; }
 .comp { display: flex; justify-content: space-between; text-align: left; }

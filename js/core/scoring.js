@@ -5,7 +5,7 @@ export const MAX_MISS_PER_TARGET = 2; // 5.3: ikke mer enn to bom per skive
 
 /**
  * Regner ut tidstillegg for én skytter på én stage.
- * targets: fra scoringTargets(stage). entry: { time, hits: { [key]: {A,B,C} | {down} | {ns} | {notDone} }, pe, dnf, dq }
+ * targets: fra scoringTargets(stage). entry: { time, hits: { [key]: {A,B,C} | {down} | {ns} | {notDone} }, pe, extra, dnf, dq }
  */
 export function scoreEntry(targets, entry) {
   const lines = [];
@@ -50,6 +50,9 @@ export function scoreEntry(targets, entry) {
   }
   const pe = Math.max(0, Math.round(Number(entry.pe || 0)));
   if (pe) { penalty += pe * PENALTY.pe; lines.push({ key: 'pe', label: 'Prosedyrefeil', text: String(pe), sec: pe * PENALTY.pe }); }
+  // Øvelse som ikke er tegnet: tillegget for treff, bom og NS føres samlet fra skåringsskjemaet.
+  const extra = Math.max(0, Number(entry.extra || 0));
+  if (extra) { penalty += extra; lines.push({ key: 'extra', label: 'Tillegg', text: String(extra), sec: extra }); }
   const time = Number(entry.time);
   const valid = Number.isFinite(time) && time > 0 && !entry.dnf && !entry.dq;
   return { time: valid ? time : null, penalty, total: valid ? round2(time + penalty) : null, lines, dnf: !!entry.dnf, dq: !!entry.dq };

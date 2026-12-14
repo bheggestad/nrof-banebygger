@@ -906,6 +906,66 @@ try {
     store.clearSelection();
   }
 
+  // ---------- 9b. Stevneoppsett: rekkefølge, sum og kontroll, deltakerliste ----------
+  {
+    const MP = await import('../js/core/matchplan.js');
+    const L = [1, 2, 3, 4, 5, 6, 7, 8];
+    const o = (i, n) => MP.stageOrder(L, i, n).join('');
+    ok(o(0, 3) === '12345678' && o(1, 3) === '87654321' && o(2, 3) === '56781234', 'rekkefølge: øvelse 1 som lista, 2 omvendt, 3 delt i midten', [o(0, 3), o(1, 3), o(2, 3)].join(' '));
+    ok(o(3, 4) === '43218765' && MP.stageOrder(L, 2, 3, true).join('') === '12345678', 'rekkefølge: øvelse 4 omvendt av øvelse 3, og «lik rekkefølge» beholder lista', o(3, 4));
+    { const firsts = [0, 1, 2, 3, 4, 5].map((i) => MP.stageOrder(L, i, 6)[0]); ok(new Set(firsts).size === 6, 'rekkefølge: med seks øvelser starter hver øvelse med en ny skytter', firsts.join(',')); }
+    ok(MP.orderLabel(L, 1, 3) === 'omvendt' && MP.orderLabel(L, 2, 3) === 'delt i midten (fra nr. 5)', 'rekkefølgen forklares med tekst', MP.orderLabel(L, 2, 3));
+    // Sum og kontroll: én tegnet stage og én planlagt øvelse.
+    const st = S.newStage(); st.mode = 'combined';
+    st.items.push(S.makeItem(st, 'full', { x: 5, y: 5 }, { weapon: 'rifle' }), S.makeItem(st, 'full', { x: 8, y: 5 }, { weapon: 'pistol' }), S.makeItem(st, 'plate', { x: 11, y: 5 }, { weapon: 'pistol' }));
+    const built = { id: 'a', title: '1 – Test', stage: st, targets: [], minShots: 5, rso: 'Kari' };
+    const plan = { id: 'b', planned: true, title: '', mode: 'pistol', rules: {}, rso: '' };
+    let sum = MP.matchSummary([built, plan]);
+    const has = (lvl, txt) => sum.findings.some((f) => f.level === lvl && f.text.includes(txt));
+    ok(sum.rifle === 2 && sum.pistol === 3 && sum.built === 1 && sum.planned === 1, 'stevnet summerer skudd fra de tegnede øvelsene', JSON.stringify({ r: sum.rifle, p: sum.pistol }));
+    ok(has('error', 'Ingen øvelse krever at alle magasiner medbringes') && has('info', 'Øvelse 2 er ikke tegnet') && has('info', 'Mangler skytebaneleder: øvelse 2'), 'stevnet: 2.3 mangler, ikke tegnet øvelse og manglende skytebaneleder vises');
+    plan.rules = { allMagsCarried: true }; st.rules.forcedMagChange = true;
+    sum = MP.matchSummary([built, plan]);
+    ok(has('ok', 'Alle magasiner skal medbringes i øvelse 2') && has('ok', 'Tvungent magasinbytte i øvelse 1'), 'stevnet: magasinkrav fra både planlagt og tegnet øvelse teller');
+    ok(sum.findings.some((f) => f.ref === '8.1'), 'stevnet: ujevn vekting mellom rifle og pistol gir «Sjekk» (8.1)');
+    // Deltakerliste: samme kolonner som lista fra påmeldingen. Bare navnene tas med.
+    const rows = [['Etternavn', 'Fornavn', 'Epost', 'Mobil', 'Møtt'], ['Hansen', 'Per', 'per@example.com', '12345678', ''], ['Berg', 'Kari Anne', 'k@example.com', '', ''], ['', '', '', '', ''], ['hansen', 'per', '', '', '']];
+    ok(JSON.stringify(MP.participantsFromRows(rows)) === '["Per Hansen","Kari Anne Berg"]', 'deltakerliste: «Fornavn Etternavn», tomme og doble linjer hoppes over', JSON.stringify(MP.participantsFromRows(rows)));
+    ok(JSON.stringify(MP.participantsFromRows(MP.rowsFromText('Navn;Klasse\nOla Nordmann;Åpen\n'))) === '["Ola Nordmann"]', 'deltakerliste: CSV med kolonnen «Navn»');
+    // Excel (.xlsx): lag en liten arbeidsbok (zip) – én fil lagret, resten komprimert.
+    const { readXlsx } = await import('../js/core/xlsx.js');
+    const enc = new TextEncoder();
+    const deflate = async (u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const zip = async (files) => {
+      const parts = [], central = []; let off = 0;
+      for (const [name, text, compress] of files) {
+        const raw = enc.encode(text), data = compress ? await deflate(raw) : raw, nm = enc.encode(name);
+        const lh = new DataView(new ArrayBuffer(30));
+        lh.setUint32(0, 0x04034b50, true); lh.setUint16(8, compress ? 8 : 0, true); lh.setUint32(18, data.length, true); lh.setUint32(22, raw.length, true); lh.setUint16(26, nm.length, true);
+        const ch = new DataView(new ArrayBuffer(46));
+        ch.setUint32(0, 0x02014b50, true); ch.setUint16(10, compress ? 8 : 0, true); ch.setUint32(20, data.length, true); ch.setUint32(24, raw.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+        parts.push(new Uint8Array(lh.buffer), nm, data); central.push(new Uint8Array(ch.buffer), nm);
+        off += 30 + nm.length + data.length;
+      }
+      const cdSize = central.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+      return new Blob([...parts, ...central, new Uint8Array(end.buffer)]).arrayBuffer();
+    };
+    const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    const buf = await zip([
+      ['xl/workbook.xml', `<workbook ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Deltagere" sheetId="1" r:id="rId1"/></sheets></workbook>`, true],
+      ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>', false],
+      ['xl/sharedStrings.xml', `<sst ${NS}><si><t>Etternavn</t></si><si><t>Fornavn</t></si><si><t>Epost</t></si><si><t>Løken</t></si><si><r><t>Geir </t></r><r><t>Olav</t></r></si></sst>`, true],
+      ['xl/worksheets/sheet1.xml', `<worksheet ${NS}><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" t="s"><v>4</v></c><c r="C2" t="inlineStr"><is><t>g@example.com</t></is></c></row><row r="3"><c r="B3" t="inlineStr"><is><t>Ola</t></is></c><c r="D3"><v>42</v></c></row></sheetData></worksheet>`, true],
+    ]);
+    const xr = await readXlsx(buf);
+    ok(xr[1]?.[0] === 'Løken' && xr[1]?.[1] === 'Geir Olav' && xr[2]?.[1] === 'Ola' && xr[2]?.[3] === '42', 'Excel (.xlsx) leses: delte tekster, rik tekst, innebygd tekst og tall i riktig kolonne', JSON.stringify(xr));
+    ok(JSON.stringify(MP.participantsFromRows(xr)) === '["Geir Olav Løken","Ola"]', 'Excel-lista gir navnene', JSON.stringify(MP.participantsFromRows(xr)));
+    // Ikke tegnet øvelse: tillegget føres samlet.
+    const se = scoreEntry([], { time: 30, extra: 13, pe: 1 });
+    ok(se.total === 53, 'ikke tegnet øvelse: tid + samlet tillegg + prosedyrefeil', String(se.total));
+  }
+
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------
   const { CONFIG } = await import('../js/config.js');
   const { SupabaseApi, friendly } = await import('../js/data/api.js');
