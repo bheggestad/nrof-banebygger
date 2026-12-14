@@ -1062,16 +1062,15 @@ function volvo240(o) {
 
 // ---------- Bil: Mercedes G-Wagen, Forsvarets feltvogn (lang, kalesje bak), norsk skogskamuflasje ----------
 // Nominelle mål (m): lengde 4,72, bredde 1,76 over skjermbreddere, høyde 2,08 med takgrind, akselavstand 2,85.
-const GWAGEN = { L: 4.72, W: 1.76, H: 2.08, zf: 1.60, zr: -1.25, R: .40, track: .715 };
+const GWAGEN = { L: 4.9, W: 1.76, H: 2.08, zf: 1.60, zr: -1.25, R: .40, track: .715 };
 const CAMO_NO = { base: '#5e6b3f', light: '#8c9a58', sand: '#a8925e', dark: '#3a3c37' };
 /**
  * Norsk skogskamuflasje for kjøretøy: store, kantete felt i lys grønn, sand og nesten svart på oliven bunn.
  * Flisbar: hvert felt tegnes også forskjøvet en hel flis.
  */
-function camoTexture() {
-  return cachedTex('camo-no', () => canvasTex(512, 512, (x, W, H) => {
-    x.fillStyle = CAMO_NO.base; x.fillRect(0, 0, W, H);
-    const r = rng(19992);
+function drawCamo(x, W, H, C, seed) {
+    x.fillStyle = C.base; x.fillRect(0, 0, W, H);
+    const r = rng(seed);
     // Kantete felt: 4–6 hjørner, rette kanter, gjerne skrå og avlange (som malt med maske).
     const patch = (cx, cy, rad, col) => {
       const n = 4 + Math.floor(r() * 3), tilt = r() * Math.PI, stretch = 1.3 + r() * .9;
@@ -1087,21 +1086,26 @@ function camoTexture() {
         x.closePath(); x.fill();
       }
     };
-    for (let i = 0; i < 7; i++) patch(r() * W, r() * H, 70 + r() * 50, CAMO_NO.light);
-    for (let i = 0; i < 4; i++) patch(r() * W, r() * H, 48 + r() * 30, CAMO_NO.sand);
-    for (let i = 0; i < 7; i++) patch(r() * W, r() * H, 60 + r() * 45, CAMO_NO.dark);
+    for (let i = 0; i < 7; i++) patch(r() * W, r() * H, 70 + r() * 50, C.light);
+    for (let i = 0; i < 4; i++) patch(r() * W, r() * H, 48 + r() * 30, C.sand);
+    for (let i = 0; i < 7; i++) patch(r() * W, r() * H, 60 + r() * 45, C.dark);
+    return r;
+}
+function camoTexture() {
+  return cachedTex('camo-no', () => canvasTex(512, 512, (x, W, H) => {
+    const r = drawCamo(x, W, H, CAMO_NO, 19992);
     speckle(x, W, H, 2400, 5, .05, .04);
     // Litt støv og slitasje nederst i flisa gir liv uten å bryte mønsteret.
     x.fillStyle = 'rgba(120,104,78,.07)';
     for (let i = 0; i < 60; i++) { x.beginPath(); x.arc(r() * W, r() * H, 6 + r() * 18, 0, Math.PI * 2); x.fill(); }
   }, true));
 }
-/** Kalesjestoff: oliven bomullslerret med fin vev. */
+/** Kalesjestoff: kamuflasjetrykket lerret (dempede farger) med fin vev. */
 function canvasClothTexture() {
-  return cachedTex('kalesje', () => canvasTex(256, 256, (x, W, H) => {
-    x.fillStyle = '#6a744b'; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < W; i += 2) { x.fillStyle = `rgba(0,0,0,${i % 4 ? .035 : .06})`; x.fillRect(i, 0, 1, H); x.fillRect(0, i, W, 1); }
-    speckle(x, W, H, 1800, 31, .06, .05);
+  return cachedTex('kalesje-camo', () => canvasTex(512, 512, (x, W, H) => {
+    drawCamo(x, W, H, { base: '#5d6741', light: '#7c8853', sand: '#8f8259', dark: '#3c4034' }, 23090);
+    for (let i = 0; i < W; i += 2) { x.fillStyle = `rgba(0,0,0,${i % 4 ? .03 : .055})`; x.fillRect(i, 0, 1, H); x.fillRect(0, i, W, 1); }
+    speckle(x, W, H, 3000, 31, .06, .05);
   }, true));
 }
 /** Militært kjennemerke: gul plate med svarte tall. */
@@ -1148,6 +1152,8 @@ function gwagen(o) {
   const steel = mat('#2f3430', { roughness: .65, metalness: .3 });
   const olive = mat('#4d5636', { roughness: .85 });
   const rimM = mat('#5b6640', { roughness: .7, metalness: .15 });
+  const tireProf = [[.205, -.1], [.3, -.11], [.36, -.108], [.388, -.094], [.4, -.06], [.4, .06], [.388, .094], [.36, .108], [.3, .11], [.205, .1]];
+  const tireMat = mat('#ffffff', { roughness: .93, map: treadTexture(), bumpMap: treadTexture(), bumpScale: 2 });
   const liner = mat('#1c1e1b', { roughness: .95 });
   const inside = mat('#2d3129', { roughness: .9 });
   const seatM = mat('#3b4233', { roughness: .95 });
@@ -1230,11 +1236,9 @@ function gwagen(o) {
     // Snørekroker langs underkanten av kalesjen.
     for (let z = -.05; z > -2.2; z -= .19) add(box(.018, .03, .03, null, s * (BW + .012), BELT - .03, z, steel));
   });
-  // Bakre kalesjeduk, sammenrullet øverst, med stropper.
-  add(box(1.62, .02, .02, null, 0, BELT + .02, -2.245, clothDark));
-  add(cylX(.055, 1.62, 0, cloth, 16)).position.set(0, 1.82, -2.26);
-  for (const x of [-.55, .55]) add(box(.04, .16, .012, null, x, 1.75, -2.322, clothDark));
-  add(poly([[-.8, BELT + .03, -2.242], [.8, BELT + .03, -2.242], [.8, 1.76, -2.242], [-.8, 1.76, -2.242]], mat('#2a2e24', { roughness: 1, side: DS }))); // innsyn bak
+  // Bakre kalesjeduk: fald nederst og ved hjørnene.
+  add(box(1.66, .03, .012, null, 0, BELT + .005, -2.246, clothDark));
+  for (const x of [-.82, .82]) add(box(.03, 1.9 - BELT - .04, .012, null, x, BELT + .02, -2.246, clothDark));
 
   // ---- Takgrind: rørramme over hele kalesjen ----
   const rack = mat('#5a6540', { roughness: .6, metalness: .3 });
@@ -1244,21 +1248,23 @@ function gwagen(o) {
   });
   for (const z of [.86, .3, -.25, -.8, -1.35, -1.9, -2.18]) add(rod([-.74, 2.06, z], [.74, 2.06, z], .013, rack));
   add(box(.1, .06, .08, null, .62, 2.07, .8, black)); // lampe/feste foran på grinden
+  add(box(.08, .1, .08, null, -.7, 1.98, .78, black), rod([-.7, 2.08, .78], [-.7, 3.2, .76], .006, gloss)); // piskantenne
 
   // ---- Front: grill med vannrette ribber og stjerne, runde lykter, gult skilt ----
   const FZ = 2.2;
   add(fx([[-.42, .66], [.42, .66], [.42, 1.0], [-.42, 1.0]], FZ, FZ + .015, black, .004));
-  for (let i = 0; i < 6; i++) add(box(.8, .024, .02, null, 0, .68 + i * .054, FZ + .02, camo));
+  for (let i = 0; i < 6; i++) add(box(.8, .024, .02, null, 0, .68 + i * .054, FZ + .02, gloss));
   const star = new THREE.Group();
   star.add(new THREE.Mesh(new THREE.TorusGeometry(.06, .008, 8, 28), black));
   for (const a of [90, 210, 330]) { const sp = box(.01, .06, .008, null, 0, 0, 0, black); sp.position.set(Math.cos(a * DEG) * .03, Math.sin(a * DEG) * .03 - .03, 0); sp.rotation.z = (a - 90) * DEG; star.add(sp); }
   star.position.set(0, .84, FZ + .04); add(star);
   add(plane(.34, .1, mat('#ffffff', { map: militaryPlateTexture('19992'), roughness: .5 }), -.2, .78, FZ + .045));
   sides((s) => {
-    add(cylZ(.105, .03, s * .6, .86, FZ + .01, black, 28)); // lyktesokkel
-    add(cylZ(.088, .02, s * .6, .86, FZ + .025, lamp, 28));
-    add(at(new THREE.Mesh(new THREE.TorusGeometry(.095, .012, 8, 28), camo), s * .6, .86, FZ + .035));
-    add(poly(Array.from({ length: 14 }, (_, i) => [s * .6 + Math.cos(i * Math.PI / 7) * .088, .86 + Math.sin(i * Math.PI / 7) * .088, FZ + .038]), lens, 2));
+    add(box(.31, .32, .05, null, s * .62, .7, FZ - .005, black)); // kantete, svart lyktehus foran på skjermen
+    add(cylZ(.105, .03, s * .6, .86, FZ + .03, gloss, 28)); // lyktesokkel
+    add(cylZ(.088, .02, s * .6, .86, FZ + .045, lamp, 28));
+    add(at(new THREE.Mesh(new THREE.TorusGeometry(.095, .014, 8, 28), gloss), s * .6, .86, FZ + .055));
+    add(poly(Array.from({ length: 14 }, (_, i) => [s * .6 + Math.cos(i * Math.PI / 7) * .088, .86 + Math.sin(i * Math.PI / 7) * .088, FZ + .058]), lens, 2));
   });
   // Støtfanger: kraftig stålprofil med slepeklo i midten og slepekroker.
   add(topX([[-.86, FZ], [.86, FZ], [.86, FZ + .12], [.84, FZ + .14], [-.84, FZ + .14], [-.86, FZ + .12]], .44, .62, black, .008));
@@ -1267,23 +1273,40 @@ function gwagen(o) {
   for (const x of [-.48, .48]) add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .013, 8, 18).rotateY(Math.PI / 2), steel), x, .48, FZ + .17));
   add(beam([0, .44, FZ], [0, .32, 1.8], 1.1, .02, null, steel)); // understellsbeskyttelse
 
-  // ---- Bak: baklem (lasteplan), lykter nede i hjørnene, støtfanger med slepekrok, kannebrakett ----
-  add(box(1.6, .006, .006, null, 0, .62, -2.243, seam), box(1.6, .006, .006, null, 0, BELT - .03, -2.243, seam));
-  for (const x of [-.8, .8]) add(box(.006, .52, .006, null, x, .62, -2.243, seam));
-  for (const x of [-.5, .5]) add(box(.08, .03, .03, null, x, 1.04, -2.255, steel)); // baklemlåser
+  // ---- Bak: sidehengslet bakdør (hengsler på høyre side) med vindu og reservehjul, runde baklys ----
+  const DX0 = -.8, DX1 = .38, DZ = -2.245; // døra: fra høyre hjørne (−x) til kannebraketten
+  const door = (pts, m) => add(poly(pts.map(([x, y]) => [x, y, DZ - .012]), m, 2));
+  add(box(DX1 - DX0, BELT - .6, .02, null, (DX0 + DX1) / 2, .6, DZ - .01, camo)); // nedre stålpanel
+  for (const x of [DX0, DX1]) add(box(.008, 1.86 - .6, .008, null, x, .6, DZ - .022, seam)); // dørspalter
+  add(box(DX1 - DX0, .008, .008, null, (DX0 + DX1) / 2, .6, DZ - .022, seam));
+  // Øvre del av døra: stålramme med plastvindu (kalesjen ligger rundt).
+  for (const [a, b] of [[[DX0 + .03, BELT], [DX0 + .03, 1.84]], [[DX1 - .03, BELT], [DX1 - .03, 1.84]], [[DX0 + .03, 1.84], [DX1 - .03, 1.84]], [[DX0 + .03, BELT + .02], [DX1 - .03, BELT + .02]]])
+    add(beam([a[0], a[1], DZ - .03], [b[0], b[1], DZ - .03], .05, .035, null, olive));
+  door([[DX0 + .1, 1.36], [DX1 - .1, 1.36], [DX1 - .1, 1.78], [DX0 + .1, 1.78]], vinyl);
+  for (const y of [.72, 1.62]) add(box(.05, .1, .04, null, DX0 - .02, y, DZ - .03, gloss)); // hengsler
+  add(box(.14, .035, .03, null, DX1 - .13, 1.0, DZ - .035, black)); // dørhåndtak
+  // Reservehjul på døra, festet med brakett og mutter.
+  const spare = new THREE.Group();
+  const sTire = lathe(tireProf, null, 44, tireMat); sTire.rotation.x = Math.PI / 2; spare.add(sTire);
+  spare.add(cylZ(.2, .1, 0, 0, 0, rimM, 32), cylZ(.2, .012, 0, 0, -.07, rimM, 32), cylZ(.15, .012, 0, 0, -.08, rimM, 28), cylZ(.05, .05, 0, 0, -.1, steel, 16));
+  for (let i = 0; i < 8; i++) { const a = (i * 45 + 22.5) * DEG; spare.add(cylZ(.018, .006, Math.cos(a) * .12, Math.sin(a) * .12, -.087, mat('#20241a', { roughness: .8 }), 12)); }
+  spare.position.set((DX0 + DX1) / 2 - .02, 1.0, DZ - .16);
+  add(spare, box(.12, .12, .05, null, (DX0 + DX1) / 2 - .02, .94, DZ - .055, steel));
   sides((s) => {
     const x0 = s * .7;
-    for (const [y0, y1, m] of [[.66, .74, red], [.6, .66, amber], [.54, .6, red]]) add(box(.16, y1 - y0 - .006, .02, null, x0, y0, -2.33, m));
-    add(box(.18, .23, .01, null, x0, .53, -2.322, black));
+    add(box(.2, .2, .02, null, x0, .46, -2.322, black)); // lyktehus i støtfangerhjørnet
+    add(cylZ(.068, .025, x0, .56, -2.335, red, 24), cylZ(.03, .02, x0 + s * .07, .63, -2.335, amber, 16));
   });
   add(topX([[-.86, -2.24], [.86, -2.24], [.86, -2.31], [.84, -2.33], [-.84, -2.33], [-.86, -2.31]], .44, .6, black, .008));
   add(box(.12, .08, .08, null, 0, .4, -2.36, steel)); // slepekrok (militær)
   add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .012, 8, 18), steel), 0, .44, -2.4));
-  add(plane(.34, .1, mat('#ffffff', { map: militaryPlateTexture('19992'), roughness: .5 }), -.35, .68, -2.334, Math.PI));
-  // Kannebrakett med jerrykanne på venstre bakre hjørne (som på bildet).
-  add(box(.36, .05, .1, null, .62, .64, -2.29, steel)); // brakett
+  // Kannebrakett med jerrykanne på venstre bakre hjørne; det gule skiltet sitter på braketten (som på bildet).
+  add(box(.38, .05, .2, null, .62, .64, -2.34, steel)); // brakett
   add(box(.32, .46, .16, null, .62, .69, -2.33, olive), box(.2, .04, .05, null, .62, 1.15, -2.33, olive)); // kanne med håndtak
-  add(box(.34, .03, .18, null, .62, .9, -2.33, steel)); // spennbånd
+  for (const x of [.45, .79]) add(box(.02, .5, .2, null, x, .64, -2.34, steel)); // sidevanger
+  add(box(.38, .18, .02, null, .62, .66, -2.43, steel)); // skilteplate
+  add(plane(.34, .1, mat('#ffffff', { map: militaryPlateTexture('19992'), roughness: .5 }), .62, .7, -2.442, Math.PI));
+  add(box(.08, .03, .04, null, .62, .83, -2.44, black)); // skiltlys
 
   // ---- Interiør: dashbord med håndtak, ratt (venstre), seter, benker bak ----
   add(box(1.62, .08, 3.2, null, 0, .55, -.6, inside));
@@ -1321,8 +1344,6 @@ function gwagen(o) {
   add(rod([-.6, .46, zf + .25], [.6, .46, zf + .25], .02, steel)); // styrestag
 
   // ---- Hjul: 7.50 R16 terrengdekk på grønne militære stålfelger ----
-  const tireProf = [[.205, -.1], [.3, -.11], [.36, -.108], [.388, -.094], [.4, -.06], [.4, .06], [.388, .094], [.36, .108], [.3, .11], [.205, .1]];
-  const tireMat = mat('#ffffff', { roughness: .93, map: treadTexture(), bumpMap: treadTexture(), bumpScale: 2 });
   const rimD = mat('#56603c', { roughness: .7, metalness: .15, side: DS });
   for (const zc of [zf, zr]) sides((s) => {
     const wg = new THREE.Group();
@@ -1339,6 +1360,7 @@ function gwagen(o) {
     if (s < 0) wg.scale.x = -1;
   });
   boxProjectUV(g, [camo]);
+  boxProjectUV(g, [cloth], 1 / 2.6);
   g.scale.set(w / GWAGEN.W, h / GWAGEN.H, d / GWAGEN.L);
   return g;
 }
