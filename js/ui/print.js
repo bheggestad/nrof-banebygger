@@ -103,7 +103,7 @@ export function scoreSheetHtml(stage, competitors = [], opts = {}) {
   const types = Math.max(1, targetBreakdown(stage).length);
   const blank = opts.rows || Math.max(6, (opts.land ? 12 : 22) - Math.ceil(types * 0.6));
   const names = competitors.length ? competitors : Array.from({ length: blank }, () => ({ name: '', cls: '' }));
-  const body = names.map((c) => `<tr><td class="nm">${esc(c.name || '')}</td><td>${esc(c.cls || '')}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
+  const body = names.map((c) => `<tr><td class="nm">${esc(c.name || '')}</td><td class="cls">${c.cls ? esc(c.cls) : '<span class="cls-opt">T1 · T2 · Åpen</span>'}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
   return `<article class="sheet score${opts.land ? ' land' : ''}">
     <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, opts.extra || []))}</p></header>
     ${opts.noSummary ? '<p class="key">Øvelsen er ikke tegnet i banebyggeren. Før tillegg for treff, bom og NS i «Tillegg».</p>' : summaryHtml(stage)}

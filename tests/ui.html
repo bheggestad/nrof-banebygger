@@ -86,6 +86,9 @@ try {
   // Bibliotek
   click($('#libBtn'));
   ok(await wait(() => $$('dialog[open] .lib-card').length >= 1), 'biblioteket viser lagret stage');
+  { const card = $$('dialog[open] .lib-card')[0]; const b = btnText(card, 'Bytt eier');
+    ok(!!b, 'administrator har «Bytt eier» på stagene i klubbiblioteket');
+    if (b) { click(b); const sel = await wait(() => $$('dialog[open]').pop()?.querySelector('#ownerSel')); ok(!!sel && sel.options.length >= 1 && sel.value, '«Bytt eier» viser medlemmene, med nåværende eier valgt', sel?.options[0]?.text); click($$('dialog[open]').pop().querySelector('header button')); } }
   ok([...$$('dialog[open] .tabs button')].map((b) => b.textContent.replace(/ \(\d+\)$/, '')).join(',') === 'Klubbibliotek,Privat bibliotek,Banemalbibliotek,Arkiv', 'biblioteket har klubbibliotek, privat bibliotek, banemalbibliotek og arkiv');
   click(btnText($('dialog[open]'), 'Dupliser'));
   ok(await wait(() => $('#docTitle').textContent.includes('(kopi)')), 'dupliser åpner kopi');
@@ -185,6 +188,8 @@ try {
   const ta = $('#page-match textarea'); ta.value = 'Ola Nordmann; T1\nKari Nordmann; Åpen';
   click(btnText($('#page-match'), 'Legg til skyttere'));
   ok(await wait(() => $$('#page-match table.comps tbody tr').length === 2), 'to skyttere lagt til');
+  { const cls = $$('#page-match table.comps select').map((s) => s.value);
+    ok(cls[0] === 'T1' && cls[1] === 'Åpen' && [...$('#page-match table.comps select').options].map((o) => o.text).join(',') === '–,T1,T2,Åpen', 'klasse: T1, T2 eller Åpen (eller ikke satt ennå)', cls.join(',')); }
 
   // Øvelser uten å tegne dem: bane, type og skytebaneleder
   { const n = $('#page-match input[aria-label="Antall øvelser"]'); type(n, '2'); }
@@ -217,6 +222,7 @@ try {
   ok(await wait(() => $$('#page-match .comp span')[0]?.textContent === 'Per Hansen'), 'skåring: øvelse 2 har skytterne i omvendt rekkefølge', $$('#page-match .comp span').map((x) => x.textContent).join(','));
   click(await wait(() => $('#page-match .comp')));
   ok(await wait(() => $('#page-match .entry')?.textContent.includes('ikke tegnet') && $('#page-match .entry')?.textContent.includes('Tillegg for treff')), 'ikke tegnet øvelse: tillegget føres samlet');
+  { const cs = $('#page-match .entry select[aria-label="Klasse"]'); ok(!!cs && cs.value === '', 'klassen kan settes i skåringen (ikke satt for importerte skyttere)'); }
   { const ss = $('#page-match .score-layout select'); ss.value = ss.options[0].value; ss.dispatchEvent(new w.Event('change', { bubbles: true })); }
   click(await wait(() => $$('#page-match .comp').find((b) => b.textContent.includes('Ola'))));
   const time = await wait(() => $('#page-match input.time'));
@@ -276,7 +282,7 @@ try {
   click($('#matchBtn'));
   const card = await wait(() => $$('#page-match .lib-card').filter((c) => c.querySelector('.facts')?.textContent.startsWith('Privat')).pop()); // det siste (nyeste) stevnet
   if (card) click(btnText(card, 'Åpne'));
-  click(await wait(() => btnText($('#page-match'), 'Oppsett')));
+  ok(await wait(() => $('#page-match .tab.on')?.textContent === 'Oppsett' && $('#page-match .match-setup')), '«Åpne» på et stevne går til Oppsett');
   ok(await wait(() => $$('#page-match .stage-row').some((x) => x.textContent.includes('🔒 1 – Hemmelig stage'))), 'den lagrede stagen ligger i stevnets øvelser', $$('#page-match .stage-row').map((x) => x.textContent.slice(0, 40)).join(' | '));
   ok($$('#page-match .stage-row').length === 1 && !$('#page-match .stage-row.planned'), 'stagen er koblet til øvelsen (ikke lagt til som ny)');
   click($('#builderBtn'));

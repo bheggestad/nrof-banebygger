@@ -664,7 +664,10 @@ begin
   end if;
 
   new.id := old.id;
-  new.created_by := old.created_by;
+  -- Eieren endres bare av administrator, via public.set_stage_owner().
+  if not (coalesce(current_setting('nrof.eierbytte', true), '') = 'on' and public.is_admin()) then
+    new.created_by := old.created_by;
+  end if;
   new.created_at := old.created_at;
   if content_changed then
     insert into public.stage_revisions (stage_id, revision, data, title, saved_at, saved_by)
@@ -680,6 +683,32 @@ begin
   end if;
   return new;
 end $$;
+
+-- Administrator kan gi en stage ny eier (f.eks. stager flyttet over fra den gamle banebyggeren).
+-- Private stager og stager i stevner man ikke ser, kan ikke få ny eier.
+create or replace function public.set_stage_owner(p_stage uuid, p_owner uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare n integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Bare administrator kan bytte eier.';
+  end if;
+  if not exists (select 1 from public.profiles where id = p_owner and active) then
+    raise exception 'Fant ikke medlemmet, eller medlemmet er sperret.';
+  end if;
+  if exists (select 1 from public.stages where id = p_stage and visibility = 'private') then
+    raise exception 'Private stager kan ikke få ny eier.';
+  end if;
+  perform set_config('nrof.eierbytte', 'on', true);
+  update public.stages set created_by = p_owner where id = p_stage and public.stage_visible(match_id);
+  get diagnostics n = row_count;
+  perform set_config('nrof.eierbytte', 'off', true);
+  if n = 0 then
+    raise exception 'Finner ikke stagen.';
+  end if;
+end $$;
+revoke all on function public.set_stage_owner(uuid, uuid) from public, anon;
+grant execute on function public.set_stage_owner(uuid, uuid) to authenticated;
 
 -- Private stager ser bare eieren (heller ikke administrator).
 drop policy if exists stages_select on public.stages;

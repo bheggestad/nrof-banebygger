@@ -104,6 +104,12 @@ class SupabaseApi {
   async archiveStage(id, archived) { const { error } = await this.sb.from('stages').update({ archived }).eq('id', id); if (error) throw friendly(error); }
   /** Klubbibliotek ('club') eller privat bibliotek ('private'). Bare eieren kan endre det. */
   async setVisibility(id, visibility) { const { error } = await this.sb.from('stages').update({ visibility }).eq('id', id); if (error) throw friendly(error); }
+  /** Bare administrator: gi stagen en ny eier (f.eks. stager flyttet over fra den gamle banebyggeren). */
+  async setStageOwner(id, owner) {
+    const { error } = await this.sb.rpc('set_stage_owner', { p_stage: id, p_owner: owner });
+    if (error?.code === 'PGRST202' || /set_stage_owner/.test(error?.message || '')) throw new Error('Databasen må oppdateres først: kjør supabase/oppdatering-2026-12-eier.sql i Supabase (SQL Editor).');
+    if (error) throw friendly(error);
+  }
   async deleteStage(id) { const { error } = await this.sb.from('stages').delete().eq('id', id); if (error) throw friendly(error); }
   async revisions(id) { const { data, error } = await this.sb.from('stage_revisions').select('revision, saved_at, saved_by').eq('stage_id', id).order('revision', { ascending: false }); if (error) throw friendly(error); return data; }
   async getRevision(id, revision) { const { data, error } = await this.sb.from('stage_revisions').select('data').eq('stage_id', id).eq('revision', revision).single(); if (error) throw friendly(error); return data.data; }
@@ -194,6 +200,13 @@ class LocalApi {
   async archiveStage(id, archived) { const db = this.#db(); const r = this.#table(db, 'stages').find((s) => s.id === id); if (r) r.archived = archived; this.#save(db); }
   async setVisibility(id, visibility) { const db = this.#db(); const r = this.#table(db, 'stages').find((s) => s.id === id); if (r) { if (r.match_id && visibility === 'private') throw new Error('Stager i et stevne kan ikke være private.'); r.visibility = visibility; } this.#save(db); }
   async deleteStage(id) { const db = this.#db(); db.stages = this.#table(db, 'stages').filter((s) => s.id !== id); this.#save(db); }
+  async setStageOwner(id, owner) {
+    if (this.user.role !== 'admin') throw new Error('Bare administrator kan bytte eier.');
+    const db = this.#db(), r = this.#table(db, 'stages').find((s) => s.id === id);
+    if (!r) throw new Error('Finner ikke stagen.');
+    if (r.visibility === 'private') throw new Error('Private stager kan ikke få ny eier.');
+    r.created_by = owner; this.#save(db);
+  }
   async revisions(id) { return this.#table(this.#db(), 'revisions').filter((r) => r.stage_id === id).map(({ data, ...r }) => r).sort((a, b) => b.revision - a.revision); }
   async getRevision(id, rev) { return this.#table(this.#db(), 'revisions').find((r) => r.stage_id === id && r.revision === rev)?.data; }
 

@@ -89,6 +89,26 @@ export async function openLibrary(ctx, startTab = 'club') {
     if (tab === 'archive') for (const f of facsArchived.filter((f) => !q || [f.name, f.site_name, f.range_name].join(' ').toLowerCase().includes(q))) list.append(facCard(f));
   };
 
+  /** Bare administrator: velg hvem som skal stå som eier av stagen. */
+  const changeOwner = async (r) => {
+    let people;
+    try { people = await api.members(); } catch (e) { return toast(e.message, 'err'); }
+    const sel = h('select#ownerSel', {}, ...people.slice().sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, 'nb')).map((p) => h('option', { value: p.id, text: `${p.full_name || '(uten kallenavn)'} · ${p.email}` })));
+    if (!people.some((p) => p.id === r.created_by)) sel.prepend(h('option', { value: r.created_by || '', text: api.name(r.created_by) + ' (nåværende)' }));
+    sel.value = r.created_by || '';
+    const body = h('form.pad', { onsubmit: async (e) => {
+      e.preventDefault();
+      if (sel.value === r.created_by) return dm.close();
+      try { await api.setStageOwner(r.id, sel.value); dm.close(); toast(`«${r.title}» eies nå av ${people.find((p) => p.id === sel.value)?.full_name || 'det valgte medlemmet'}.`, 'ok'); await load(); }
+      catch (err) { toast(err.message, 'err', 8000); }
+    } },
+    h('p', { text: `Hvem skal stå som eier av «${r.title || 'Uten navn'}»?` }),
+    h('div.field', {}, h('label', { for: 'ownerSel', text: 'Eier' }), sel),
+    h('p.muted.small', { text: 'Eieren står oppført på stagen og kan endre og arkivere den, og flytte den til sitt private bibliotek. Historikken beholdes.' }),
+    h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Bytt eier' })));
+    const dm = modal('Bytt eier', body);
+  };
+
   const card = (r) => {
     const s = r.summary || {};
     const actions = h('div.actions');
@@ -102,6 +122,7 @@ export async function openLibrary(ctx, startTab = 'club') {
         if (isPrivate(r)) btn('Del i klubbiblioteket', () => act(() => api.setVisibility(r.id, 'club'), 'Stagen er nå i klubbiblioteket.'));
         else btn('Flytt til privat bibliotek', async () => { if (await confirmBox(`Flytte «${r.title}» til ditt private bibliotek? Da ser bare du den.`, 'Flytt')) await act(() => api.setVisibility(r.id, 'private'), 'Stagen er nå i ditt private bibliotek.'); });
       }
+      if (user.role === 'admin' && !isPrivate(r)) btn('Bytt eier', () => changeOwner(r));
       if (can(user, 'archive', r)) btn('Arkiver', async () => { if (await confirmBox(`Arkivere «${r.title}»? Den kan gjenopprettes fra Arkiv.`, 'Arkiver')) { await act(() => api.archiveStage(r.id, true)); } }, '.danger');
     } else {
       if (can(user, 'archive', r)) btn('Gjenopprett', () => act(() => api.archiveStage(r.id, false)));

@@ -14,7 +14,15 @@ import { uid } from '../core/geometry.js';
 import { scoreSheetHtml, doPrint } from './print.js';
 import { isMember, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
 
-const CLASSES = ['Åpen', 'T1', 'T2', 'Dame', 'Veteran', 'Junior'];
+// Klasse settes på stevnedagen, når man ser hvilke våpen skytteren har med. Tom til da.
+const CLASSES = ['T1', 'T2', 'Åpen'];
+/** Nedtrekksliste for klasse (beholder en gammel klasse som ikke er i lista). */
+const classSelect = (c, disabled, onChange) => {
+  const s = h('select', { disabled, 'aria-label': 'Klasse' }, h('option', { value: '', text: '–' }), ...[...CLASSES, ...(c.cls && !CLASSES.includes(c.cls) ? [c.cls] : [])].map((k) => h('option', { value: k, text: k })));
+  s.value = c.cls || '';
+  s.addEventListener('change', () => { c.cls = s.value; onChange(); });
+  return s;
+};
 const MODES = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']];
 const MODE_NAME = Object.fromEntries(MODES);
 
@@ -58,7 +66,7 @@ export async function renderMatches(host, api, ctx = {}) {
     const lock = isReleased(r) ? '' : '🔒 ';
     list.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: lock + r.name }), h('p.facts', { text: accessText(r) }),
       h('p.muted.small', { text: [dmy(r.match_date), r.created_by === user.id ? 'opprettet av deg' : 'opprettet av ' + api.name(r.created_by), 'endret ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') })),
-      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'score', ctx) }))));
+      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'setup', ctx) }))));
   }
   host.replaceChildren(h('div.page-inner', {},
     h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: async () => {
@@ -69,7 +77,7 @@ export async function renderMatches(host, api, ctx = {}) {
     rows.length ? list : h('p.muted', { text: 'Ingen stevner ennå.' })));
 }
 
-async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
+async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   const user = api.user;
   let m, entries, members = [], lib = [], facs = [];
   try { [m, entries, members, lib, facs] = await Promise.all([api.getMatch(id), api.entries(id), api.members().catch(() => []), api.listStages().catch(() => []), listBanemaler(api).catch(() => [])]); } catch (e) { toast(e.message, 'err'); return; }
@@ -222,9 +230,7 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
     m.competitors.forEach((c, i) => {
       const nm = h('input', { type: 'text', value: c.name || '', maxlength: '80', disabled: !mayRun, placeholder: 'Ledig plass' });
       nm.addEventListener('change', () => { c.name = nm.value.trim(); saveMatch(); render(); });
-      const cl = h('select', { disabled: !mayRun }, ...CLASSES.map((k) => h('option', { value: k, text: k })));
-      cl.value = c.cls || 'Åpen';
-      cl.addEventListener('change', () => { c.cls = cl.value; saveMatch(); });
+      const cl = classSelect(c, !mayRun, saveMatch);
       const sq = h('input', { type: 'text', value: c.squad || '', maxlength: '10', size: '4', disabled: !mayRun, placeholder: 'Lag' });
       sq.addEventListener('change', () => { c.squad = sq.value.trim(); saveMatch(); });
       tb.append(h('tr' + (c.name ? '' : '.spare'), {}, h('td', { text: String(i + 1) }), h('td', {}, nm), h('td', {}, cl), h('td', {}, sq),
@@ -237,7 +243,7 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
     if (mayRun) {
       const add = h('textarea', { rows: 3, placeholder: 'Ett navn per linje. «Navn; klasse; lag» går også.' });
       cp.append(h('details.box', {}, h('summary', { text: 'Skriv eller lim inn navn' }), add, h('button', { type: 'button', text: '+ Legg til skyttere', onclick: () => {
-        const list = add.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const [n, c, s] = l.split(/[;\t]/).map((x) => (x || '').trim()); return { name: n.slice(0, 80), cls: CLASSES.includes(c) ? c : 'Åpen', squad: (s || '').slice(0, 10) }; });
+        const list = add.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => { const [n, c, s] = l.split(/[;\t]/).map((x) => (x || '').trim()); return { name: n.slice(0, 80), cls: CLASSES.find((k) => k.toLowerCase() === (c || '').toLowerCase()) || '', squad: (s || '').slice(0, 10) }; });
         if (list.length) addCompetitors(list);
       } })));
     }
@@ -253,7 +259,7 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
     const have = new Set(m.competitors.map((c) => String(c.name || '').trim().toLowerCase()).filter(Boolean));
     const fresh = list.filter((c) => c.name && !have.has(c.name.toLowerCase()) && have.add(c.name.toLowerCase()));
     const filled = m.competitors.filter((c) => String(c.name || '').trim()), spare = m.competitors.filter((c) => !String(c.name || '').trim());
-    m.competitors = [...filled, ...fresh.map((c) => ({ id: uid('c'), cls: 'Åpen', squad: '', ...c })), ...spare];
+    m.competitors = [...filled, ...fresh.map((c) => ({ id: uid('c'), cls: '', squad: '', ...c })), ...spare];
     saveMatch(); render();
     return { added: fresh.length, skipped: list.length - fresh.length };
   };
@@ -273,7 +279,7 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
   const setSpare = (want) => {
     want = Math.max(0, Math.min(50, Math.round(want || 0)));
     let spare = m.competitors.filter((c) => !String(c.name || '').trim());
-    while (spare.length < want) { const c = { id: uid('c'), name: '', cls: 'Åpen', squad: '' }; m.competitors.push(c); spare.push(c); }
+    while (spare.length < want) { const c = { id: uid('c'), name: '', cls: '', squad: '' }; m.competitors.push(c); spare.push(c); }
     for (let k = m.competitors.length - 1; k >= 0 && spare.length > want; k--) {
       const c = m.competitors[k];
       if (!String(c.name || '').trim() && !entries.some((e) => e.competitor_id === c.id)) { m.competitors.splice(k, 1); spare = spare.filter((x) => x !== c); }
@@ -421,7 +427,8 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
     const next = () => { const i = order.findIndex((c) => c.id === comp.id); state.compId = order[i + 1]?.id || null; render(); };
     const extra = numIn(data.extra || '', (v) => (data.extra = v));
     return h('div.entry', {},
-      h('h3', { text: `${comp.name} – ${stageName(stage, m.stages.indexOf(stage))}` }),
+      h('div.entry-head', {}, h('h3', { text: `${comp.name} – ${stageName(stage, m.stages.indexOf(stage))}` }),
+        h('label.check', { title: 'T1, T2 eller Åpen – etter våpnene skytteren stiller med' }, 'Klasse ', classSelect(comp, !mayRun, () => { saveMatch(); }))),
       h('div.row', {}, h('div.field', {}, h('label', { text: 'Tid fra timer (sek)' }), time), h('div.field', {}, h('label', { text: 'Prosedyrefeil (antall)' }), pe),
         planned ? h('div.field', {}, h('label', { text: 'Tillegg for treff, bom og NS (sek)' }), extra) : null),
       planned ? h('p.notice', { text: 'Øvelsen er ikke tegnet i banebyggeren, så målene er ukjente her. Regn ut tillegget på skåringsskjemaet og før det samlet.' }) : grid,
@@ -442,12 +449,12 @@ async function openMatch(host, api, id, startTab = 'score', ctx = {}) {
     const stg = m.stages.map((s) => ({ id: s.id, minShots: s.minShots, targets: s.targets }));
     const ents = entries.map((e) => ({ ...e.data, competitorId: e.competitor_id, stageId: e.stage_id }));
     const people = named(m.competitors);
-    const classes = ['Alle', ...new Set(people.map((c) => c.cls || 'Åpen'))];
+    const classes = ['Alle', ...new Set(people.map((c) => c.cls || 'Uten klasse'))];
     const wrap = h('div');
     const csel = h('select', {}, ...classes.map((c) => h('option', { value: c, text: c })));
     const table = h('div');
     const draw = () => {
-      const comps = csel.value === 'Alle' ? people : people.filter((c) => (c.cls || 'Åpen') === csel.value);
+      const comps = csel.value === 'Alle' ? people : people.filter((c) => (c.cls || 'Uten klasse') === csel.value);
       const res = results(stg, comps, ents);
       const rowsHtml = res.map((r, i) => `<tr><td>${r.dq ? 'DQ' : r.complete ? i + 1 : '–'}</td><td>${esc(r.competitor.name)}</td><td>${esc(r.competitor.cls || '')}</td>${m.stages.map((s) => `<td>${r.per[s.id] == null ? '' : r.per[s.id].toFixed(2)}</td>`).join('')}<td><strong>${r.complete ? r.total.toFixed(2) : ''}</strong></td></tr>`).join('');
       const head = `<tr><th>Pl.</th><th>Navn</th><th>Klasse</th>${m.stages.map((s, i) => `<th title="${esc(stageName(s, i))}">Ø${i + 1}</th>`).join('')}<th>Total</th></tr>`;
