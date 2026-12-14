@@ -446,7 +446,7 @@ try {
     const sh2 = scoreSheetHtml(sP), bh2 = briefHtml(sP, '<svg></svg>');
     ok(bh2.includes('sumtable') && bh2.includes('Ikke skyt') && bh2.includes('Rifle (min.)') && bh2.includes('Pistol (min.)') && sh2.includes('sumtable'), 'brief og skåringsskjema har sammendraget');
     const shHead = sh2.split('class="stable">')[1].split('</thead>')[0].replace(/<[^>]+>/g, '|').split('|').filter(Boolean).join(',');
-    ok(shHead === 'Skytter,Klasse,Tid (s),Tillegg (s),Totaltid (s)' && sh2.includes('Prosedyrefeil = 10 s hver, føres i tillegget'), 'skåringsskjema: tid, tillegg (prosedyrefeil føres der) og totaltid – ingen signatur eller skår per blink', shHead);
+    ok(shHead === 'Skytter,Klasse,Tid (s),Tillegg (s),Prosedyrefeil (s),Totaltid (s)' && sh2.includes('før tidstillegget i sekunder'), 'skåringsskjema: tid, tillegg, prosedyrefeil (sekunder) og totaltid – ingen signatur eller skår per blink', shHead);
     ok(scoreSheetHtml(sP, [], { land: true }).includes('sheet score land') && !sh2.includes('score land'), 'skåringsskjema stående eller liggende');
     ok(!bh2.includes('ttable') && briefHtml(sP, '<svg></svg>', { targets: true }).includes('ttable'), 'måloversikten er et tillegg');
     const PRm = await import('../js/ui/print.js');

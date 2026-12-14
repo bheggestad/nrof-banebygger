@@ -13,7 +13,7 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
   1. **Brief** på én stående side: sammendrag (antall mål av hver type, også NS og stål, og minimum antall skudd med rifle og pistol), de seks punktene fra 8.14, «Gjennomføring / stagebrief» og forklaringer. Skriften krympes litt om nødvendig, så alt får plass. Detaljert måloversikt er et tilvalg.
   2. **2D-baneskisse** på egen side (auto, stående eller liggende), eller som liten skisse på briefsiden.
   3. **3D-bilde** (valgfritt) på egen side (stående eller liggende), eller som lite bilde på briefsiden.
-  4. **Skåringsskjema** (stående eller liggende) med samme sammendrag, og per skytter bare tid, tillegg (s) – prosedyrefeil føres i tillegget – og totaltid.
+  4. **Skåringsskjema** (stående eller liggende) med samme sammendrag, og per skytter bare tid, tillegg (s), prosedyrefeil (tidstillegget i sekunder) og totaltid.
 - Nye objekter som settes på bakken står rett (rotasjon 0). Mål som settes i trekassen vender samme vei som kassen.
 - **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV. Et stevne kan være **privat** eller **delt med medarrangører** (valgt fra listen over kallenavn og e-post). Stager som lages for stevnet er skjult for resten av klubben til dagen etter stevnedatoen.
 - **Bibliotek:** **Klubbibliotek** (alle i klubben ser stagen), **Privat bibliotek** (bare du ser den, kan deles med klubben senere), **Banemalbibliotek** og arkiv. Versjonshistorikk, «Bare mine» og søk. Ved lagring (Fil → «Lagre som ny stage i klubbibliotek …») velger du hvor stagen skal ligge.

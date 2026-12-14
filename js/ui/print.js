@@ -94,7 +94,7 @@ export function view3dPageHtml(stage, img, opts = {}) {
 }
 
 /**
- * Skåringsskjema: per skytter bare tid og sekunder i tillegg (prosedyrefeil regnes inn i tillegget) – ikke skår per blink.
+ * Skåringsskjema: per skytter tid, sekunder i tillegg og prosedyrefeil i sekunder – ikke skår per blink.
  * opts.land: liggende A4. opts.rows: antall tomme linjer når det ikke er skyttere.
  */
 export function scoreSheetHtml(stage, competitors = [], opts = {}) {
@@ -103,12 +103,12 @@ export function scoreSheetHtml(stage, competitors = [], opts = {}) {
   const types = Math.max(1, targetBreakdown(stage).length);
   const blank = opts.rows || Math.max(6, (opts.land ? 12 : 22) - Math.ceil(types * 0.6));
   const names = competitors.length ? competitors : Array.from({ length: blank }, () => ({ name: '', cls: '' }));
-  const body = names.map((c) => `<tr><td class="nm">${esc(c.name)}</td><td>${esc(c.cls || '')}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
+  const body = names.map((c) => `<tr><td class="nm">${esc(c.name)}</td><td>${esc(c.cls || '')}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
   return `<article class="sheet score${opts.land ? ' land' : ''}">
     <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage))}</p></header>
     ${summaryHtml(stage)}
-    <table class="stable"><thead><tr><th>Skytter</th><th>Klasse</th><th>Tid (s)</th><th>Tillegg (s)</th><th>Totaltid (s)</th></tr></thead><tbody>${body}</tbody></table>
-    <p class="key">Tillegg (6.2): B = 1 s · C = 3 s · bom = 10 s per skudd. To beste treff teller per pappskive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil = 10 s hver, føres i tillegget. Totaltid = tid + tillegg.${tasks.length ? ' Oppgaver: ' + esc(tasks.join(' · ')) + '.' : ''}</p>
+    <table class="stable"><thead><tr><th>Skytter</th><th>Klasse</th><th>Tid (s)</th><th>Tillegg (s)</th><th>Prosedyrefeil (s)</th><th>Totaltid (s)</th></tr></thead><tbody>${body}</tbody></table>
+    <p class="key">Tillegg (6.2): B = 1 s · C = 3 s · bom = 10 s per skudd. To beste treff teller per pappskive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil: før tidstillegget i sekunder (10 s per feil). Totaltid = tid + tillegg + prosedyrefeil.${tasks.length ? ' Oppgaver: ' + esc(tasks.join(' · ')) + '.' : ''}</p>
     ${footer('NROF Banebygger')}
   </article>`;
 }
