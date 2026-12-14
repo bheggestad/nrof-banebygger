@@ -269,16 +269,19 @@ export async function saveFacilityFlow(ctx) {
   let existing = [];
   try { existing = (await api.listFacilities()).filter((r) => !r.archived).sort(bySite); } catch { /* ny er alltid mulig */ }
   const s = store.stage;
+  // Alltid «Ny banemal» som standard – en eksisterende banemal erstattes bare når det velges uttrykkelig.
+  // Feltene starter med skyteanlegg og bane fra banemalen stagen bygger på (navnet lages på nytt av dem).
   const cur = existing.find((f) => f.id === s.facility?.id);
-  const form = facilityForm(cur || { site_name: s.meta.facility || '', range_name: s.meta.range || '' });
-  const target = h('select#facTarget', {}, h('option', { value: '', text: 'Ny banemal' }), ...existing.map((f) => h('option', { value: f.id, text: `Erstatt «${f.name}»` })));
-  target.value = cur ? cur.id : '';
+  const form = facilityForm(cur ? { site_name: cur.site_name || '', range_name: cur.range_name || '' } : { site_name: s.meta.facility || '', range_name: s.meta.range || '' });
+  const target = h('select#facTarget', {}, h('option', { value: '', text: 'Ny banemal (de andre beholdes)' }), ...existing.map((f) => h('option', { value: f.id, text: `Erstatt «${f.name}»` })));
+  target.value = '';
   const body = h('form.pad', { onsubmit: async (e) => {
     e.preventDefault();
     const v = form.values();
     if (!v) return;
     const old = existing.find((f) => f.id === target.value);
-    if (old && !(await confirmBox(`Erstatte innholdet i banemalen «${old.name}»? Stager som allerede bruker den beholder sin kopi.`, 'Erstatt'))) return;
+    if (old && !(await confirmBox(`Erstatte innholdet i banemalen «${old.name}»? Den gamle versjonen kan ikke hentes tilbake. Stager som allerede bruker den, beholder sin kopi.`, 'Erstatt'))) return;
+    if (!old && existing.some((f) => f.name.toLowerCase() === v.name.toLowerCase()) && !(await confirmBox(`Det finnes allerede en banemal som heter «${v.name}». Lagre en ny banemal med samme navn likevel? (Gi den gjerne et annet navn, f.eks. med årstall eller variant.)`, 'Lagre ny'))) return;
     try {
       const row = await api.saveFacility({ ...(old ? { id: old.id, baseRevision: old.revision } : {}), ...v, data: facilityData(store.stage) });
       markFacility(store, row);

@@ -108,9 +108,18 @@ try {
     ok($('dialog[open] #facName')?.value === 'Testanlegg 7', 'navnet lages av skyteanlegg og bane', $('dialog[open] #facName')?.value);
     site?.closest('form').requestSubmit();
     ok(await wait(() => $('#toast').textContent.includes('banemalbiblioteket')), 'banemalen er lagret', $('#toast').textContent); }
+  // En banemal til fra samme stage (som nå bygger på «Testanlegg 7»): standard er ny banemal, ikke erstatt.
+  await wait(() => !$('dialog[open]'));
+  click($('#saveFacBtn'));
+  { const tg = await wait(() => $('dialog[open] #facTarget'));
+    ok(tg?.value === '', 'lagre som banemal: «Ny banemal» er forhåndsvalgt, også når stagen bygger på en banemal', tg?.selectedOptions[0]?.text);
+    const rg = $('dialog[open] #facRange'); rg.value = '8'; rg.dispatchEvent(new Event('input'));
+    rg.closest('form').requestSubmit();
+    ok(await wait(() => $('#toast').textContent.includes('Testanlegg 8')), 'banemal nummer to er lagret', $('#toast').textContent); }
   click($('#libBtn'));
   click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
   ok(await wait(() => [...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 7') && c.textContent.includes('Bane 7'))) && ![...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('innebygd')), 'banemalbiblioteket viser den lagrede banemalen (ikke den innebygde)');
+  ok([...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 8')), 'begge banemalene finnes (den første ble ikke overskrevet)');
   closeModal();
 
   // Utskrift-forhåndsvisning
