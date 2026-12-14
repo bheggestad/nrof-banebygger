@@ -5,7 +5,7 @@ import { CATALOG, dims, figureBoard, variantKey, tintOf } from '../core/catalog.
 import { FIGURES, FIG_COLORS, BOARD_T, BOARD_Z, stadium, ringLabels } from '../core/figures.js';
 import { barricadeProfile, popperProfile, panelOpenings } from '../core/shapes.js';
 import { segmentsOf } from '../core/stage.js';
-import { trackParts, holderPositions, tapePosts } from '../core/track.js';
+import { trackParts, holderPositions, tapePosts, trackBerm, frontSign, offsetPolyline } from '../core/track.js';
 
 const DEG = Math.PI / 180;
 
@@ -314,6 +314,64 @@ function swinger(o, n, isSteel) {
   return g;
 }
 
+/** Malte stålplater med treffmerker (Mikke Mus-svinger). */
+function hitPaintTexture() {
+  return cachedTex('hitpaint', () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = '#d8285a'; x.fillRect(0, 0, W, H);
+    const r = rng(77);
+    for (let i = 0; i < 26; i++) { x.fillStyle = r() < .6 ? 'rgba(40,32,34,.85)' : 'rgba(150,150,150,.8)'; x.beginPath(); x.ellipse(r() * W, r() * H, 3 + r() * 8, 2 + r() * 6, r() * 3, 0, Math.PI * 2); x.fill(); }
+    speckle(x, W, H, 300, 9, .1, .06);
+  }));
+}
+/**
+ * Mikke Mus-svinger (etter bilde): grått stativ med fire bein, stolpe med lagerhus, svingarm med to runde
+ * plater (stor øverst, mindre nederst) til venstre, og en stang bort til en trestolpe der utløserhylsen sitter.
+ * Popperen (utløseren) står for seg og er koblet med snor.
+ */
+function mickeySwinger(o) {
+  const { w, d, h } = dims(o);
+  const g = new THREE.Group();
+  const grey = mat('#b4b9be', { roughness: .55, metalness: .35 });
+  const dark = mat('#7d8388', { roughness: .5, metalness: .4 });
+  const paint = mat('#ffffff', { map: hitPaintTexture(), roughness: .6, metalness: .2 });
+  const wood = mat('#c9a34a', { roughness: .8 });
+  const S = h / 1.12; // høyden kan endres; bredde/dybde følger fotavtrykket
+  const kx = w / 1.45, kz = d / .58;
+  const P = (x, y, z) => [x * kx, y * S, z * kz];
+  const rodM = (a, b, r, m) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 10), m); c.position.copy(A).add(B).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return shade(c); };
+  // Stativ: fire bein i X ut mot hjørnene av fotavtrykket, stolpe.
+  for (const a of [45, 135, 225, 315]) {
+    const r = a * DEG, ex = Math.sign(Math.cos(r)) * .48, ez = Math.sign(Math.sin(r)) * .26;
+    g.add(beam(P(0, .03, 0), P(ex, .02, ez), .045, .03, null, grey));
+    g.add(box(.07, .015, .07, null, ...P(ex, 0, ez), grey));
+  }
+  g.add(box(.065, .9 * S, .065, null, 0, .02 * S, 0, grey));
+  // Lagerhus øverst og stang bort til trestolpen med utløserhylsen.
+  g.add(box(.16, .12, .16, null, 0, .9 * S, 0, grey));
+  const post = P(.66, 0, -.2);
+  g.add(box(.045, .86 * S, .045, null, post[0], 0, post[2], wood));
+  g.add(box(.06, .05, .03, null, post[0], .22 * S, post[2] + .03, dark)); // snorfeste
+  g.add(rodM(P(.04, 1.0, 0), [post[0] - .03, .9 * S, post[2]], .016, grey));
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .07, 18).rotateZ(Math.PI / 2), mat('#eeeeea', { roughness: .5 }));
+  sleeve.position.set(post[0], .9 * S, post[2]); sleeve.rotation.y = Math.atan2(post[2], -post[0]) - Math.PI / 2; g.add(shade(sleeve));
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(.04, 16), mat('#e36a27', { roughness: .5 }));
+  cap.position.set(post[0] + .036, .9 * S, post[2]); cap.rotation.y = Math.PI / 2; g.add(cap);
+  // Svingarmen: lagerplate med bolter og to armer til platene (svinger om akselen foran lagerhuset).
+  const arm = new THREE.Group(); arm.position.set(0, .86 * S, .1);
+  const plateShape = new THREE.Shape([[.06, .06], [-.08, .06], [-.2, -.08], [-.16, -.32], [-.06, -.3], [-.04, -.1], [.06, -.04]].map(([x, y]) => new THREE.Vector2(x * kx, y * S)));
+  const bp = new THREE.Mesh(new THREE.ExtrudeGeometry(plateShape, { depth: .012, bevelEnabled: false }), grey); bp.position.z = -.006; arm.add(shade(bp));
+  for (const [x, y] of [[0, 0], [-.07, -.02], [-.14, -.12], [-.12, -.24], [-.08, -.16]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.014, 8, 6), dark); b.position.set(x * kx, y * S, .01); arm.add(b); }
+  const big = { x: -.55, y: .12, r: .15 }, small = { x: -.4, y: -.3, r: .11 };
+  arm.add(beam([-.06 * kx, .0, .0], [(big.x + big.r * .7) * kx, big.y * S, 0], .035, .016, null, grey));
+  arm.add(beam([-.1 * kx, -.28 * S, .0], [(small.x + small.r * .7) * kx, small.y * S, 0], .03, .016, null, grey));
+  for (const p of [big, small]) {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, .012, 36).rotateX(Math.PI / 2), [paint, paint, mat('#8f1a3a', { roughness: .6 })]);
+    disc.position.set(p.x * kx, p.y * S, .012); arm.add(shade(disc));
+  }
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .12, 12).rotateX(Math.PI / 2), dark); axle.position.z = -.04; arm.add(axle);
+  g.add(arm);
+  return g;
+}
 // ---------- Oppsett ----------
 function limit(o) {
   const { w, d, h } = dims(o);
@@ -1522,7 +1580,7 @@ const builders = {
   full: paperFigure, half: paperFigure, third: paperFigure, quarter: paperFigure, ns: paperFigure, nsHalf: paperFigure,
   plate: (o) => steelPlate(o, true), square: (o) => steelPlate(o, false), pop: popper,
   clay: (o) => { const { w, d, h } = dims(o); const r = w / 2; const m = lathe([[0, 0], [r * .96, 0], [r, h * .25], [r * .7, h * .85], [r * .45, h], [0, h]], null, 28, mat('#ec7a25', { roughness: .6 })); m.scale.z = d / w; const g = new THREE.Group(); g.add(m); return g; },
-  swingSteelSingle: (o) => swinger(o, 1, true), swingSteelDouble: (o) => swinger(o, 2, true), swingFigSingle: (o) => swinger(o, 1, false), swingFigDouble: (o) => swinger(o, 2, false),
+  swingSteelSingle: (o) => swinger(o, 1, true), swingSteelDouble: (o) => swinger(o, 2, true), swingFigSingle: (o) => swinger(o, 1, false), swingFigDouble: (o) => swinger(o, 2, false), mickey: mickeySwinger,
   start: (o) => {
     const { w, d, h } = dims(o);
     const g = new THREE.Group(), t = .05, lh = Math.max(.02, h);
@@ -1627,6 +1685,36 @@ function tapeLine(o, g, segs, h, cones) {
   return g;
 }
 
+/**
+ * Vollen bak trekassen som én flate langs kassens linje: hvert knekkpunkt i tverrsnittet blir en
+ * parallellforskjøvet linje (samme gjæring som kassen), og båndene mellom dem trianguleres. Endene lukkes.
+ */
+let bermMatDS;
+function trackBermMesh(o) {
+  const B = trackBerm(o);
+  if (!B || !o.points || o.points.length < 2) return null;
+  const s = frontSign(o), pts = o.points, n = pts.length;
+  const lines = B.profile.map(([off, y]) => offsetPolyline(pts, s * off).map((p) => [p.x, y, p.y]));
+  const pos = [], uv = [];
+  const push = (v) => { pos.push(v[0], v[1], v[2]); uv.push(v[0] * .5, v[2] * .5 + v[1] * .5); };
+  const tri = (a, b, c) => { push(a); push(b); push(c); };
+  for (let k = 1; k < lines.length; k++) {
+    const A = lines[k - 1], Bl = lines[k];
+    for (let i = 1; i < n; i++) { tri(A[i - 1], A[i], Bl[i]); tri(A[i - 1], Bl[i], Bl[i - 1]); }
+  }
+  // Endene: tverrsnittet som en (ikke-konveks) flate.
+  const contour = B.profile.map(([off, y]) => new THREE.Vector2(off, y));
+  const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+  for (const i of [0, n - 1]) for (const [a, b, c] of faces) tri(lines[a][i], lines[b][i], lines[c][i]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  if (!bermMatDS) { bermMatDS = bermMaterial().clone(); bermMatDS.side = THREE.DoubleSide; }
+  const mesh = new THREE.Mesh(geo, bermMatDS);
+  mesh.receiveShadow = true; mesh.castShadow = true;
+  return mesh;
+}
 /** Grønnmalt trekasse med hvite numre, ev. med betonggrøft og bakvegg bak (som på Ulven). */
 function holderTrack(o, g) {
   const wood = mat('#ffffff', { map: plankTexture(C.track), roughness: .8 });
@@ -1637,6 +1725,8 @@ function holderTrack(o, g) {
     const m = shade(new THREE.Mesh(geo, part.kind === 'trench' ? mat(C.concrete, { roughness: .95 }) : wood));
     g.add(m);
   }
+  const berm = trackBermMesh(o);
+  if (berm) g.add(berm);
   const { d, h } = dims(o);
   const steel = mat('#3a3f42', { roughness: .55, metalness: .4 });
   for (const q of holderPositions(o)) {

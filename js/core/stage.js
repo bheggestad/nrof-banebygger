@@ -2,7 +2,7 @@
 import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
 import { toWorld, toLocal, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
-import { holderPositions, trackZone, BOARD_CLEAR } from './track.js';
+import { holderPositions, trackZone, BOARD_CLEAR, bermHeightAt, trackExtent } from './track.js';
 
 export const FORMAT = 'nrof-stage-1';
 export const MAX_ITEMS = 600;
@@ -101,6 +101,7 @@ export function worldFootprint(stage, item) {
 /** Ytterpunkter for «vis alt»: som fotavtrykket, men linjer (voll, vegg, trekasse) tar med bredden. */
 export function extentPoints(stage, item) {
   if (!item.points) return worldFootprint(stage, item);
+  if (item.type === 'holderTrack' && item.points.length >= 2) return trackExtent(item);
   const r = (dims(item).d || 0) / 2;
   return item.points.flatMap((p) => [{ x: p.x - r, y: p.y - r }, { x: p.x + r, y: p.y + r }]);
 }
@@ -170,10 +171,12 @@ export function elevation(stage, item, depth = 0) {
     const h = dims(t).h, b = figureBoard(item);
     return b ? Math.max(0, h - b.low + BOARD_CLEAR) : h;
   }
+  // På vollen bak en trekasse (flatt parti eller skråning): foten står på vollens overflate.
+  const ground = CATALOG[item.type] && CATALOG[item.type].kind !== 'line' ? bermUnder(stage, pose(stage, item)) : 0;
   // Løst utstyr (våpen, magasiner, ammokasse …) legges oppå bord, tønner, skytebukk o.l. under midtpunktet.
   if (CATALOG[item.type]?.loose && depth < 4) {
     const p = pose(stage, item);
-    let best = 0;
+    let best = ground;
     for (const s of stage.items) {
       if (s.id === item.id) continue;
       const top = surfaceTop(stage, s, p);
@@ -181,7 +184,18 @@ export function elevation(stage, item, depth = 0) {
     }
     return best;
   }
-  return 0;
+  return ground;
+}
+
+/** Høyden på en voll bak trekasse i punktet p (0 hvis ingen). */
+export function bermUnder(stage, p) {
+  let best = 0;
+  for (const t of stage.items) {
+    if (!CATALOG[t.type]?.supports || !t.points) continue;
+    const hgt = bermHeightAt(t, p);
+    if (hgt != null && hgt > best) best = hgt;
+  }
+  return best;
 }
 
 /** Høyden på oversiden av et objekt i punktet p (banekoordinater), eller null hvis p ikke er på flaten. */
@@ -330,6 +344,12 @@ export function normalizeStage(raw) {
     s.items.push(o);
   }
   for (const o of s.items) if (o.parent && !s.items.some((p) => p.id === o.parent && !p.parent && CATALOG[p.type]?.scoring)) delete o.parent;
+  // Ulven 11B fra før 14.12.2026: egen voll med annen hjørneradius enn kassen (glipe). Nå er vollen en del av kassen.
+  const oldBerm = s.items.find((o) => o.id === 'f11b_berm' && o.layer === 'facility'), uTrack = s.items.find((o) => o.id === 'f11b_track' && o.layer === 'facility');
+  if (oldBerm && uTrack && !uTrack.bermMode) {
+    Object.assign(uTrack, { bermMode: 'wall', bermShelf: 2, bermH: oldBerm.h ?? 4, bermTop: oldBerm.top ?? 1.6 });
+    s.items = s.items.filter((o) => o !== oldBerm);
+  }
   return s;
 }
 
@@ -356,7 +376,11 @@ export function normalizeItem(r) {
     if (r.type === 'transport' && r.carried) o.carried = str(r.carried, 80);
     if (c.supports) {
       if (r.trench != null) o.trench = num(r.trench, 0, 10, 0);
-      if (r.backH != null) o.backH = num(r.backH, 0.2, 10, 1.5);
+      if (r.backH != null) o.backH = num(r.backH, 0.2, 10, 0.7);
+      if (r.bermMode === 'wall' || r.bermMode === 'ground') o.bermMode = r.bermMode;
+      if (r.bermShelf != null) o.bermShelf = num(r.bermShelf, 0, 30, 2);
+      if (r.bermH != null) o.bermH = num(r.bermH, 0.3, 30, 4);
+      if (r.bermTop != null) o.bermTop = num(r.bermTop, 0, 30, 1.6);
       if (r.numStart != null) o.numStart = Math.round(num(r.numStart, 0, 9999, 1));
       if (r.numSpacing != null) o.numSpacing = num(r.numSpacing, 0, 50, 2);
       if (r.numOffset != null) o.numOffset = num(r.numOffset, 0, 100, 1);
@@ -433,3 +457,20 @@ export function serialize(stage) {
 }
 
 export function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+/**
+ * Snorer fra utløser (f.eks. popper) til bevegelige mål som er koblet til den (item.link).
+ * a = ved utløseren, b = utløsningspunktet på målet (catalog.release, ellers midten). z = høyde over bakken.
+ */
+export function linkRopes(stage) {
+  const out = [];
+  for (const o of stage.items) {
+    if (!o.link || o.points || !CATALOG[o.type]?.moving) continue;
+    const src = stage.items.find((x) => x.id === o.link && !x.points);
+    if (!src) continue;
+    const ps = pose(stage, src), pt = pose(stage, o), rel = CATALOG[o.type].release;
+    const b = rel ? toWorld(pt, rel) : { x: pt.x, y: pt.y };
+    out.push({ id: o.id, a: { x: ps.x, y: ps.y, z: elevation(stage, src) + .06 }, b: { x: b.x, y: b.y, z: elevation(stage, o) + (rel?.z ?? .3) } });
+  }
+  return out;
+}

@@ -1,11 +1,11 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
 import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, fillOf } from '../core/catalog.js';
-import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints } from '../core/stage.js';
+import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes } from '../core/stage.js';
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
-import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, spreadHolders } from '../core/track.js';
+import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -88,6 +88,8 @@ export class Plan2D {
     const items = s.items.slice().sort((a, b) => order(a) - order(b));
     const cones = s.items.filter((o) => o.type === 'cone').map((o) => ({ x: o.x, y: o.y }));
     for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id), cones) : this.#objectSvg(s, o, sel.has(o.id)));
+    // Snorer fra popper (utløser) til bevegelige mål, f.eks. Mikke Mus-svinger.
+    for (const r of linkRopes(s)) out.push(`<g class="rope" pointer-events="none"><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#f7f5ee" stroke-width="${this.px(3.2)}"/><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#6b5a3a" stroke-width="${this.px(1.4)}" stroke-dasharray="${this.px(5)} ${this.px(3)}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${this.px(2.5)}" fill="#6b5a3a"/></g>`);
     // Holdernumrene tegnes over målene, som numrene som står malt rett under figurene på trekassen.
     for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
     for (const o of items) if (!o.points || o.type === 'transport') out.push(this.#labelSvg(s, o, sel.has(o.id)));
@@ -156,6 +158,15 @@ export class Plan2D {
     const p = this.px(1), { d } = dims(o);
     const fill = { front: '#3f6b3a', trench: '#cdc9be', back: '#55734e' };
     let s = '';
+    // Vollen bak (under kassen i tegnerekkefølgen): flatt parti lyst, skråninger mørkere, stiplet linje der skråningen starter.
+    const B = trackBerm(o);
+    if (B) {
+      const sg = frontSign(o), P = B.profile, poly = (q) => q.map((v) => `${v.x},${v.y}`).join(' ');
+      const bands = [[P[1][0], P[2][0], '#b9b4a8'], [P[2][0], P[3][0], '#9b978d'], [P[3][0], P[4][0], '#aca89e'], [P[4][0], P[5][0], '#8b887f']];
+      for (const [a, b, col] of bands) if (Math.abs(a - b) > 1e-3) s += `<polygon points="${poly(band(o.points, sg * a, sg * b))}" fill="${col}" stroke="${col}" stroke-width="${p * .6}" stroke-linejoin="miter"/>`;
+      s += `<polyline points="${poly(offsetPolyline(o.points, sg * P[2][0]))}" fill="none" stroke="#6d695f" stroke-width="${p}" stroke-dasharray="${4 * p} ${3 * p}"/>`;
+      s += `<polyline points="${poly(offsetPolyline(o.points, sg * P[3][0]))}" fill="none" stroke="#7a776e" stroke-width="${p * .8}"/>`;
+    }
     for (const part of trackParts(o)) {
       s += `<polygon points="${part.poly.map((q) => `${q.x},${q.y}`).join(' ')}" fill="${fill[part.kind]}" stroke="#244222" stroke-width="${p}" stroke-linejoin="round"/>`;
     }

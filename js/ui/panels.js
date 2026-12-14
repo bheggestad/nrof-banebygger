@@ -5,7 +5,7 @@ import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
 import { FIG_COLORS } from '../core/figures.js';
 import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
-import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween } from '../core/track.js';
+import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween, trackBerm, BACK_H } from '../core/track.js';
 import { normAngle, clamp } from '../core/geometry.js';
 import { h, esc, modal, toast, confirmBox } from './dom.js';
 import { fmtLen } from '../editor.js';
@@ -121,6 +121,7 @@ export function renderProps(host, store, editor) {
     host.append(pointsBox(o, store));
   } else {
     host.append(poseBox(o, c, store, upd));
+    if (c.steel) host.append(steelBox(o, c, upd));
     if (c.panel) host.append(panelBox(o, upd));
     if (o.type === 'barricade') host.append(barricadeBox(o, upd));
     if (c.stackable) host.append(field('Antall i høyden', select([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(o.stack || 1), (v) => upd((x) => (x.stack = +v)))));
@@ -182,6 +183,29 @@ function dimsBox(o, c, upd) {
     if (o.type === 'berm') row.append(mk('top', 'Toppbredde (m)'));
   } else row.append(mk('w', 'Bredde (m)'), mk('d', 'Dybde (m)'), mk('h', 'Høyde (m)'));
   box.append(row, h('button.link', { type: 'button', text: 'Tilbakestill til standardmål', disabled: o.locked, onclick: () => upd((x) => { delete x.w; delete x.d; delete x.h; delete x.top; }) }));
+  return box;
+}
+
+/** Stålmål: målets egen høyde (stativ/stolpe), og platestørrelse for runde/firkantede plater. */
+function steelBox(o, c, upd) {
+  const d = dims(o), plate = o.type === 'plate' || o.type === 'square';
+  const box = h('fieldset.box', {}, h('legend', { text: 'Stålmålets høyde' }));
+  const row = h('div.row');
+  const face = Math.min(d.w, d.h * .85);
+  const hi = num(+d.h.toFixed(2), { min: 0.2, max: 5, step: 0.05, onchange: (v) => upd((x) => (v == null ? delete x.h : (x.h = Math.max(0.2, Math.min(5, v)))), 'steelH') });
+  hi.setAttribute('aria-label', 'Høyde til overkant av målet (m)');
+  row.append(field(plate ? 'Overkant plate (m)' : 'Høyde (m)', hi));
+  if (plate) {
+    const wi = num(+d.w.toFixed(2), { min: 0.1, max: 1.5, step: 0.01, onchange: (v) => upd((x) => { if (v == null) { delete x.w; delete x.d; } else { x.w = Math.max(0.1, Math.min(1.5, v)); x.d = Math.max(x.w, c.d); } }, 'steelW') });
+    wi.setAttribute('aria-label', 'Platens størrelse (m)');
+    row.append(field(o.type === 'plate' ? 'Diameter (m)' : 'Side (m)', wi));
+  }
+  for (const el of row.querySelectorAll('input')) el.disabled = o.locked;
+  box.append(row);
+  const mid = d.h - face / 2;
+  box.append(h('small.hint', { text: plate
+    ? `Midt på platen: ${mid.toFixed(2)} m over foten. Stolpen blir lengre eller kortere; platen beholder størrelsen. «Høyde over bakken» under løfter hele målet (f.eks. oppå en voll).`
+    : 'Målets egen høyde. «Høyde over bakken» under løfter hele målet.' }));
   return box;
 }
 
@@ -318,10 +342,21 @@ function trackBox(o, c, upd) {
   const trench = o.trench || 0;
   const r2 = h('div.row');
   r2.append(mk('trench', 'Grøft bak kassen (m)', 0, { min: 0, max: 10, step: 0.05 }));
-  if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', dims(o).h, { min: 0.2, max: 10, step: 0.05 }));
+  if (trench > 0.05) r2.append(mk('backH', 'Bakveggens høyde (m)', BACK_H, { min: 0.2, max: 10, step: 0.05 }));
   box.append(r2);
+  // Vollen bak: bygges langs kassens linje (samme hjørner), mot bakveggen eller helt ned til bakken.
+  const modes = [['none', 'Ingen voll (eller egen voll)'], ['wall', trench > 0.05 ? 'Bygger mot bakveggen' : 'Bygger mot kassen'], ['ground', 'Går helt ned til bakken']];
+  const ms = select(modes, o.bermMode || 'none', (v) => upd((x) => { if (v === 'none') delete x.bermMode; else x.bermMode = v; }));
+  ms.disabled = o.locked;
+  box.append(field('Voll bak kassen', ms));
+  const B = trackBerm(o);
+  if (B) {
+    const r3 = h('div.row3');
+    r3.append(mk('bermShelf', 'Flatt parti (m)', 2, { min: 0, max: 30, step: 0.1 }), mk('bermH', 'Vollens høyde (m)', 4, { min: 0.3, max: 30, step: 0.1 }), mk('bermTop', 'Toppbredde (m)', 1.6, { min: 0, max: 30, step: 0.1 }));
+    box.append(r3, h('small.hint', { text: `Det flate partiet ligger ${B.base.toFixed(2)} m over bakken. Stål og andre mål som settes der (eller i skråningen), får riktig høyde automatisk.` }));
+  }
   box.append(check('Snu forsiden (numrene på den andre siden)', o.flip, (v) => upd((x) => (v ? (x.flip = true) : delete x.flip))));
-  box.append(h('small.hint', { text: 'Pappfigurer som slippes på trekassen eller i grøfta, settes i holderen rett bak kassen (nærmeste nummer hvis det er innen 0,6 m), med underkant av skiva i høyde med kassen. Bakveggen er like høy som kassen hvis ikke annet er satt. Avstand 0 = ingen numre.' }));
+  box.append(h('small.hint', { text: 'Pappfigurer som slippes på trekassen eller i grøfta, settes i holderen rett bak kassen (nærmeste nummer hvis det er innen 0,6 m), med underkant av skiva i høyde med kassen. Bakveggen er 0,7 m høy hvis ikke annet er satt. Avstand 0 = ingen numre.' }));
   return box;
 }
 

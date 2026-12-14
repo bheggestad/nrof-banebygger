@@ -5,6 +5,7 @@ import { CATALOG, dims } from './catalog.js';
 import { distToSegment } from './geometry.js';
 
 export const BACK_T = 0.2; // bakveggens tykkelse
+export const BACK_H = 0.7; // bakveggens standardhøyde (lavere enn kassen, som på Ulven)
 export const MOUNT_GAP = 0.03; // staken står rett bak forveggen (senter 3 cm bak bakkanten)
 export const BOARD_CLEAR = 0; // underkant av pappskiva i høyde med overkanten av kassen
 
@@ -46,7 +47,7 @@ export function trackParts(item) {
   if (trench > 0.05) {
     const t0 = -d / 2, t1 = t0 - trench, b1 = t1 - BACK_T;
     parts.push({ kind: 'trench', poly: band(pts, s * t0, s * t1), h: 0.04 });
-    parts.push({ kind: 'back', poly: band(pts, s * t1, s * b1), h: item.backH ?? h }); // like høy som kassen
+    parts.push({ kind: 'back', poly: band(pts, s * t1, s * b1), h: item.backH ?? BACK_H });
   }
   return parts;
 }
@@ -56,6 +57,56 @@ export function trackOutline(item) {
   const { d } = dims(item);
   const s = frontSign(item), trench = Math.max(0, item.trench || 0);
   const back = trench > 0.05 ? -d / 2 - trench - BACK_T : -d / 2;
+  return band(item.points, s * d / 2, s * back);
+}
+
+/**
+ * Vollen bak trekassen (valgfritt): bygges langs samme linje som kassen, så hjørnene får samme form (ingen glipe).
+ * bermMode 'wall' = vollen bygger mot bakveggen og starter i bakveggens høyde; 'ground' = går helt ned til bakken.
+ * Først et flatt parti (bermShelf), så skråning 1:1 opp til bermH, en topp (bermTop) og skråning ned bak.
+ * profile = [[off, y], …] der off er avstand fra senterlinjen (negativ = bakover, før flip).
+ */
+export function trackBerm(item) {
+  const mode = item.bermMode;
+  if (mode !== 'wall' && mode !== 'ground') return null;
+  const { d, h } = dims(item), trench = Math.max(0, item.trench || 0), hasBack = trench > 0.05;
+  const o0 = hasBack ? -d / 2 - trench - BACK_T : -d / 2;
+  const base = mode === 'wall' ? (hasBack ? item.backH ?? BACK_H : h) : 0;
+  const shelf = Math.max(0, item.bermShelf ?? 2), top = Math.max(0, item.bermTop ?? 1.6);
+  const H = Math.max(base + 0.2, item.bermH ?? 4);
+  const a = o0 - shelf, b = a - (H - base), c = b - top, e = c - H;
+  return { mode, base, H, o0, shelfEnd: a, back: e, profile: [[o0, 0], [o0, base], [a, base], [b, H], [c, H], [e, 0]] };
+}
+
+/** Høyden på vollens overflate (flatt parti eller skråning) i punktet p, eller null hvis p ikke ligger på vollen. */
+export function bermHeightAt(item, p) {
+  const B = trackBerm(item);
+  if (!B || !item.points || item.points.length < 2) return null;
+  const pts = item.points, sg = frontSign(item), n = pts.length;
+  let best = null;
+  for (let i = 1; i < n; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+    if (L2 < 1e-12) continue;
+    const t0 = ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2, t = Math.max(0, Math.min(1, t0));
+    const qx = a.x + dx * t, qy = a.y + dy * t, dist = Math.hypot(p.x - qx, p.y - qy);
+    const atEnd = (i === 1 && t0 < -1e-9) || (i === n - 1 && t0 > 1 + 1e-9);
+    if (!best || dist < best.dist) best = { dist, atEnd, off: ((p.x - qx) * -dy + (p.y - qy) * dx) / Math.sqrt(L2) * sg };
+  }
+  if (!best || best.atEnd || best.off >= 0) return null; // forbi endene av kassen eller foran den
+  const off = -best.dist; // i hjørnene: avstand fra knekkpunktet
+  const surf = B.profile.slice(1);
+  if (off > B.o0 + 1e-6 || off < B.back) return null;
+  for (let i = 1; i < surf.length; i++) {
+    const [x0, y0] = surf[i - 1], [x1, y1] = surf[i];
+    if (off <= x0 + 1e-9 && off >= x1 - 1e-9) return x0 === x1 ? Math.max(y0, y1) : y0 + (y1 - y0) * (x0 - off) / (x0 - x1);
+  }
+  return null;
+}
+
+/** Ytterkant inkludert grøft, bakvegg og voll (til «vis alt»). */
+export function trackExtent(item) {
+  const { d } = dims(item), B = trackBerm(item), s = frontSign(item), trench = Math.max(0, item.trench || 0);
+  const back = B ? B.back : trench > 0.05 ? -d / 2 - trench - BACK_T : -d / 2;
   return band(item.points, s * d / 2, s * back);
 }
 

@@ -96,7 +96,8 @@ try {
         const b3 = new THREE.Box3().setFromObject(obj), { d } = dims(o), ex = [];
         for (const [a, b] of S.segmentsOf(o)) { const L = Math.hypot(b.x - a.x, b.y - a.y), nx = -(b.y - a.y) / L * d / 2, ny = (b.x - a.x) / L * d / 2; ex.push({ x: a.x + nx, y: a.y + ny }, { x: a.x - nx, y: a.y - ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }); }
         for (const p of o.type === 'berm' ? o.points : o.points.slice(1, -1)) ex.push({ x: p.x - d / 2, y: p.y - d / 2 }, { x: p.x + d / 2, y: p.y + d / 2 });
-        const fb = bounds(ex);
+        // Trekassen: med grøft, bakvegg og voll bak (samme ytterkant som «vis alt»).
+        const fb = o.type === 'holderTrack' ? bounds((await import('../js/core/track.js')).trackExtent(o)) : bounds(ex);
         const dd = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
         if (dd > 0.12) lineBad.push(`${o.type} ${dd.toFixed(2)} m`);
       }
@@ -268,9 +269,9 @@ try {
   // ---------- 7. Anleggsmal ----------
   store.load(S.newStage());
   applyFacility(store, { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', data: ulven11B(30, 25) });
-  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2 && store.stage.meta.facility === 'Ulven 11B', 'Ulven 11B-mal legges inn som låst anleggslag');
+  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 1 && store.stage.items.find((o) => o.type === 'holderTrack')?.bermMode === 'wall' && store.stage.meta.facility === 'Ulven 11B', 'Ulven 11B-mal legges inn som låst anleggslag (trekasse med voll mot bakveggen)');
   applyFacility(store, { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', data: ulven11B(30, 25) });
-  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 2, 'ny mal erstatter gammelt anleggslag');
+  ok(store.stage.items.filter((o) => o.layer === 'facility').length === 1, 'ny mal erstatter gammelt anleggslag');
 
   // ---------- 7b. Trekasse, holdere, kjegler, banetyper, NS ----------
   const T = await import('../js/core/track.js');
@@ -331,7 +332,7 @@ try {
   }
   const offH = (inH.x - backH.wx) * backH.nx + (inH.y - backH.wy) * backH.ny;
   ok(offH < -dims(trk).d / 2 && offH > -dims(trk).d / 2 - 0.1, 'figuren står rett bak kassen', offH.toFixed(3));
-  ok(T.trackParts(trk).find((q) => q.kind === 'back')?.h === trkH, 'bakveggen er like høy som kassen');
+  ok(T.trackParts(trk).find((q) => q.kind === 'back')?.h === 0.7, 'bakveggen er 0,7 m (lavere enn kassen)');
   ok(!S.supportOf(store.stage, { type: 'plate', x: backH.x, y: backH.y }) && S.supportOf(store.stage, { type: 'plate', x: backH.wx, y: backH.wy }), 'stål står oppå kassen, ikke i holderen bak');
   ok(S.worldAnchors(store.stage, trk).some((a) => a.k === 'holder'), 'holderne er snappunkter');
   const tape = { type: 'tape', points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 4 }] };
@@ -411,7 +412,7 @@ try {
     { id: 'a4', type: 'ao', x: 0, y: 0, points: [{ x: 5, y: 15 }, { x: 10, y: 15 }, { x: 10, y: 19 }], closed: true }, { id: 'a5', type: 'xyz', x: 1, y: 1 } ] } };
   ok(isLegacy(legacy), 'gammelt format gjenkjennes');
   const imp = importLegacy(legacy);
-  ok(imp.stage.items.some((o) => o.type === 'berm') && imp.stage.items.some((o) => o.type === 'ns' && o.parent === 'a1') && imp.notes.some((x) => x.includes('xyz')), 'import: voll, NS-overlegg, ukjent type rapportert', imp.notes.join(' | '));
+  ok(imp.stage.items.some((o) => o.type === 'berm' || o.bermMode) && imp.stage.items.some((o) => o.type === 'ns' && o.parent === 'a1') && imp.notes.some((x) => x.includes('xyz')), 'import: voll, NS-overlegg, ukjent type rapportert', imp.notes.join(' | '));
 
   // ---------- 9. Lokal lagring med versjonskonflikt ----------
   const saved = await api.saveStage({ kind: 'stage', stage: Object.assign(S.newStage(), { meta: { ...S.newStage().meta, title: 'Test' } }) });
@@ -533,6 +534,82 @@ try {
     const hd = T.holderList(tk());
     ok(!!hEl && hd[14].n === 15 && hd[14].lock && near(hd[14].s, 33, 0.06) && near(hd[12].s, s10 + (hd[14].s - s10) * 3 / 5, 0.002), 'nummer som dras i 2D låses, og numrene mellom låste fordeles jevnt', hd.slice(9, 16).map((q) => q.n + '@' + q.s.toFixed(2) + (q.lock ? '🔒' : '')).join(' '));
     ok(!!plan.svg.querySelector('.hnum.locked'), 'låste numre er merket i skissen');
+    store.clearSelection();
+  }
+
+  // ---------- 9e. Voll bak trekassen, stålmålets høyde, Mikke Mus-svinger, rotering i 3D ----------
+  {
+    const T = await import('../js/core/track.js');
+    const C = await import('../js/core/catalog.js');
+    // Rett kasse langs x, forsiden mot +y (mot skytteren). Grøft 2 m, bakvegg 0,7 m, voll mot bakveggen.
+    const tk = S.normalizeItem({ id: 'bk', type: 'holderTrack', points: [{ x: 0, y: 0 }, { x: 20, y: 0 }], trench: 2, bermMode: 'wall', bermShelf: 2, bermH: 4, bermTop: 1.5 });
+    const B = T.trackBerm(tk), d2 = C.dims(tk).d / 2;
+    const behind = (off) => ({ x: 10, y: -off }); // bak = −y her (forsiden er +y)
+    const frontIsPlus = T.trackPointAt(tk, 5).ny > 0;
+    const at = (off) => (frontIsPlus ? behind(off) : { x: 10, y: off });
+    ok(B && near(B.base, 0.7, 1e-9) && T.trackParts(tk).find((p) => p.kind === 'back').h === 0.7, 'bakveggen er 0,7 m som standard, og vollen starter i den høyden');
+    const o0 = d2 + 2 + T.BACK_T;
+    ok(near(T.bermHeightAt(tk, at(o0 + 1)), 0.7, 1e-6) && near(T.bermHeightAt(tk, at(o0 + 2 + 1.65)), 0.7 + 1.65, 1e-6) && near(T.bermHeightAt(tk, at(o0 + 2 + 3.3 + .5)), 4, 1e-6), 'flatt parti i 0,7 m, så skråning 1:1 opp til 4 m', [1, 3.65, 5.8].map((k) => T.bermHeightAt(tk, at(o0 + k))?.toFixed(2)).join(' '));
+    ok(T.bermHeightAt(tk, at(d2 + 1)) == null && T.bermHeightAt(tk, { x: 25, y: at(o0 + 1).y }) == null, 'ingen voll i grøfta eller forbi enden av kassen');
+    const sB = S.newStage(); sB.items.push(tk);
+    const pl = S.makeItem(sB, 'plate', at(o0 + 1)); sB.items.push(pl);
+    const pf = S.makeItem(sB, 'full', at(o0 + 0.8)); sB.items.push(pf);
+    ok(near(S.elevation(sB, pl), 0.7, 1e-6) && near(S.elevation(sB, pf), 0.7, 1e-6), 'stål og figurer på det flate partiet står i 0,7 m høyde', `${S.elevation(sB, pl)} / ${S.elevation(sB, pf)}`);
+    const tg = S.normalizeItem({ ...tk, bermMode: 'ground' });
+    ok(near(T.bermHeightAt(tg, at(o0 + 1)), 0, 1e-6) && near(T.bermHeightAt(tg, at(o0 + 2 + 2)), 2, 1e-6), 'vollen kan gå helt ned til bakken');
+    // 90°-hjørne: vollen følger kassen rundt hjørnet uten glipe (samme linje og gjæring).
+    const tc = S.normalizeItem({ id: 'bc', type: 'holderTrack', points: [{ x: 0, y: 10 }, { x: 0, y: 0 }, { x: 10, y: 0 }], trench: 2, bermMode: 'wall', flip: true });
+    const nP = tc.points.length, backPoly = T.trackParts(tc).find((p) => p.kind === 'back').poly;
+    const backEdge = backPoly.slice(nP).reverse(), bermEdge = T.offsetPolyline(tc.points, T.frontSign(tc) * T.trackBerm(tc).profile[0][0]);
+    ok(backEdge.length === nP && bermEdge.every((p, i) => near(p.x, backEdge[i].x, 1e-9) && near(p.y, backEdge[i].y, 1e-9)), 'vollens forkant ligger nøyaktig på bakveggens bakkant, også i 90°-hjørnet', bermEdge.map((p) => p.x.toFixed(2) + ',' + p.y.toFixed(2)).join(' ') + ' / ' + backEdge.map((p) => p.x.toFixed(2) + ',' + p.y.toFixed(2)).join(' '));
+    // Gamle Ulven-baner: egen voll fjernes og blir en del av kassen.
+    const old = S.newStage();
+    old.items.push({ id: 'f11b_berm', type: 'berm', layer: 'facility', locked: true, points: [{ x: 0, y: 0 }, { x: 5, y: 0 }], d: 9.6, h: 4, top: 1.6 }, { id: 'f11b_track', type: 'holderTrack', layer: 'facility', locked: true, points: [{ x: 0, y: 3 }, { x: 5, y: 3 }], trench: 2.25 });
+    const mig = S.normalizeStage(JSON.parse(JSON.stringify(old)));
+    ok(!mig.items.some((o) => o.id === 'f11b_berm') && mig.items.find((o) => o.id === 'f11b_track').bermMode === 'wall', 'eldre Ulven-bane får vollen bygget sammen med kassen (ingen glipe)');
+    // 2D og 3D tegner vollen.
+    store.load(sB);
+    plan.render();
+    ok(plan.svg.innerHTML.includes('#b9b4a8') && plan.svg.innerHTML.includes('stroke-dasharray'), '2D: vollen med flatt parti tegnes bak kassen');
+    if (view3d?.ready) {
+      view3d.sync();
+      const THREE = await import('three');
+      const b3 = new THREE.Box3().setFromObject(view3d.cache.get('bk').obj);
+      const ext = bounds(T.trackExtent(tk));
+      ok(near(b3.max.y, 4, 0.01) && Math.abs(b3.min.z - ext.minY) < 0.05 && Math.abs(b3.max.z - ext.maxY) < 0.05, '3D: vollen bygges bak kassen, 4 m høy', `y ${b3.max.y.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)}`);
+    }
+    // Stålmålets høyde.
+    const { renderProps } = await import('../js/ui/panels.js');
+    store.select([pl.id]);
+    const ph = document.createElement('div'); document.body.append(ph);
+    renderProps(ph, store, editor);
+    const hi = ph.querySelector('[aria-label="Høyde til overkant av målet (m)"]');
+    ok(!!hi && !!ph.querySelector('[aria-label="Platens størrelse (m)"]'), 'stålplate har felt for høyde og platestørrelse');
+    if (hi) { hi.value = '1.4'; hi.dispatchEvent(new Event('change', { bubbles: true })); }
+    ok(near(C.dims(store.item(pl.id)).h, 1.4, 1e-9), 'høyden på stålmålet kan stilles', String(C.dims(store.item(pl.id)).h));
+    ph.remove();
+    // Mikke Mus-svinger med popper som utløser.
+    const sM = S.newStage(); store.load(sM);
+    editor.placeAt('mickey', { x: 5, y: 5 });
+    const mk = store.stage.items.find((o) => o.type === 'mickey'), pop = store.stage.items.find((o) => o.type === 'pop');
+    ok(mk && pop && mk.link === pop.id && near(Math.hypot(pop.x - 5, pop.y - 5), Math.hypot(1.55, .35), 0.01), 'Mikke Mus-svinger plasseres med en popper som er koblet som utløser');
+    const ropes = S.linkRopes(store.stage);
+    ok(ropes.length === 1 && near(ropes[0].b.z, 0.3, 1e-6), 'snoren går fra popperen til utløserstolpen');
+    plan.render();
+    ok(!!plan.svg.querySelector('.rope'), '2D: snoren vises');
+    if (view3d?.ready) {
+      view3d.sync();
+      ok(view3d.ropes?.children.length === 1, '3D: snoren vises');
+      // Roteringshåndtak i 3D for valgt objekt.
+      store.select([mk.id]); view3d.sync();
+      const rotHelpers = []; view3d.helpers.traverse((m) => { if (m.userData.rot === mk.id) rotHelpers.push(m); });
+      ok(rotHelpers.length >= 2, '3D: valgt objekt får roteringshåndtak (ring og grep)');
+      store.mutate((st) => { st.items.find((o) => o.id === mk.id).locked = true; });
+      store.select([mk.id]); view3d.sync();
+      const after = []; view3d.helpers.traverse((m) => { if (m.userData.rot) after.push(m); });
+      ok(after.length === 0, '3D: låste objekter har ikke roteringshåndtak');
+    }
+    ok((await import('../js/core/catalog.js')).CATALOG.car.variants.amarok.name === 'VW Amarok' && C.CATALOG.car.variants.volvo240.name === 'Volvo 240 stasjonsvogn' && C.CATALOG.car.variants.gwagen.name === 'Mercedes G-Wagen (Forsvaret)', 'bilnavn uten farge og «kalesje»');
     store.clearSelection();
   }
 

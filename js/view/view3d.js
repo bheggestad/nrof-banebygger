@@ -9,9 +9,9 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CATALOG, dims, figureBoard } from '../core/catalog.js';
-import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints } from '../core/stage.js';
+import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes } from '../core/stage.js';
 import { buildObject, buildLine, gravelTexture } from './models3d.js';
-import { DEG, dist, bounds } from '../core/geometry.js';
+import { DEG, dist, bounds, toWorld, normAngle } from '../core/geometry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const EYE = { stand: 1.7, crouch: 1.05, prone: 0.35 };
@@ -163,8 +163,26 @@ export class View3D {
     }
     for (const [id, c] of this.cache) if (!seen.has(id)) { this.#dispose(c.obj); if (c.label) c.label.removeFromParent(); this.cache.delete(id); }
     this.#site();
+    this.#ropes(s);
     this.#highlight();
     this.#drawPreview();
+  }
+
+  /** Snorer fra utløser til bevegelige mål: henger litt ned mot bakken mellom endene. */
+  #ropes(s) {
+    if (!this.ropes) { this.ropes = new THREE.Group(); this.scene.add(this.ropes); }
+    for (const m of this.ropes.children) m.geometry.dispose();
+    this.ropes.clear();
+    const m = this.ropeMat || (this.ropeMat = new THREE.MeshStandardMaterial({ color: '#efece2', roughness: .9 }));
+    for (const r of linkRopes(s)) {
+      const A = new THREE.Vector3(r.a.x, r.a.z, r.a.y), B = new THREE.Vector3(r.b.x, r.b.z, r.b.y);
+      const mid = A.clone().lerp(B, .5); mid.y = Math.min(A.y, B.y, .03) + .01;
+      const q1 = A.clone().lerp(mid, .7), q2 = B.clone().lerp(mid, .7); q1.y = q2.y = mid.y;
+      const curve = new THREE.CatmullRomCurve3([A, q1, mid, q2, B]);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, .005, 5, false), m);
+      tube.castShadow = true;
+      this.ropes.add(tube);
+    }
   }
 
   #label(c, o) {
@@ -224,6 +242,19 @@ export class View3D {
       const b = new THREE.Box3().setFromObject(c.obj);
       if (!b.isEmpty()) this.helpers.add(new THREE.Box3Helper(b.expandByScalar(.03), '#0b7bd6'));
       const o = this.store.item(id);
+      // Roteringshåndtak: ring på bakken rundt objektet med et grep bak, som i 2D.
+      if (o && !o.points && !o.parent && this.store.selection.size === 1 && !o.locked && this.mode !== 'shooter') {
+        const ps = pose(this.store.stage, o), { w, d } = dims(o), R = Math.max(w, d) / 2 + .35, y = elevation(this.store.stage, o) + .03;
+        const m = new THREE.MeshBasicMaterial({ color: '#217398', depthTest: false, transparent: true, opacity: .75 });
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(R, .025, 6, 72).rotateX(Math.PI / 2), m);
+        ring.position.set(ps.x, y, ps.y); ring.renderOrder = 9; ring.userData.rot = o.id;
+        const hp = toWorld({ ...ps, mirror: false }, { x: 0, y: -R }), hx = hp.x, hz = hp.y; // lokal (0, −R) = bak, som i 2D
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(.13, 16, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false }));
+        knob.position.set(hx, y + .05, hz); knob.renderOrder = 10; knob.userData.rot = o.id;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(.13, .03, 8, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#217398', depthTest: false }));
+        rim.position.copy(knob.position); rim.renderOrder = 11; rim.userData.rot = o.id;
+        this.helpers.add(ring, knob, rim);
+      }
       if (o?.points && this.store.selection.size === 1 && !o.locked) {
         o.points.forEach((p, i) => {
           const m = new THREE.Mesh(new THREE.SphereGeometry(.09, 12, 8), new THREE.MeshBasicMaterial({ color: '#0b7bd6', depthTest: false }));
@@ -361,6 +392,7 @@ export class View3D {
     const hits = this.ray.intersectObjects([this.helpers, this.world], true);
     for (const h of hits) {
       if (h.object.userData.vertex !== undefined) return { vertex: h.object.userData.vertex, owner: h.object.userData.owner };
+      if (h.object.userData.rot) return { rot: h.object.userData.rot };
       const id = h.object.userData.id;
       if (id) return { id, facility: this.store.item(id)?.layer === 'facility' };
     }
@@ -520,6 +552,15 @@ export class View3D {
         this.g = { kind: 'vertex', id: hit.owner, i: hit.vertex };
         return;
       }
+      if (hit?.rot) {
+        const it = this.store.item(hit.rot), ps = pose(this.store.stage, it), y = elevation(this.store.stage, it);
+        const w = this.groundPoint(e, y);
+        if (w) {
+          this.store.beginGesture();
+          this.g = { kind: 'rot', id: it.id, cx: ps.x, cy: ps.y, h: y, a0: Math.atan2(w.y - ps.y, w.x - ps.x), r0: it.rot || 0 };
+          return;
+        }
+      }
       g.hit = hit;
       // Et valgt, ulåst objekt kan dras direkte. Ellers betyr dra «roter».
       const it = hit?.id ? this.store.item(hit.id) : null;
@@ -557,6 +598,16 @@ export class View3D {
     }
     if (g.kind === 'orbit') { this.#orbit(e.clientX - g.x, e.clientY - g.y, g.pivot); g.x = e.clientX; g.y = e.clientY; return; }
     if (g.kind === 'pan') { this.#panMove(g.pan, e.clientX, e.clientY); return; }
+    if (g.kind === 'rot') {
+      const w = this.groundPoint(e, g.h);
+      if (!w) return;
+      let a = g.r0 + (Math.atan2(w.y - g.cy, w.x - g.cx) - g.a0) / DEG;
+      if (e.shiftKey) a = Math.round(a / 15) * 15;
+      else if (this.editor.snapOn && !e.altKey) { const q = Math.round(a / 90) * 90; a = Math.abs(a - q) < 4 ? q : Math.round(a); }
+      this.store.preview((st) => { st.items.find((x) => x.id === g.id).rot = normAngle(a); });
+      this.editor.statusText(`Rotasjon ${normAngle(a)}° (Shift: trinn på 15°)`);
+      return;
+    }
     if (g.kind === 'vertex') {
       const o = s.items.find((x) => x.id === g.id);
       const extra = o.points.filter((_, j) => j !== g.i).map((q) => ({ x: q.x, y: q.y, k: 'node', owner: o.id }));
@@ -614,7 +665,7 @@ export class View3D {
     this.hoverAt = now;
     const hit = this.#pickId(e);
     const it = hit?.id ? this.store.item(hit.id) : null;
-    this.renderer.domElement.style.cursor = hit?.vertex !== undefined ? 'grab' : it && this.store.selection.has(it.id) && !it.locked ? 'move' : it ? 'pointer' : '';
+    this.renderer.domElement.style.cursor = hit?.vertex !== undefined || hit?.rot ? 'grab' : it && this.store.selection.has(it.id) && !it.locked ? 'move' : it ? 'pointer' : '';
     const gp = this.groundPoint(e);
     if (gp) this.editor.cursorStatus(gp, null);
   }
@@ -626,7 +677,7 @@ export class View3D {
     this.#marker(null);
     if (!g || this.mode === 'shooter') return;
     if (g.kind === 'pending' && !cancel) return this.#click(e, g);
-    if (g.kind === 'vertex' || g.kind === 'move') this.store.endGesture(!cancel);
+    if (g.kind === 'vertex' || g.kind === 'move' || g.kind === 'rot') this.store.endGesture(!cancel);
   }
 
   /** Klikk uten å dra: velg, eller bruk aktivt verktøy (plasser, tegn, mål). */

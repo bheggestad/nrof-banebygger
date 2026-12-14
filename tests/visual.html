@@ -17,13 +17,14 @@
 <div id="v" class="view v3d"></div>
 <div id="pick"></div>
 <script type="module">
-// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse
+// Eksempelstagen pluss alt utstyr, med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse|mikke|voll
 const { store } = await import('../js/core/store.js');
 const { Editor } = await import('../js/editor.js');
 const { demoStage } = await import('../js/data/demo.js');
 const { makeItem } = await import('../js/core/stage.js');
 const { View3D } = await import('../js/view/view3d.js');
 const s = demoStage();
+const q0 = new URLSearchParams(location.search);
 const props = ['handGrenade', 'm72', 'drone', 'ammo', 'magPistol', 'magRifle', 'task', 'grenadeArea', 'tire', 'sandbag', 'bench', 'table', 'chair', 'plate', 'square', 'pop', 'clay', 'swingSteelSingle', 'swingFigDouble', 'third', 'quarter', 'net', 'wallDoor', 'propRifle', 'propPistol'];
 props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 30 + Math.floor(i / 8) * 2.2 }, { rot: 0 })));
 // Bilmodeller, hvit tønne og barrikade med markerte åpninger.
@@ -32,6 +33,11 @@ s.items.push(makeItem(s, 'car', { x: 4, y: 44 }, { rot: 30, model: 'volvo240' })
 // Trekasse med skarp 90°-knekk (med og uten grøft) – for å se hjørnet i 2D og 3D.
 s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 22, y: 38 }, { x: 22, y: 30 }, { x: 30, y: 30 }], trench: 1.2 });
 s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 33, y: 38 }, { x: 33, y: 30 }, { x: 41, y: 30 }] });
+// Mikke Mus-svinger med koblet popper, og trekasse med voll mot bakveggen (stålmål på det flate partiet).
+const mk = makeItem(s, 'mickey', { x: 46, y: 44 }, { rot: 0 }), pp = makeItem(s, 'pop', { x: 47.6, y: 44.4 }, { rot: 0 });
+mk.link = pp.id; s.items.push(mk, pp);
+s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 50, y: 38 }, { x: 50, y: 30 }, { x: 60, y: 30 }], trench: 2.25, bermMode: 'wall', bermShelf: 2, bermH: 4, bermTop: 1.6 });
+s.items.push(makeItem(s, 'square', { x: 55, y: 26 }, { rot: 0 }));
 store.load(s);
 const editor = new Editor(store, null);
 const q = new URLSearchParams(location.search);
@@ -47,6 +53,7 @@ if (q.get('plan')) {
 }
 const v = new View3D(document.getElementById('v'), store, editor);
 v.setActive(true);
+if (q0.get('sel')) { const o = store.stage.items.findLast((x) => x.type === q0.get('sel')); if (o) store.select([o.id]); }
 const look = (from, at) => { v.camera.position.set(...from); v.camera.up.set(0, 1, 0); v.camera.lookAt(...at); v.camera.updateMatrixWorld(); };
 const CAMS = {
   oversikt: () => v.frame(),
@@ -62,6 +69,9 @@ const CAMS = {
   kjegler: () => look([8.6, 1.6, 22], [6, 0.4, 17]),
   utstyr: () => look([7.5, 3.2, 38.5], [7.5, 0.2, 31.5]),
   trekasse: () => look([3.5, 2.6, 6], [1, 0.5, 0.5]),
+  mikke: () => look([47.6, 1.5, 47.2], [46.4, 0.7, 44]),
+  voll: () => look([56, 7, 41], [51, 1, 31]),
+  vollHjorne: () => look([54.5, 3.2, 33.5], [51, 0.6, 27]),
   bord: () => look([17.6, 1.45, 22.75], [17.55, 0.75, 21.8]),
   rifle: () => { const r = s.items.find((o) => o.type === 'propRifle'); look([r.x + 0.15, 0.55, r.y + 0.55], [r.x, 0.02, r.y]); },
   rifleTopp: () => { const r = s.items.find((o) => o.type === 'propRifle'); look([r.x, 1.1, r.y + 0.02], [r.x, 0, r.y]); },

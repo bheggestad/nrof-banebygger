@@ -5,8 +5,9 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
 ## Innhold
 
 - **2D og 3D med samme modell.** Alt lagres i meter. Fotavtrykket i 2D er i riktig målestokk og er det samme som 3D bygger på. Symbolene oppå er bare lesbare markører.
+- **Rotering i 3D:** valgt objekt får en ring med et grep. Dra i grepet for å rotere (`Shift` gir 15°-trinn).
 - **Snapping** til hjørner, midtpunkter, kanter (også yttersidene på trekasse og voll), kryss og rutenett, i både 2D og 3D (samme motor). Hold `Alt` for fri plassering og `Shift` for 45°-trinn.
-- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater), leirdue, svingere, No Shoot (også som overlegg foran mål, 9.5), barrikade (20 mm kryssfiner) med pålagte åpninger merket rødt i 2D og 3D, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse med flyttbare holdernumre (lås numre og fordel jevnt mellom dem, f.eks. 1–10, 11–18, 19–25), tønner (blå eller hvite), biler (VW Amarok, Volvo 240 stasjonsvogn, Forsvarets Mercedes G-Wagen med kalesje i norsk skogskamuflasje), oppgaver og utstyr (M72, drone, rifle, pistol, magasiner).
+- **Objekter fra reglementet:** papp (hel, ½, ⅓, ¼), stål (popper, plater, med egen innstilling for høyde og størrelse), leirdue, svingere (også Mikke Mus-svinger med popper som utløser, snoren vises i 2D og 3D), No Shoot (også som overlegg foran mål, 9.5), barrikade (20 mm kryssfiner) med pålagte åpninger merket rødt i 2D og 3D, vegger med vindu/dør, nett, AO, skytelinje, sperrelinje, merkebånd, lekter, voll og trekasse med flyttbare holdernumre (lås numre og fordel jevnt mellom dem, f.eks. 1–10, 11–18, 19–25). Trekassen har grøft med betongdekke og bakvegg (0,7 m som standard), og kan få voll bak seg: flatt parti (2 m) før vollen skråner opp, bygd mot bakveggen eller helt ned til bakken. Stål og figurer som settes på vollen eller det flate partiet havner i riktig høyde, tønner (blå eller hvite), biler (VW Amarok, Volvo 240 stasjonsvogn, Mercedes G-Wagen fra Forsvaret med kalesje bak og norsk skogskamuflasje), oppgaver og utstyr (M72, drone, rifle, pistol, magasiner).
 - **Regelkontroll** mot 8.10–8.14, 9.2, 9.5, 9.7, 10.1, 5.3 og 2.3: skuddtall (maks 60/50), magasiner, minsteavstand til stål (10/50 m), NS bak mål, mål som vender bort, AO og briefens seks punkter.
 - **A4-brief** med baneskisse, de seks punktene fra 8.14, måloversikt og forklaringer. **Skåringsskjema** (liggende A4) med A/B/C/bom per mål.
 - **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV. Et stevne kan være **privat** eller **delt med medarrangører** (valgt fra listen over kallenavn og e-post). Stager som lages for stevnet er skjult for resten av klubben til dagen etter stevnedatoen.
@@ -94,7 +95,7 @@ Appen ligger på <https://bheggestad.github.io/nrof-banebygger/> (repo: <https:/
 
 ## Import fra den gamle banebyggeren
 
-Fil → «Importer fil». Gamle `stagebygger-*`-filer gjenkjennes og regnes om til meter med samme formler som den gamle 3D-visningen brukte. Ulven 11B-bakgrunnen blir til voll og trekasse. Kontroller plasseringen etterpå – de gamle symbolene var ikke målestokkriktige.
+Fil → «Importer fil». Gamle `stagebygger-*`-filer gjenkjennes og regnes om til meter med samme formler som den gamle 3D-visningen brukte. Ulven 11B-bakgrunnen blir til trekasse med voll. Stager laget med den gamle Ulven-malen (der vollen var et eget objekt) gjøres om automatisk når de åpnes, så voll og bakvegg følger samme hjørne. Kontroller plasseringen etterpå – de gamle symbolene var ikke målestokkriktige.
 
 ## Tidtaker (senere)
 

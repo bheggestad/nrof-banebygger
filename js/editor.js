@@ -1,9 +1,9 @@
 // Felles kontroller for 2D og 3D: verktøy, plassering, tegning, utklippstavle og hurtigtaster.
-import { CATALOG, dims, isNoShoot, isPaper, figureBoard } from './core/catalog.js';
+import { CATALOG, dims, isNoShoot, isPaper, isScored, figureBoard } from './core/catalog.js';
 import { makeItem, pose, hitTest, moveItem, overlayOffset, center, MAX_ITEMS, normalizeItem, supportOf } from './core/stage.js';
 import { holderPositions, trackNormalAt, mountPoint } from './core/track.js';
 import { Snapper } from './core/snap.js';
-import { uid, normAngle, polylineLength, polygonArea } from './core/geometry.js';
+import { uid, normAngle, polylineLength, polygonArea, toWorld } from './core/geometry.js';
 import { toast } from './ui/dom.js';
 import { snapLabel } from './core/snap.js';
 
@@ -112,9 +112,18 @@ export class Editor extends EventTarget {
       }
     }
     const item = makeItem(s, type, p, extra);
-    this.store.mutate((st) => st.items.push(item));
+    // Følgeobjekt (f.eks. popperen som utløser en Mikke Mus-svinger): plasseres ved siden av og kobles som utløser.
+    let mate = null;
+    if (c.companion && !extra.parent && s.items.length + 1 < MAX_ITEMS) {
+      const at = toWorld({ x: item.x, y: item.y, rot: item.rot || 0 }, c.companion);
+      mate = makeItem({ ...s, items: [...s.items, item] }, c.companion.type, { x: Math.round(at.x * 1000) / 1000, y: Math.round(at.y * 1000) / 1000 }, { rot: item.rot || 0 });
+      if (isScored(c.companion.type) && isScored(type)) Object.assign(mate, { weapon: item.weapon });
+      item.link = mate.id;
+    }
+    this.store.mutate((st) => { st.items.push(item); if (mate) st.items.push(mate); });
     this.store.select([item.id]);
     if (!keep) this.setTool({ kind: 'select' });
+    if (mate) toast(`${item.label} utløses av ${mate.label} (snoren vises i skissen). Flytt popperen dit du vil.`);
     if (extra.parent) toast(`${item.label} er stiftet foran ${s.items.find((o) => o.id === extra.parent).label}. Tilt og høyde stilles under «No Shoot» til høyre.`);
     else if (holder != null) this.statusText(`${item.label || c.name} står i holder ${holder}.`);
   }
