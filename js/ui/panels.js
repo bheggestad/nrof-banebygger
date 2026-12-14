@@ -404,6 +404,9 @@ function trackBox(o, c, upd) {
   return box;
 }
 
+// «Fordel jevnt fra nr til nr»: det som er tastet inn (og siste melding) beholdes når panelet tegnes på nytt.
+const spreadMemo = new Map();
+
 /** Numrene på kassen, ett og ett: nummer og plassering langs kassen. Kan også dras i skissen. */
 function holderListBox(o, upd, spacing, custom) {
   const list = holderList(o), L = trackLength(o);
@@ -412,16 +415,25 @@ function holderListBox(o, upd, spacing, custom) {
   const edit = (fn) => upd((x) => { x.holders = holderList(x); fn(x.holders); spreadHolders(x.holders); });
   const locks = list.filter((q) => q.lock).length;
   // Snarvei: fordel jevnt fra nummer x til nummer y (låser endene).
-  const fx = num(list[0]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} }), fy = num(list[list.length - 1]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} });
+  if (!spreadMemo.has(o.id)) spreadMemo.set(o.id, {});
+  const memo = spreadMemo.get(o.id);
+  const fx = num(memo.x ?? list[0]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} }), fy = num(memo.y ?? list[list.length - 1]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} });
   fx.setAttribute('aria-label', 'Fordel fra nummer'); fy.setAttribute('aria-label', 'Fordel til nummer');
   fx.disabled = fy.disabled = o.locked;
-  const msg = h('small.hint.spread-msg');
-  const spreadBtn = h('button', { type: 'button', text: 'Fordel jevnt', disabled: o.locked, onclick: () => {
+  fx.addEventListener('input', () => { memo.x = fx.value; });
+  fy.addEventListener('input', () => { memo.y = fy.value; });
+  const msg = h('small.hint.spread-msg', { text: memo.msg || '' });
+  memo.msg = '';
+  const run = () => {
     const x = Math.round(+fx.value), y = Math.round(+fy.value);
     const hs = holderList(o);
     if (!spreadBetween(hs, x, y)) { msg.textContent = `Fant ikke både nummer ${x} og ${y} på kassen.`; return; }
+    Object.assign(memo, { x, y, msg: `Nr ${Math.min(x, y)}–${Math.max(x, y)} er fordelt jevnt. ${x} og ${y} er låst (🔒).` });
     edit((cur) => { spreadBetween(cur, x, y); });
-  } });
+  };
+  const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+  fx.addEventListener('keydown', enter); fy.addEventListener('keydown', enter);
+  const spreadBtn = h('button', { type: 'button', text: 'Fordel jevnt', disabled: o.locked, onclick: run });
   box.append(h('div.spread', {}, h('span', { text: 'Fra nr' }), fx, h('span', { text: 'til nr' }), fy, spreadBtn), msg);
   const tbl = h('div.holders');
   list.forEach((q, i) => {

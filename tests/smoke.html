@@ -629,6 +629,14 @@ try {
     const hs = T.holderList(tk());
     ok(near(hs[4].s, 1 + 24 * 4 / 9, 0.002) && hs[0].lock && hs[9].lock && !hs[4].lock, 'knappen fordeler 1–10 jevnt og låser endene', hs.slice(0, 11).map((q) => q.s.toFixed(2) + (q.lock ? '🔒' : '')).join(' '));
     draw();
+    ok(ph.querySelector('[aria-label="Fordel fra nummer"]').value === '1' && ph.querySelector('[aria-label="Fordel til nummer"]').value === '10' && ph.querySelector('.spread-msg').textContent.includes('fordelt jevnt'), 'tallene du tastet inn blir stående, og du får beskjed om fordelingen', ph.querySelector('[aria-label="Fordel til nummer"]').value + ' · ' + ph.querySelector('.spread-msg').textContent);
+    { const fy2 = ph.querySelector('[aria-label="Fordel til nummer"]'), snap = JSON.stringify(tk().holders);
+      setNum(ph.querySelector('[aria-label="Fordel fra nummer"]'), 11); setNum(fy2, 18);
+      fy2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const h2 = T.holderList(tk());
+      ok(h2[10].lock && h2[17].lock && h2[0].lock && h2[9].lock, 'Enter i «til nr» fordeler 11–18', h2.slice(9, 19).map((q) => q.n + (q.lock ? '🔒' : '')).join(' '));
+      store.mutate((st) => { st.items.find((o) => o.id === 'tk').holders = JSON.parse(snap); }); }
+    draw();
     ok(ph.querySelectorAll('.holders .lock.on').length === 2 && [...ph.querySelectorAll('button')].some((b) => b.textContent === 'Lås opp alle'), 'låste numre vises med lås, og «Lås opp alle» finnes');
     ph.querySelectorAll('.holders .lock')[4].click();
     ok(T.holderList(tk())[4].lock === true, 'låseknappen låser et enkelt nummer');
