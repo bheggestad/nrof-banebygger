@@ -16,6 +16,13 @@
 -- schema.sql, som har alt dette.)
 -- =====================================================================
 
+-- Stevne-oppdateringen må være kjørt først (denne filen bygger på den).
+do $$ begin
+  if to_regprocedure('public.is_match_member(uuid)') is null or to_regprocedure('public.stage_visible(uuid)') is null then
+    raise exception 'Kjør oppdatering-2026-12-stevner.sql først, og deretter denne filen på nytt.';
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- Roller: banemester
 -- ---------------------------------------------------------------------
@@ -250,3 +257,6 @@ create policy stages_update on public.stages for update to authenticated
   with check (public.is_active());
 create policy stages_delete on public.stages for delete to authenticated using (
   (visibility = 'club' and public.is_admin()) or (visibility = 'private' and created_by = auth.uid() and public.is_active()));
+
+-- Be API-et lese inn de nye kolonnene med en gang.
+notify pgrst, 'reload schema';

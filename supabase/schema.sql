@@ -704,3 +704,5 @@ create policy stages_delete on public.stages for delete to authenticated using (
 insert into public.allowed_emails (email, full_name, role)
 values ('din.epost@example.com', 'Administrator', 'admin')
 on conflict (email) do nothing;
+
+notify pgrst, 'reload schema';

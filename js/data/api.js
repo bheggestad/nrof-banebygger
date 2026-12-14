@@ -249,6 +249,8 @@ function friendly(err) {
   else if (/Invalid login credentials/i.test(m)) text = 'Feil e-post eller passord.';
   else if (/rate limit|too many/i.test(m)) text = 'For mange forsøk. Vent litt og prøv igjen.';
   else if (/Failed to fetch|NetworkError/i.test(m)) text = 'Får ikke kontakt med serveren. Sjekk nettforbindelsen. Arbeidet ditt er beholdt.';
+  // Ny kolonne/funksjon i appen som databasen ikke har ennå (oppdateringsfilen er ikke kjørt).
+  else if (/schema cache|column .* does not exist|Could not find the function/i.test(m)) text = 'Databasen er ikke oppdatert til denne versjonen av appen. Administrator må kjøre supabase/oppdatering-2026-12-banemaler.sql i Supabase (SQL Editor). (' + m + ')';
   const e = new Error(text);
   e.raw = m;
   return e;
