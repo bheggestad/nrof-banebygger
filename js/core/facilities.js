@@ -1,4 +1,4 @@
-// Innebygde anleggsmaler (faste ting på en bane). Brukes av anleggsmal-dialogen, eksempelstagen og import.
+// Innebygd banemal (faste ting på en bane). Vises i banemalbiblioteket bare når klubben ikke har lagret egne banemaler; brukes også av eksempelstagen og import.
 import { bermSection } from './site.js';
 
 /**
@@ -23,4 +23,4 @@ export function ulven11B(width = 30, depth = 25, { trench = 2.25 } = {}) {
   };
 }
 
-export const BUILTIN_FACILITIES = [{ id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', description: 'Grønn trekasse (0,5 × 0,9 m) med nummererte blinkholdere hver 2. meter, betonggrøft (2,25 m) og bakvegg (0,7 m). Vollen bygger mot bakveggen med 2 m flatt parti før den stiger til ca. 4 m. Kontroller mål mot banen.', builtin: true }];
+export const BUILTIN_FACILITIES = [{ id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', site_name: 'Ulven', range_name: '11B', description: 'Grønn trekasse (0,5 × 0,9 m) med nummererte blinkholdere hver 2. meter, betonggrøft (2,25 m) og bakvegg (0,7 m). Vollen bygger mot bakveggen med 2 m flatt parti før den stiger til ca. 4 m. Kontroller mål mot banen.', builtin: true }];

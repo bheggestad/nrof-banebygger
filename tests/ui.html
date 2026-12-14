@@ -79,27 +79,39 @@ try {
   click($('#saveBtn'));
   const form = await wait(() => $('dialog[open] form'));
   ok(form, 'lagre-dialog åpnes for ny stage');
+  ok(!!form && [...form.querySelectorAll('input[name=saveWhere]')].map((i) => i.value).join(',') === 'club,private' && form.querySelector('input[value=club]').checked, 'lagring: velg klubbibliotek (standard) eller privat bibliotek');
   form.requestSubmit();
   ok(await wait(() => $('#docState').textContent === 'lagret'), 'stagen er lagret', $('#docState').textContent);
 
   // Bibliotek
   click($('#libBtn'));
   ok(await wait(() => $$('dialog[open] .lib-card').length >= 1), 'biblioteket viser lagret stage');
+  ok([...$$('dialog[open] .tabs button')].map((b) => b.textContent.replace(/ \(\d+\)$/, '')).join(',') === 'Klubbibliotek,Privat bibliotek,Banemalbibliotek,Arkiv', 'biblioteket har klubbibliotek, privat bibliotek, banemalbibliotek og arkiv');
   click(btnText($('dialog[open]'), 'Dupliser'));
   ok(await wait(() => $('#docTitle').textContent.includes('(kopi)')), 'dupliser åpner kopi');
 
-  // Anleggsmal
-  click($('#facBtn'));
-  const useBtn = await wait(() => btnText($('dialog[open]') || d.body, 'Bruk i stagen'));
+  // Fil-menyen
+  ok([...$$('.menu-list button')].map((b) => b.textContent).join(' | ') === 'Lagre som ny stage i klubbibliotek … | Lagre som banemal … | Eksporter fil (json) | Importer fil (json) …', 'Fil-menyen har de fire valgene', [...$$('.menu-list button')].map((b) => b.textContent).join(' | '));
+  ok(!d.body.textContent.match(/anleggsmal/i), 'ordet «anleggsmal» brukes ikke');
+  // Banemalbiblioteket: den innebygde Ulven 11B vises så lenge klubben ikke har egne banemaler.
+  click($('#libBtn'));
+  click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
+  const useBtn = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Bruk i åpen stage'));
+  ok(!!$('dialog[open] .fac-filter') && !$('dialog[open] .fac-filter').hidden, 'banemalbiblioteket kan filtreres på skyteanlegg og bane');
   click(useBtn);
   ok(await wait(() => $('#toast').textContent.includes('Ulven')), 'Ulven 11B lagt inn', $('#toast').textContent);
-  // Lagre anleggslaget som banemal (brukes i «Ny stage»-dialogen senere).
-  click($('#facBtn'));
-  { const box = await wait(() => [...$$('dialog[open] fieldset.box')].find((f) => f.textContent.includes('Ny anleggsmal fra stagen')));
-    const nm = box ? box.querySelector('input') : null;
-    if (nm) { nm.value = 'Testbane 7'; click(btnText(box, 'Lagre som anleggsmal')); }
-    ok(await wait(() => [...$$('dialog[open] .lib-card h3')].some((x) => x.textContent === 'Testbane 7')), 'anleggslaget lagret som banemal');
-    closeModal(); }
+  // Lagre som banemal (krever banemester/administrator): skyteanlegg og bane er påkrevd.
+  click($('#saveFacBtn'));
+  { const site = await wait(() => $('dialog[open] #facSite'));
+    ok(!!site && !!$('dialog[open] #facRange'), 'Lagre som banemal: skyteanlegg og bane/banenummer');
+    if (site) { site.value = 'Testanlegg'; site.dispatchEvent(new Event('input')); const rg = $('dialog[open] #facRange'); rg.value = '7'; rg.dispatchEvent(new Event('input')); }
+    ok($('dialog[open] #facName')?.value === 'Testanlegg 7', 'navnet lages av skyteanlegg og bane', $('dialog[open] #facName')?.value);
+    site?.closest('form').requestSubmit();
+    ok(await wait(() => $('#toast').textContent.includes('banemalbiblioteket')), 'banemalen er lagret', $('#toast').textContent); }
+  click($('#libBtn'));
+  click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
+  ok(await wait(() => [...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 7') && c.textContent.includes('Bane 7'))) && ![...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('innebygd')), 'banemalbiblioteket viser den lagrede banemalen (ikke den innebygde)');
+  closeModal();
 
   // Utskrift-forhåndsvisning
   click($('#printBtn'));
@@ -176,11 +188,11 @@ try {
   ok(!!nsTitle && $('dialog[open]').textContent.includes('Ny stage for'), 'ny stage for stevnet åpner dialogen i byggeren');
   ok(nsTitle?.placeholder === 'F.eks. Julestevne N3 2026 - pistolstage', 'navnefeltet har forslaget «F.eks. Julestevne N3 2026 - pistolstage»');
   ok(![...$$('dialog[open] .layout-pick:not(.fac-pick) button')].some((b) => b.textContent.includes('Ulven')), 'Ulven 11B er ikke lenger en banetype', [...$$('dialog[open] .layout-pick button')].map((b) => b.textContent).join(','));
-  const facBtn7 = await wait(() => btnText($('dialog[open] .fac-pick') || document.body, 'Testbane 7'));
+  const facBtn7 = await wait(() => btnText($('dialog[open] .fac-pick') || document.body, 'Testanlegg 7'));
   ok(!!facBtn7, 'banemaler kan hentes i «Ny stage»-dialogen', $('dialog[open] .fac-pick')?.textContent);
   if (facBtn7) click(facBtn7);
   if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
-  ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testbane 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
+  ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
   ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
   (await wait(() => $('dialog[open] form')))?.requestSubmit();

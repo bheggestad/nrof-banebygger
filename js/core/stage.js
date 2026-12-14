@@ -23,7 +23,7 @@ export function newStage(overrides = {}) {
     meta: { title: '', stageNo: '', facility: '', range: '', description: '', tags: [] },
     mode: 'rifle',
     site: { width: 30, depth: 30, gridStep: 1, showGrid: true, layout: 'none', bermH: 3 },
-    facility: null, // { id, name, revision } når stagen bygger på en anleggsmal
+    facility: null, // { id, name, revision } når stagen bygger på en banemal
     brief: {
       angles: 'Venstrebegrensning: rødt skilt.\nHøyrebegrensning: rødt skilt.\nAlle skudd skal gå i voll.',
       area: '',

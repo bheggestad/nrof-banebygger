@@ -108,7 +108,7 @@ export function constrain45(from, to) {
   return { x: from.x + Math.cos(a) * l, y: from.y + Math.sin(a) * l };
 }
 
-/** Avrundede hjørner/bue tilnærmet med punkter, brukt for anleggsmaler. */
+/** Avrundede hjørner/bue tilnærmet med punkter, brukt for banemaler. */
 export function arcPoints(cx, cy, r, a0, a1, steps = 8) {
   const out = [];
   for (let i = 0; i <= steps; i++) {

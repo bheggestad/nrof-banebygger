@@ -10,9 +10,9 @@ import { CONFIG } from './config.js';
 import { $, $$, h, esc, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
-import { openLibrary, openFacilities, facilityInto } from './ui/library.js';
+import { openLibrary, openFacilities, facilityInto, saveFacilityFlow, listBanemaler, getBanemal } from './ui/library.js';
 import { LAYOUTS, applySite } from './core/site.js';
-import { renderLogin, renderInactive, openAccount } from './ui/login.js';
+import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
@@ -38,6 +38,8 @@ function route() {
   const gate = $('#gate');
   if (!api.user) { gate.hidden = false; $('#app').hidden = true; renderLogin(gate, api); return; }
   if (!api.user.active) { gate.hidden = false; $('#app').hidden = true; renderInactive(gate, api); return; }
+  // Første innlogging: medlemmet velger lokalavdeling (Bergen er forhåndsvalgt).
+  if (!api.user.branch) { gate.hidden = false; $('#app').hidden = true; renderBranchPick(gate, api, route); return; }
   showApp();
 }
 
@@ -51,7 +53,11 @@ function showApp() {
 function updateUserUi() {
   const u = api.user;
   $('#userBtn').textContent = '👤 ' + (u.full_name || u.email || 'Konto');
-  $('#adminBtn').hidden = !can(u, 'manage_users');
+  $('#adminBtn').hidden = !can(u, 'manage_users') && !can(u, 'invite_members');
+  $('#adminBtn').textContent = can(u, 'manage_users') ? '⚙ Admin' : '⚙ Medlemmer';
+  const fac = $('#saveFacBtn');
+  fac.disabled = !can(u, 'manage_facilities');
+  fac.title = fac.disabled ? 'Krever rollen banemester eller administrator' : 'Lagre voller, trekasser og andre faste ting i banemalbiblioteket';
   $('#modeBadge').hidden = api.mode !== 'local';
   updateTitle();
 }
@@ -98,7 +104,7 @@ function renderSide() {
   renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
   if (typing) return;
   if (rightTab === 'props') renderProps(host, store, editor);
-  else if (rightTab === 'stage') { renderStagePanel(host, store, { onFacility: () => openFacilities({ api, store, onApplied: fitAll }), onSiteChanged: fitAll }); const mb = matchBox(); if (mb) host.prepend(mb); }
+  else if (rightTab === 'stage') { renderStagePanel(host, store, { onFacility: () => openFacilities(libCtx()), onSiteChanged: fitAll }); const mb = matchBox(); if (mb) host.prepend(mb); }
   else if (rightTab === 'targets') renderTargets(host, store);
 }
 // ---------- Stevne ↔ stage ----------
@@ -107,14 +113,14 @@ const matchOf = (id) => myMatches.find((m) => m.id === id) || null;
 /** Dokument med flagg for om brukeren arrangerer stevnet stagen hører til (gir redigeringsrett). */
 function withMatchFlag(doc) { if (doc?.match_id) doc.matchMember = isMember(matchOf(doc.match_id), api.user.id); return doc; }
 function setDocMatch(matchId) {
-  store.doc = withMatchFlag({ ...(store.doc || { id: null, kind: 'stage' }), match_id: matchId || null });
+  // Stager i et stevne er aldri private.
+  store.doc = withMatchFlag({ ...(store.doc || { id: null, kind: 'stage' }), match_id: matchId || null, ...(matchId ? { visibility: 'club' } : {}) });
   store.dirty = true;
   updateTitle(); saveDraft(); renderSide();
 }
 /** Boks øverst i Stage-fanen: hvilket stevne stagen hører til, og om den er skjult. */
 function matchBox() {
   const d = store.doc;
-  if (d?.kind === 'template') return null;
   const box = h('fieldset.box.match-link', {}, h('legend', { text: 'Stevne' }));
   if (d?.match_id) {
     const m = matchOf(d.match_id), rel = releaseDate(m?.match_date);
@@ -146,7 +152,7 @@ function setRightTab(t) {
 function updateTitle() {
   const s = store.stage, d = store.doc;
   const name = s.meta.title || 'Ny stage';
-  $('#docTitle').textContent = (d?.kind === 'template' ? 'Mal: ' : d?.match_id ? '🔒 ' : '') + name;
+  $('#docTitle').textContent = (d?.match_id ? '🔒 ' : d?.visibility === 'private' ? 'Privat: ' : '') + name;
   $('#docState').textContent = store.dirty ? '● ikke lagret' : d?.id ? 'lagret' : '';
   $('#docState').className = store.dirty ? 'dirty' : 'clean';
   $('#readOnly').hidden = !isReadOnly();
@@ -223,11 +229,10 @@ function updateToolUi() {
 function bindMenus() {
   const on = (id, fn) => $(id).addEventListener('click', (e) => { closeMenus(); fn(e); });
   on('#newBtn', () => newStageFlow());
-  on('#libBtn', () => openLibrary({ api, open: openFromLibrary }));
+  on('#libBtn', () => openLibrary(libCtx()));
   on('#saveBtn', () => save());
   on('#saveAsBtn', () => saveAs());
-  on('#saveTplBtn', () => saveAs('template'));
-  on('#facBtn', () => openFacilities({ api, store, onApplied: fitAll }));
+  on('#saveFacBtn', () => saveFacilityFlow({ api, store }));
   on('#exportBtn', exportJson);
   on('#importBtn', importJson);
   on('#printBtn', printFlow);
@@ -265,9 +270,12 @@ async function guardDirty() {
   return confirmBox('Du har endringer som ikke er lagret i biblioteket. Forkaste dem?', 'Forkast endringene');
 }
 
+/** Felles for biblioteket: åpne stage, legge banemal i åpen stage, eller lage ny stage på en banemal. */
+function libCtx() { return { api, store, open: openFromLibrary, onApplied: fitAll, newFromFacility: (fac) => newStageFlow({ facility: fac }) }; }
+
 function fitAll() { requestAnimationFrame(() => { plan.fit(); if (view3d?.active) view3d.frame(); }); }
 
-/** Lite miniatyrbilde av en anleggsmal (banemal): banen, trekasser, voller og vegger sett ovenfra. */
+/** Lite miniatyrbilde av en banemal: banen, trekasser, voller og vegger sett ovenfra. */
 function facilityThumb(data) {
   const W = data?.site?.width || 30, D = data?.site?.depth || 30;
   const lines = (data?.items || []).filter((o) => Array.isArray(o.points) && o.points.length >= 2);
@@ -285,14 +293,15 @@ function facilityThumb(data) {
   return `<svg viewBox="0 0 60 50" aria-hidden="true">${svg}</svg>`;
 }
 
-/** Ny stage: navn, øvelsestype, størrelse og banetype – eller en lagret anleggsmal (banemal) – i én dialog. */
+/** Ny stage: navn, øvelsestype, størrelse og banetype – eller en banemal – i én dialog. opts.facility: forhåndsvalgt banemal. */
 async function newStageFlow(opts = {}) {
   if (!opts.skipGuard && !(await guardDirty())) return;
   const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. Julestevne N3 2026 - pistolstage' });
   const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']].map(([v, l]) => h('option', { value: v, text: l })));
   const width = h('input#nsW', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   const depth = h('input#nsD', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
-  let layout = 'straight', facility = null, facs = null;
+  let layout = 'straight', facility = opts.facility || null, facs = null;
+  if (facility?.data?.site) { width.value = facility.data.site.width || width.value; depth.value = facility.data.site.depth || depth.value; }
   const choices = LAYOUTS.map(([v, l]) => [v, l, layoutThumb(v)]);
   const short = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko' };
   const pick = h('div.layout-pick', { role: 'group', 'aria-label': 'Banetype' });
@@ -301,8 +310,8 @@ async function newStageFlow(opts = {}) {
   const renderPick = () => {
     pick.replaceChildren(...choices.map(([v, l, svg]) => btn(!facility && layout === v, l, svg + `<span>${short[v]}</span>`, () => { layout = v; facility = null; renderPick(); })));
     if (!facs) facPick.replaceChildren(h('p.muted.small', { text: 'Henter banemaler …' }));
-    else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen lagrede banemaler ennå. Lag en fra en stage under Stage-fanen → «Bruk anleggsmal …».' }));
-    else facPick.replaceChildren(...facs.map((f) => btn(facility?.id === f.id, f.description || f.name, facilityThumb(f.data) + `<span>${esc(f.name)}</span>`, () => {
+    else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen banemaler ennå. En banemester lager dem med Fil → «Lagre som banemal».' }));
+    else facPick.replaceChildren(...facs.map((f) => btn(facility?.id === f.id, [f.site_name, f.range_name ? 'bane ' + f.range_name : '', f.description].filter(Boolean).join(' · ') || f.name, facilityThumb(f.data) + `<span>${esc(f.name)}</span>`, () => {
       facility = f;
       if (f.data?.site?.width) width.value = f.data.site.width;
       if (f.data?.site?.depth) depth.value = f.data.site.depth;
@@ -312,9 +321,10 @@ async function newStageFlow(opts = {}) {
   renderPick();
   (async () => {
     try {
-      const rows = (await api.listFacilities()).filter((r) => !r.archived);
-      facs = (await Promise.all(rows.map((r) => api.getFacility(r.id).catch(() => null)))).filter((f) => f && f.data);
+      const rows = await listBanemaler(api);
+      facs = (await Promise.all(rows.map((r) => getBanemal(api, r).catch(() => null)))).filter((f) => f && f.data);
     } catch { facs = []; }
+    if (facility && !facs.some((f) => f.id === facility.id)) facs.unshift(facility);
     renderPick();
   })();
   const body = h('form.pad.new-stage', { onsubmit: (e) => {
@@ -331,7 +341,7 @@ async function newStageFlow(opts = {}) {
     m.close();
     fitAll();
     setRightTab('stage');
-    toast(opts.match ? `Ny stage for «${opts.match.name}». Den er skjult for resten av klubben til dagen etter stevnet.` : facility ? `Ny stage på «${facility.name}». Anleggsobjektene er låst – lås opp for å justere.` : 'Ny stage er klar. Dra inn mål, NS og hindringer fra paletten til venstre.');
+    toast(opts.match ? `Ny stage for «${opts.match.name}». Den er skjult for resten av klubben til dagen etter stevnet.` : facility ? `Ny stage på banemalen «${facility.name}». Objektene fra banemalen er låst – lås opp for å justere.` : 'Ny stage er klar. Dra inn mål, NS og hindringer fra paletten til venstre.');
   } },
   h('div.field', {}, h('label', { for: 'nsTitle', text: 'Navn på stagen' }), title),
   h('div.row', {}, h('div.field', {}, h('label', { for: 'nsMode', text: 'Øvelsestype' }), mode), h('div.field', {}, h('label', { for: 'nsW', text: 'Bredde (m)' }), width), h('div.field', {}, h('label', { for: 'nsD', text: 'Dybde (m)' }), depth)),
@@ -346,17 +356,15 @@ async function newStageFlow(opts = {}) {
 function openFromLibrary(row, stage, opts = {}) {
   (async () => {
     if (!opts.skipGuard && !(await guardDirty())) return;
-    let doc = row ? withMatchFlag({ id: row.id, revision: row.revision, kind: row.kind, created_by: row.created_by, title: row.title, match_id: row.match_id || null }) : null;
+    let doc = row ? docOf(row) : null;
     // En kopi av en stage i et stevne blir i samme stevne (skal ikke lekke ut i klubbens bibliotek).
     if (opts.asCopy) { doc = row?.match_id ? withMatchFlag({ id: null, kind: 'stage', match_id: row.match_id }) : null; stage.meta.title = stage.meta.title.endsWith(')') ? stage.meta.title : (stage.meta.title || 'Stage') + ' (kopi)'; }
-    if (opts.asNewFromTemplate) { doc = null; stage.meta.title = ''; stage.meta.tags = stage.meta.tags.filter((t) => t !== 'mal'); }
     store.load(stage, doc);
-    store.dirty = !!(opts.asCopy || opts.asNewFromTemplate);
+    store.dirty = !!opts.asCopy;
     updateTitle();
     plan.fit();
     if (view3d?.active) view3d.frame();
-    if (opts.asNewFromTemplate) { setRightTab('stage'); toast('Ny stage fra mal. Gi den et navn og lagre.'); }
-    else if (isReadOnly()) toast('Du kan se og skrive ut denne, men ikke endre originalen. Bruk «Lagre som ny» for en egen kopi.', 'warn', 6000);
+    if (isReadOnly()) toast('Du kan se og skrive ut denne, men ikke endre originalen. Bruk «Lagre som ny» for en egen kopi.', 'warn', 6000);
   })();
 }
 
@@ -365,50 +373,54 @@ let saving = false;
 async function save() {
   if (saving) return;
   const d = store.doc;
-  if (!d?.id || isReadOnly()) return saveAs(d?.kind || 'stage');
+  if (!d?.id || isReadOnly()) return saveAs();
   if (!store.stage.meta.title.trim()) { setRightTab('stage'); toast('Gi stagen et navn før du lagrer.', 'warn'); $('#side input')?.focus(); return; }
   saving = true;
   try {
-    const row = await api.saveStage({ id: d.id, baseRevision: d.revision, kind: d.kind, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id });
+    const row = await api.saveStage({ id: d.id, baseRevision: d.revision, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility });
     store.markSaved(docOf(row));
     saveDraft();
     toast('Lagret (versjon ' + row.revision + ').' + (await syncMatch(row)), 'ok', 5000);
   } catch (e) {
     if (e.code === 'CONFLICT') {
-      if (await confirmBox(e.message + '\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(d.kind, true);
+      if (await confirmBox(e.message + '\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(true);
     } else toast(e.message, 'err', 7000);
   } finally { saving = false; }
 }
 
-async function saveAs(kind = 'stage', fromConflict = false) {
+/** Lagre som ny stage: velg hvor den lagres og hvem som ser den (klubbiblioteket eller ditt private bibliotek). */
+async function saveAs(fromConflict = false) {
   const u = api.user;
-  if (!can(u, 'create', { kind })) return toast(kind === 'template' ? 'Du har ikke tilgang til å lage maler.' : 'Du har ikke tilgang til å lage stager. Be administrator om tilgang.', 'warn', 6000);
+  if (!can(u, 'create')) return toast('Du har ikke tilgang til å lage stager. Be administrator om tilgang.', 'warn', 6000);
   const title = h('input#saveTitle', { type: 'text', maxlength: '120', required: true, value: store.stage.meta.title || '' });
-  const kindSel = h('select#saveKind', {}, h('option', { value: 'stage', text: 'Stage' }), can(u, 'create', { kind: 'template' }) ? h('option', { value: 'template', text: 'Mal (utgangspunkt for nye stager)' }) : null);
-  kindSel.value = kind;
+  const inMatch = store.doc?.match_id || null;
+  let where = store.doc?.visibility === 'private' ? 'private' : 'club';
+  const opts = [['club', 'Klubbibliotek', 'Alle i klubben ser den.'], ['private', 'Privat bibliotek', 'Bare du ser den. Du kan dele den med klubben senere.']];
+  const pick = h('div.save-where', { role: 'radiogroup', 'aria-label': 'Hvor skal stagen lagres?' });
+  const renderPick = () => pick.replaceChildren(...opts.map(([v, l, hint]) => h('label.check', {}, h('input', { type: 'radio', name: 'saveWhere', value: v, checked: where === v, onchange: () => { where = v; } }), h('span', {}, h('strong', { text: ' ' + l }), h('small.muted', { text: ' – ' + hint })))));
+  renderPick();
   const body = h('form.pad', { onsubmit: async (e) => {
     e.preventDefault();
     const t = title.value.trim();
     if (!t) return;
-    const inMatch = store.doc?.match_id;
-    if (kindSel.value === 'template' && inMatch && !(await confirmBox('Stagen hører til et stevne, men maler er synlige for hele klubben med en gang. Lagre som mal likevel?', 'Lagre som mal'))) return;
     store.mutate((s) => (s.meta.title = t), 'title');
     try {
-      const row = await api.saveStage({ kind: kindSel.value, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: kindSel.value === 'stage' ? inMatch : null });
+      const row = await api.saveStage({ stage: serialize(store.stage), facilityId: validFacilityId(), matchId: inMatch, visibility: inMatch ? 'club' : where });
       store.markSaved(docOf(row));
       saveDraft();
       m.close();
-      toast((kindSel.value === 'template' ? 'Malen' : 'Stagen') + (row.match_id ? ' er lagret i stevnet.' : ' er lagret i biblioteket.') + (await syncMatch(row)), 'ok', 5000);
+      toast('Stagen' + (row.match_id ? ' er lagret i stevnet.' : row.visibility === 'private' ? ' er lagret i ditt private bibliotek.' : ' er lagret i klubbiblioteket.') + (await syncMatch(row)), 'ok', 5000);
     } catch (err) { toast(err.message, 'err', 7000); }
   } },
   fromConflict ? h('p.notice', { text: 'Din versjon lagres som en ny, egen stage. Originalen er uendret.' }) : null,
   h('div.field', {}, h('label', { for: 'saveTitle', text: 'Navn' }), title),
-  h('div.field', {}, h('label', { for: 'saveKind', text: 'Lagre som' }), kindSel),
+  inMatch ? h('p.muted.small', { text: 'Stagen hører til et stevne og er skjult for resten av klubben til dagen etter stevnet.' })
+    : h('div.field', {}, h('label', { text: 'Hvor skal stagen lagres?' }), pick),
   h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lagre' })));
-  const m = modal(kind === 'template' ? 'Lagre som mal' : 'Lagre som ny', body);
+  const m = modal('Lagre som ny stage', body);
   title.focus(); title.select();
 }
-function docOf(row) { return withMatchFlag({ id: row.id, revision: row.revision, kind: row.kind, created_by: row.created_by, title: row.title, match_id: row.match_id || null }); }
+function docOf(row) { return withMatchFlag({ id: row.id, revision: row.revision, kind: 'stage', created_by: row.created_by, title: row.title, match_id: row.match_id || null, visibility: row.visibility === 'private' ? 'private' : 'club' }); }
 /** Lagret stage i et stevne: legg den inn i stevnets øvelser (eller oppdater kopien). Gir tekst til meldingen. */
 async function syncMatch(row) {
   if (!row.match_id) return '';
@@ -472,7 +484,7 @@ async function loadDemo(ask = true) {
 function showHelp() {
   const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
     <ol>
-      <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko) – eller hent en lagret banemal. Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
+      <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko) – eller start på en banemal. Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
       <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. Mål som slippes på trekassen, settes i nærmeste blinkholder. NS sluppet på en pappfigur stiftes foran den – tilt, kryss og høyde stilles til høyre.</li>
       <li><strong>Linjer</strong> (AO, skytelinje, sperrebånd …): klikk typen, klikk punkter i skissen, dobbeltklikk/Enter for å avslutte. Sperrebånd får kjegler i hjørnene; start på en kjegle for å bruke den.</li>
       <li><strong>Snapping</strong>: objekter og punkter fester seg til hjørner, midtpunkter, kanter, blinkholdere og rutenett (oransje markør). Hold <kbd>Alt</kbd> for fri plassering, <kbd>Shift</kbd> for 45°.</li>

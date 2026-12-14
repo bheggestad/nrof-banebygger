@@ -197,6 +197,11 @@ dialog.modal > :not(header) { overflow: auto; }
 .lib-bar .tabs { border: 0; padding: 0; }
 .lib-bar .tab { border-radius: 6px; border-bottom: 1px solid var(--line); }
 .lib-list { display: grid; gap: 8px; }
+.fac-filter { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fac-filter label { font-size: 13px; color: var(--muted); }
+.fac-filter select { min-width: 120px; }
+.save-where { display: grid; gap: 2px; }
+.save-where .check { align-items: baseline; }
 .lib-card { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
 .lib-card h3 { margin: 0 0 2px; font-size: 15px; }
 .lib-card .facts { margin: 2px 0; color: #2f4a3a; font-size: 13px; }

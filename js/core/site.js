@@ -38,5 +38,5 @@ export function applySite(s) {
   return berms.length;
 }
 
-/** Har stagen et anleggslag fra en mal (ikke generert voll)? */
+/** Har stagen en banemal (ikke generert voll)? */
 export const hasTemplateLayer = (s) => s.items.some((o) => o.layer === 'facility' && o.gen !== 'site');

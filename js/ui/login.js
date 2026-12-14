@@ -1,6 +1,8 @@
 // Innlogging: engangskode/lenke på e-post, valgfritt eget passord. Kun inviterte adresser slipper inn.
 import { h, toast, modal } from './dom.js';
 import { CONFIG } from '../config.js';
+import { branchSelect, DEFAULT_BRANCH } from '../core/branches.js';
+import { ROLES } from '../data/perms.js';
 
 export function renderLogin(host, api) {
   host.replaceChildren();
@@ -74,6 +76,23 @@ export function renderInactive(host, api) {
     h('button', { type: 'button', text: 'Logg ut', onclick: () => api.signOut().then(() => location.reload()) })));
 }
 
+/** Første innlogging: velg lokalavdeling (Bergen forhåndsvalgt). Etterpå kan bare administrator endre den. */
+export function renderBranchPick(host, api, done) {
+  const sel = branchSelect(h, DEFAULT_BRANCH, { id: 'branchPick' });
+  const go = h('button.primary', { type: 'submit', text: 'Fortsett' });
+  host.replaceChildren(h('div.login-card', {},
+    h('h1', { text: 'Velg lokalavdeling' }),
+    h('p', { text: 'Hvilken NROF-lokalavdeling hører du til? Du velger dette bare én gang. Senere er det administrator som kan endre det.' }),
+    h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      try { await api.updateMyBranch(sel.value); toast(`Lokalavdeling: ${sel.value}.`); done(); }
+      catch (err) { toast(err.message, 'err', 6000); go.disabled = false; }
+    } }, h('label', { for: 'branchPick', text: 'Lokalavdeling' }), sel, go),
+    h('button.link', { type: 'button', text: 'Logg ut', onclick: () => api.signOut().then(() => location.reload()) })));
+  sel.focus();
+}
+
 /** «Min konto»: navn, valgfritt passord, utlogging. */
 export function openAccount(api, { forceNewPassword = false } = {}) {
   const u = api.user;
@@ -82,7 +101,7 @@ export function openAccount(api, { forceNewPassword = false } = {}) {
   const p2 = h('input#accPw2', { type: 'password', autocomplete: 'new-password', minlength: '8' });
   const body = h('div.pad', {},
     forceNewPassword ? h('p.notice', { text: 'Lag et nytt passord for kontoen din.' }) : null,
-    h('p', {}, h('strong', { text: u.email }), ' · ', ({ admin: 'Administrator', editor: 'Redaktør', viewer: 'Leser' })[u.role] || u.role),
+    h('p', {}, h('strong', { text: u.email }), ' · ', ROLES[u.role]?.name || u.role, u.branch ? ' · NROF ' + u.branch : ''),
     h('div.field', {}, h('label', { for: 'accName', text: 'Kallenavn (vises i biblioteket og når noen velger medarrangører)' }), name),
     h('div.actions', {}, h('button', { type: 'button', text: 'Lagre kallenavn', onclick: async () => { try { await api.updateMyName(name.value.trim().slice(0, 80)); toast('Kallenavnet er lagret.'); } catch (e) { toast(e.message, 'err'); } } })),
     api.mode === 'supabase' ? h('fieldset.box', {}, h('legend', { text: 'Passord (valgfritt)' }),

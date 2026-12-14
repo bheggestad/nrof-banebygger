@@ -53,11 +53,11 @@ export function importLegacy(data) {
   const items = [];
   let layout = 'none';
   if (s0.layout11b) {
-    // Samme trekasse og voll som anleggsmalen Ulven 11B.
+    // Samme trekasse og voll som banemalen Ulven 11B.
     const fac = ulven11B(bw, bd, { trench: Math.max(0, Math.min(10, num(s0.layout11b.strip, 2.25))) });
     items.push(...fac.items.map((o) => ({ ...o, id: uid() })));
     s.facility = { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', revision: 0 };
-    notes.push('Ulven 11B-bakgrunnen er gjort om til trekasse med holdere og voll (samme som anleggsmalen).');
+    notes.push('Ulven 11B-bakgrunnen er gjort om til trekasse med holdere og voll (samme som banemalen).');
   } else if (s0.bank && s0.bank !== 'open') {
     // Voll rundt baneområdet blir banetype (rett, L eller hestesko) som kan endres under Stage → Bane.
     layout = s0.bank === 'u' ? 'U' : s0.bank === 'left' ? 'L-left' : s0.bank === 'right' ? 'L-right' : 'straight';

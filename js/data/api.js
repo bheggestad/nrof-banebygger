@@ -14,6 +14,9 @@ export function summaryOf(stage) {
   };
 }
 
+/** Stager i et stevne følger stevnets regler og er aldri private. */
+const visibilityOf = (v, matchId) => (v === 'private' && !matchId ? 'private' : 'club');
+
 class Conflict extends Error { constructor(m) { super(m); this.code = 'CONFLICT'; } }
 
 // ======================= Supabase =======================
@@ -59,6 +62,8 @@ class SupabaseApi {
   async resetPassword(email) { const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw friendly(error); }
   async signOut() { await this.sb.auth.signOut(); this.user = null; }
   async updateMyName(full_name) { const { error } = await this.sb.from('profiles').update({ full_name }).eq('id', this.user.id); if (error) throw friendly(error); this.user.full_name = full_name; }
+  /** Lokalavdeling velges selv ved første innlogging (etterpå kan bare administrator endre den). */
+  async updateMyBranch(branch) { const { error } = await this.sb.from('profiles').update({ branch }).eq('id', this.user.id); if (error) throw friendly(error); this.user.branch = branch; }
 
   // --- Navn ---
   async memberNames() {
@@ -75,40 +80,44 @@ class SupabaseApi {
     return data || [];
   }
 
-  // --- Stager og maler ---
+  // --- Stager (klubbibliotek og privat bibliotek) ---
   async listStages() {
-    const { data, error } = await this.sb.from('stages').select('id, kind, title, summary, tags, created_by, updated_by, created_at, updated_at, revision, archived, facility_id, match_id').order('updated_at', { ascending: false }).limit(2000);
+    const { data, error } = await this.sb.from('stages').select('id, kind, title, summary, tags, created_by, updated_by, created_at, updated_at, revision, archived, facility_id, match_id, visibility').order('updated_at', { ascending: false }).limit(2000);
     if (error) throw friendly(error);
     await this.memberNames();
     return data;
   }
   async getStage(id) { const { data, error } = await this.sb.from('stages').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
-  async saveStage({ id, baseRevision, kind, stage, facilityId, matchId }) {
-    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: kind === 'stage' ? matchId || null : null };
+  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility }) {
+    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null };
     if (!id) {
-      const { data, error } = await this.sb.from('stages').insert({ ...row, created_by: this.user.id, updated_by: this.user.id }).select().single();
+      const { data, error } = await this.sb.from('stages').insert({ ...row, visibility: visibilityOf(visibility, matchId), created_by: this.user.id, updated_by: this.user.id }).select().single();
       if (error) throw friendly(error);
       return data;
     }
+    if (visibility) row.visibility = visibilityOf(visibility, matchId); // bare eieren kan endre den (håndheves i databasen)
     const { data, error } = await this.sb.from('stages').update({ ...row, updated_by: this.user.id }).eq('id', id).eq('revision', baseRevision).select();
     if (error) throw friendly(error);
     if (!data.length) throw new Conflict('Stagen er endret av noen andre siden du åpnet den. Dine endringer er beholdt – lagre som ny stage, eller åpne siste versjon.');
     return data[0];
   }
   async archiveStage(id, archived) { const { error } = await this.sb.from('stages').update({ archived }).eq('id', id); if (error) throw friendly(error); }
+  /** Klubbibliotek ('club') eller privat bibliotek ('private'). Bare eieren kan endre det. */
+  async setVisibility(id, visibility) { const { error } = await this.sb.from('stages').update({ visibility }).eq('id', id); if (error) throw friendly(error); }
   async deleteStage(id) { const { error } = await this.sb.from('stages').delete().eq('id', id); if (error) throw friendly(error); }
   async revisions(id) { const { data, error } = await this.sb.from('stage_revisions').select('revision, saved_at, saved_by').eq('stage_id', id).order('revision', { ascending: false }); if (error) throw friendly(error); return data; }
   async getRevision(id, revision) { const { data, error } = await this.sb.from('stage_revisions').select('data').eq('stage_id', id).eq('revision', revision).single(); if (error) throw friendly(error); return data.data; }
 
-  // --- Anlegg ---
-  async listFacilities() { const { data, error } = await this.sb.from('facilities').select('id, name, description, revision, archived, updated_at, updated_by').order('name'); if (error) throw friendly(error); return data; }
+  // --- Banemaler (knyttet til skyteanlegg og bane) ---
+  async listFacilities() { const { data, error } = await this.sb.from('facilities').select('id, name, description, site_name, range_name, revision, archived, created_by, updated_at, updated_by').order('name'); if (error) throw friendly(error); return data; }
   async getFacility(id) { const { data, error } = await this.sb.from('facilities').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
-  async saveFacility({ id, baseRevision, name, description, data: payload }) {
-    const row = { name, description, data: payload, updated_by: this.user.id };
+  async saveFacility({ id, baseRevision, name, description, site_name, range_name, data: payload }) {
+    const row = { name, description: description || '', site_name: site_name || '', range_name: range_name || '', updated_by: this.user.id };
+    if (payload) row.data = payload;
     if (!id) { const { data, error } = await this.sb.from('facilities').insert({ ...row, created_by: this.user.id }).select().single(); if (error) throw friendly(error); return data; }
     const { data, error } = await this.sb.from('facilities').update(row).eq('id', id).eq('revision', baseRevision).select();
     if (error) throw friendly(error);
-    if (!data.length) throw new Conflict('Anlegget er endret av noen andre. Last inn på nytt.');
+    if (!data.length) throw new Conflict('Banemalen er endret av noen andre. Last inn på nytt.');
     return data[0];
   }
   async archiveFacility(id, archived) { const { error } = await this.sb.from('facilities').update({ archived }).eq('id', id); if (error) throw friendly(error); }
@@ -145,7 +154,7 @@ const KEY = 'nrof-banebygger-db-v1';
 class LocalApi {
   constructor() {
     this.mode = 'local';
-    this.user = { id: 'local-admin', email: 'lokal@bruker', full_name: 'Lokal bruker', role: 'admin', active: true, perms: {} };
+    this.user = { id: 'local-admin', email: 'lokal@bruker', full_name: 'Lokal bruker', role: 'admin', active: true, perms: {}, branch: 'Bergen' };
     this.user.can = effectivePerms(this.user);
     this.listeners = new Set();
   }
@@ -160,39 +169,42 @@ class LocalApi {
   name(id) { return id === this.user.id ? this.user.full_name : 'Ukjent'; }
   async signOut() {}
   async updateMyName(n) { this.user.full_name = n; }
+  async updateMyBranch(b) { this.user.branch = b; }
 
   async listStages() {
     const db = this.#db(), matches = new Map(this.#table(db, 'matches').map((m) => [m.id, m]));
-    return this.#table(db, 'stages').filter((r) => canSeeStage(r, matches, this.user.id)).map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    return this.#table(db, 'stages').filter((r) => canSeeStage(r, matches, this.user.id) && (r.visibility !== 'private' || r.created_by === this.user.id)).map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
   async getStage(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); if (!r) throw new Error('Finner ikke stagen.'); return r; }
-  async saveStage({ id, baseRevision, kind, stage, facilityId, matchId }) {
+  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility }) {
     const db = this.#db(), rows = this.#table(db, 'stages'), now = new Date().toISOString();
-    const row = { kind, title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: kind === 'stage' ? matchId || null : null, updated_by: this.user.id, updated_at: now };
+    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null, updated_by: this.user.id, updated_at: now };
     let out;
-    if (!id) { out = { id: this.#id(), ...row, created_by: this.user.id, created_at: now, revision: 1, archived: false }; rows.push(out); }
+    if (!id) { out = { id: this.#id(), ...row, visibility: visibilityOf(visibility, matchId), created_by: this.user.id, created_at: now, revision: 1, archived: false }; rows.push(out); }
     else {
       const cur = rows.find((r) => r.id === id);
       if (!cur || cur.revision !== baseRevision) throw new Conflict('Stagen er endret siden du åpnet den.');
       this.#table(db, 'revisions').push({ stage_id: id, revision: cur.revision, data: cur.data, saved_at: cur.updated_at, saved_by: cur.updated_by });
-      Object.assign(cur, row, { revision: cur.revision + 1 });
+      Object.assign(cur, row, visibility ? { visibility: visibilityOf(visibility, matchId) } : {}, { revision: cur.revision + 1 });
       out = cur;
     }
     this.#save(db);
     return out;
   }
   async archiveStage(id, archived) { const db = this.#db(); const r = this.#table(db, 'stages').find((s) => s.id === id); if (r) r.archived = archived; this.#save(db); }
+  async setVisibility(id, visibility) { const db = this.#db(); const r = this.#table(db, 'stages').find((s) => s.id === id); if (r) { if (r.match_id && visibility === 'private') throw new Error('Stager i et stevne kan ikke være private.'); r.visibility = visibility; } this.#save(db); }
   async deleteStage(id) { const db = this.#db(); db.stages = this.#table(db, 'stages').filter((s) => s.id !== id); this.#save(db); }
   async revisions(id) { return this.#table(this.#db(), 'revisions').filter((r) => r.stage_id === id).map(({ data, ...r }) => r).sort((a, b) => b.revision - a.revision); }
   async getRevision(id, rev) { return this.#table(this.#db(), 'revisions').find((r) => r.stage_id === id && r.revision === rev)?.data; }
 
   async listFacilities() { return this.#table(this.#db(), 'facilities').map(({ data, ...r }) => r).sort((a, b) => a.name.localeCompare(b.name, 'nb')); }
   async getFacility(id) { return this.#table(this.#db(), 'facilities').find((f) => f.id === id); }
-  async saveFacility({ id, baseRevision, name, description, data }) {
+  async saveFacility({ id, baseRevision, name, description, site_name, range_name, data }) {
     const db = this.#db(), rows = this.#table(db, 'facilities'), now = new Date().toISOString();
+    const info = { name, description: description || '', site_name: site_name || '', range_name: range_name || '' };
     let out;
-    if (!id) { out = { id: this.#id(), name, description, data, revision: 1, archived: false, created_by: this.user.id, updated_by: this.user.id, updated_at: now }; rows.push(out); }
-    else { out = rows.find((r) => r.id === id); if (!out || out.revision !== baseRevision) throw new Conflict('Anlegget er endret.'); Object.assign(out, { name, description, data, revision: out.revision + 1, updated_at: now }); }
+    if (!id) { out = { id: this.#id(), ...info, data, revision: 1, archived: false, created_by: this.user.id, updated_by: this.user.id, updated_at: now }; rows.push(out); }
+    else { out = rows.find((r) => r.id === id); if (!out || out.revision !== baseRevision) throw new Conflict('Banemalen er endret.'); Object.assign(out, info, data ? { data } : {}, { revision: out.revision + 1, updated_at: now }); }
     this.#save(db);
     return out;
   }

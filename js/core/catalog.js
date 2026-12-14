@@ -238,7 +238,7 @@ export const CATALOG = {
   alpineFence: { kind: 'line', name: 'Alpingjerdevegg', cat: 'linje', d: .05, h: 1.2, icon: icon.alpineFence, stroke: '#f26a1b', fillStroke: '#f26a1b', solid: true, fence: true, resizable: true, tip: 'Plastnett (alpingjerde) på stolper hver 2,5 m. Velg oransje eller sort i egenskapene.' },
   transport: { kind: 'line', name: 'Forflytning A–B', cat: 'linje', d: .05, h: .01, icon: icon.transport, stroke: '#2f5d8a', dash: [0.6, 0.3], widthPx: 3, noClose: true },
 
-  // --- Anlegg (vanligvis fra anleggsmal, låst) ---
+  // --- Voll og trekasse (vanligvis fra banemal, låst) ---
   berm: { kind: 'line', name: 'Voll / kulefang', cat: 'anlegg', d: 3.0, h: 2.5, top: .8, icon: icon.berm, stroke: '#5d5a52', fillStroke: '#8d8a82', solid: true, resizable: true },
   holderTrack: { kind: 'line', name: 'Trekasse / blinkholder', cat: 'anlegg', d: .5, h: .8, numStart: 1, numSpacing: 2, icon: icon.holderTrack, stroke: '#244222', fillStroke: '#3f6b3a', solid: true, resizable: true, supports: true, tip: 'Grønn trekasse med nummererte blinkholdere. Mål som settes på den, står i holderen. Forsiden med numrene havner til høyre for tegneretningen – bruk «Snu forside» hvis den vender feil.' },
 };
@@ -251,7 +251,7 @@ export const CATEGORIES = [
   ['linje', 'Linjer og områder'],
   ['dekning', 'Dekning og hindre'],
   ['oppgave', 'Oppgaver og utstyr'],
-  ['anlegg', 'Anlegg'],
+  ['anlegg', 'Voll og trekasse'],
 ];
 
 

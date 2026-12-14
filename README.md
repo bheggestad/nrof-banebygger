@@ -1,6 +1,6 @@
 # Ulveklubbens banebygger
 
-Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se den i 3D, få regelkontroll, skriv ut A4-brief og skåringsskjema, og kjør stevner med skåring og resultatliste. Klubben deler et felles bibliotek med stager, maler og anlegg, med innlogging og tilgangsstyring.
+Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se den i 3D, få regelkontroll, skriv ut A4-brief og skåringsskjema, og kjør stevner med skåring og resultatliste. Klubben deler et felles bibliotek med stager og banemaler, med innlogging og tilgangsstyring.
 
 ## Innhold
 
@@ -11,7 +11,8 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
 - **Regelkontroll** mot 8.10–8.14, 9.2, 9.5, 9.7, 10.1, 5.3 og 2.3: skuddtall (maks 60/50), magasiner, minsteavstand til stål (10/50 m), NS bak mål, mål som vender bort, AO og briefens seks punkter. Et stålmål kan knyttes til en skytelinje/sperrelinje («Sikkerhetsavstand»): da måles 9.2-avstanden fra linjen, og avstanden vises i skissen. Advarsler og info kan ignoreres når de er vurdert (lagres i stagen, kan gjenopprettes). Feil kan ikke ignoreres.
 - **A4-brief** med baneskisse, de seks punktene fra 8.14, måloversikt og forklaringer. **Skåringsskjema** (liggende A4) med A/B/C/bom per mål.
 - **Stevne:** velg stager (de låses som kopi), legg inn skyttere, før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV. Et stevne kan være **privat** eller **delt med medarrangører** (valgt fra listen over kallenavn og e-post). Stager som lages for stevnet er skjult for resten av klubben til dagen etter stevnedatoen.
-- **Bibliotek:** stager, maler, arkiv, versjonshistorikk, «Bare mine», søk. **Anleggsmaler** (banemaler) med Ulven 11B innebygd. En ny stage kan lages rett fra en lagret banemal i «Ny stage»-dialogen (også for stevner).
+- **Bibliotek:** **Klubbibliotek** (alle i klubben ser stagen), **Privat bibliotek** (bare du ser den, kan deles med klubben senere), **Banemalbibliotek** og arkiv. Versjonshistorikk, «Bare mine» og søk. Ved lagring (Fil → «Lagre som ny stage i klubbibliotek …») velger du hvor stagen skal ligge.
+- **Banemaler:** Fil → «Lagre som banemal …» lagrer banen (låste objekter som trekasse, voll og vegger) knyttet til **skyteanlegg** og **bane/banenummer**, slik at banemalbiblioteket kan filtreres på dem. Krever tilgangen «Lage og endre banemaler» (banemester og administrator). En ny stage kan lages rett fra en banemal i «Ny stage»-dialogen (også for stevner). Ulven 11B finnes innebygd bare så lenge ingen banemaler er lagret.
 - **Import** av filer fra den gamle banebyggeren (Copilot-versjonen).
 
 ## Prøv lokalt (uten server-oppsett)
@@ -50,27 +51,29 @@ Supabase er en gratis database med innlogging. Gratisnivået holder godt for en 
 7. **Koble appen:** Project Settings → API. Kopier «Project URL» og «anon public»-nøkkelen inn i [js/config.js](js/config.js). Sett gjerne `clubName`.
    - `anon`-nøkkelen er laget for å ligge i nettleseren. Tilgangen styres av databasen.
    - **Bruk aldri `service_role`-nøkkelen i appen.**
-8. Åpne appen, skriv inn adressen din og logg inn med koden fra e-posten. Du er administrator. Inviter resten under **⚙ Admin**.
+8. Åpne appen, skriv inn adressen din og logg inn med koden fra e-posten. Velg lokalavdeling. Du er administrator. Inviter resten under **⚙ Admin**.
 
 ## Brukere og tilganger
 
 Innlogging skjer med en engangskode eller lenke på e-post. Det finnes ikke noe passord å huske (men hver bruker kan lage et i **Min konto** om de vil). Sikkerheten ligger i e-postkontoen: bare den som kan lese e-posten, kan logge inn. Bare inviterte adresser slipper inn, og en administrator kan sperre en bruker når som helst. Innloggingen huskes på enheten til man logger ut.
 
-| Tilgang | Administrator | Redaktør | Leser |
-|---|---|---|---|
-| Se og skrive ut alle stager | ✓ | ✓ | ✓ |
-| Lage nye stager | ✓ | ✓ | – |
-| Endre egne stager | ✓ | ✓ | – |
-| Slette (arkivere) egne stager | ✓ | ✓ | – |
-| Endre andres stager | ✓ | – | – |
-| Slette (arkivere) andres stager | ✓ | – | – |
-| Lage og endre maler | ✓ | – | – |
-| Slette maler | ✓ | – | – |
-| Administrere anlegg | ✓ | – | – |
-| Opprette stevner og føre skåring | ✓ | ✓ | – |
-| Administrere brukere | ✓ | – | – |
+| Tilgang | Administrator | Banemester | Redaktør | Leser |
+|---|---|---|---|---|
+| Se og skrive ut stager i klubbiblioteket | ✓ | ✓ | ✓ | ✓ |
+| Lage nye stager (også i privat bibliotek) | ✓ | ✓ | ✓ | – |
+| Endre egne stager | ✓ | ✓ | ✓ | – |
+| Slette (arkivere) egne stager | ✓ | ✓ | ✓ | – |
+| Endre andres stager i klubbiblioteket | ✓ | – | – | – |
+| Slette (arkivere) andres stager i klubbiblioteket | ✓ | – | – | – |
+| Lage og endre banemaler | ✓ | ✓ | – | – |
+| Opprette stevner og føre skåring | ✓ | ✓ | ✓ | – |
+| Invitere nye medlemmer (som leser eller redaktør) | ✓ | ✓ | – | – |
+| Administrere brukere (roller, tilganger, lokalavdeling) | ✓ | – | – | – |
 
-Hver bryter kan overstyres per person (f.eks. en redaktør som også får slette maler). «Slette» betyr arkivere – det kan angres. Bare administrator kan slette permanent. Reglene håndheves i databasen ([supabase/schema.sql](supabase/schema.sql)), ikke bare i appen.
+Hver bryter kan overstyres per person (f.eks. en redaktør som også får lage banemaler). «Slette» betyr arkivere – det kan angres. Bare administrator kan slette stager i klubbiblioteket permanent. Reglene håndheves i databasen ([supabase/schema.sql](supabase/schema.sql)), ikke bare i appen.
+
+- **Privat bibliotek:** bare eieren ser og endrer en privat stage – heller ikke administrator. Eieren kan dele den i klubbiblioteket eller slette den permanent. Stager i et stevne er aldri private.
+- **Lokalavdeling:** ved første innlogging velger hvert medlem sin NROF-lokalavdeling (Bergen er forhåndsvalgt). Administrator kan endre lokalavdeling på hvert medlem. Administrator og banemester ser alle medlemmer. Redaktører og lesere ser bare medlemmer i egen avdeling (f.eks. når de deler et stevne).
 
 Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan lagre sin versjon som ny – ingenting overskrives i stillhet. Hver lagring tar vare på forrige versjon (Bibliotek → Historikk). Ulagret arbeid huskes i nettleseren også ved krasj.
 
@@ -82,7 +85,7 @@ Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan l
 - Administrator ser heller ikke private stevner før de er frigitt.
 - Et stevne med stager kan ikke slettes, fordi det ville ha publisert stagene. Arkiver det i stedet.
 
-**Oppdatering av en eksisterende database:** kjør [supabase/oppdatering-2026-12-stevner.sql](supabase/oppdatering-2026-12-stevner.sql) én gang i Supabase → SQL Editor. Ikke kjør `schema.sql` på nytt. Nye installasjoner bruker `schema.sql`, som allerede inneholder dette.
+**Oppdatering av en eksisterende database:** kjør disse én gang hver, i denne rekkefølgen, i Supabase → SQL Editor: [supabase/oppdatering-2026-12-stevner.sql](supabase/oppdatering-2026-12-stevner.sql), deretter [supabase/oppdatering-2026-12-banemaler.sql](supabase/oppdatering-2026-12-banemaler.sql) (banemester, lokalavdeling, privat bibliotek, banemaler med skyteanlegg/bane; gamle stagemaler blir vanlige stager i klubbiblioteket). Ikke kjør `schema.sql` på nytt. Nye installasjoner bruker `schema.sql`, som allerede inneholder dette.
 
 ## Publisering (GitHub Pages)
 
@@ -95,7 +98,7 @@ Appen ligger på <https://bheggestad.github.io/nrof-banebygger/> (repo: <https:/
 
 ## Import fra den gamle banebyggeren
 
-Fil → «Importer fil». Gamle `stagebygger-*`-filer gjenkjennes og regnes om til meter med samme formler som den gamle 3D-visningen brukte. Ulven 11B-bakgrunnen blir til trekasse med voll. Stager laget med den gamle Ulven-malen (der vollen var et eget objekt) gjøres om automatisk når de åpnes, så voll og bakvegg følger samme hjørne. Kontroller plasseringen etterpå – de gamle symbolene var ikke målestokkriktige.
+Fil → «Importer fil (json)». Gamle `stagebygger-*`-filer gjenkjennes og regnes om til meter med samme formler som den gamle 3D-visningen brukte. Ulven 11B-bakgrunnen blir til trekasse med voll. Stager laget med den gamle Ulven-malen (der vollen var et eget objekt) gjøres om automatisk når de åpnes, så voll og bakvegg følger samme hjørne. Kontroller plasseringen etterpå – de gamle symbolene var ikke målestokkriktige.
 
 ## Tidtaker (senere)
 
@@ -110,7 +113,7 @@ Nå føres tiden inn manuelt. Datamodellen (`match_entries.data`) har plass til 
 Med webserveren i gang:
 
 - <http://localhost:8000/tests/smoke.html> – modell, 2D↔3D-samsvar, snapping med mus i 2D og 3D, skåring, regler, utskrift, import, lagring/konflikt.
-- <http://localhost:8000/tests/ui.html> – klikker gjennom hele appen (plassere, tegne, lagre, bibliotek, anlegg, utskrift, 3D, stevne, skåring, resultater).
+- <http://localhost:8000/tests/ui.html> – klikker gjennom hele appen (plassere, tegne, lagre, bibliotek, banemaler, utskrift, 3D, stevne, skåring, resultater).
 
 Begge skal vise «ALT OK». Testene bruker lokal modus i nettleseren.
 

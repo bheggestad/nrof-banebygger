@@ -1,14 +1,19 @@
-// Admin: invitere brukere, roller, egne tilgangsbrytere og sperring.
+// Medlemmer: invitere, roller, egne tilgangsbrytere, lokalavdeling og sperring.
+// Administrator gjør alt. Banemester kan invitere nye medlemmer (som leser eller redaktør) og se medlemslisten.
+// Redaktører og lesere ser bare medlemmer i sin egen lokalavdeling (styres i databasen).
 import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
-import { PERMS, ROLES, effectivePerms } from '../data/perms.js';
+import { PERMS, ROLES, INVITE_ROLES, effectivePerms, can } from '../data/perms.js';
+import { branchSelect, BRANCHES } from '../core/branches.js';
 
 export async function openAdmin(api) {
+  const admin = can(api.user, 'manage_users');
   const body = h('div.admin', {}, h('p.muted', { text: 'Laster …' }));
-  modal('Brukere og tilganger', body, { wide: true });
+  modal(admin ? 'Medlemmer og tilganger' : 'Medlemmer', body, { wide: true });
   if (api.mode !== 'supabase') {
-    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Brukeradministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })));
+    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Medlemsadministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })));
     return;
   }
+  let branchFilter = '';
 
   const load = async () => {
     let profiles, allowed;
@@ -21,10 +26,11 @@ export async function openAdmin(api) {
   const inviteBox = () => {
     const email = h('input#invEmail', { type: 'email', required: true, placeholder: 'navn@eksempel.no' });
     const name = h('input#invName', { type: 'text', maxlength: '80', placeholder: 'Fornavn Etternavn' });
-    const role = h('select#invRole', {}, ...Object.entries(ROLES).map(([k, r]) => h('option', { value: k, text: r.name })));
+    const roles = Object.entries(ROLES).filter(([k]) => (admin ? k !== 'admin' || api.user.role === 'admin' : INVITE_ROLES.includes(k)));
+    const role = h('select#invRole', {}, ...roles.map(([k, r]) => h('option', { value: k, text: r.name })));
     role.value = 'editor';
     const send = h('input', { type: 'checkbox' }); send.checked = true;
-    return h('fieldset.box', {}, h('legend', { text: 'Inviter ny bruker' }),
+    return h('fieldset.box', {}, h('legend', { text: 'Inviter nytt medlem' }),
       h('form.row4', { onsubmit: async (e) => {
         e.preventDefault();
         const addr = email.value.trim().toLowerCase();
@@ -41,37 +47,55 @@ export async function openAdmin(api) {
       h('div.field', {}, h('label', { for: 'invName', text: 'Kallenavn' }), name),
       h('div.field', {}, h('label', { for: 'invRole', text: 'Rolle' }), role),
       h('div.field', {}, h('label.check', {}, send, ' Send e-post nå'), h('button.primary', { type: 'submit', text: 'Inviter' }))),
-      h('p.muted.small', { text: 'Bare adresser på denne listen kan logge inn. Personen får en e-post med kode og lenke – ikke noe passord å huske.' }));
+      h('p.muted.small', { text: 'Bare inviterte adresser kan logge inn. Personen får en e-post med kode og lenke – ikke noe passord å huske – og velger lokalavdeling første gang.' + (admin ? '' : ' Som banemester kan du invitere lesere og redaktører.') }));
   };
 
   const usersBox = (profiles) => {
-    const tbl = h('table.data.users', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Bruker' }), h('th', { text: 'Rolle' }), h('th', { text: 'Tilganger' }), h('th', { text: 'Status' }), h('th'))));
+    const branches = [...new Set(profiles.map((p) => p.branch).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nb'));
+    const filter = h('select', { 'aria-label': 'Vis lokalavdeling' }, h('option', { value: '', text: 'Alle lokalavdelinger' }), ...branches.map((b) => h('option', { value: b, text: b })), h('option', { value: '-', text: 'Ikke valgt ennå' }));
+    filter.value = branchFilter;
+    filter.addEventListener('change', () => { branchFilter = filter.value; load(); });
+    const shown = profiles.filter((p) => !branchFilter || (branchFilter === '-' ? !p.branch : p.branch === branchFilter));
+    const tbl = h('table.data.users', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Medlem' }), h('th', { text: 'Lokalavdeling' }), h('th', { text: 'Rolle' }), h('th', { text: 'Tilganger' }), h('th', { text: 'Status' }), h('th'))));
     const tb = h('tbody');
-    for (const p of profiles) {
+    for (const p of shown) {
       const me = p.id === api.user.id;
-      const role = h('select', {}, ...Object.entries(ROLES).map(([k, r]) => h('option', { value: k, text: r.name })));
-      role.value = p.role; role.disabled = me;
-      role.addEventListener('change', () => save(p, { role: role.value }));
+      let roleCell, branchCell;
+      if (admin) {
+        const role = h('select', { 'aria-label': 'Rolle' }, ...Object.entries(ROLES).map(([k, r]) => h('option', { value: k, text: r.name })));
+        role.value = p.role; role.disabled = me || (p.role === 'admin' && api.user.role !== 'admin');
+        role.addEventListener('change', () => save(p, { role: role.value }));
+        roleCell = role;
+        const br = branchSelect(h, p.branch, { 'aria-label': 'Lokalavdeling' });
+        if (!p.branch) br.prepend(h('option', { value: '', text: '– ikke valgt –' })), (br.value = '');
+        br.addEventListener('change', () => { if (br.value) save(p, { branch: br.value }); });
+        branchCell = br;
+      } else {
+        roleCell = h('span', { text: ROLES[p.role]?.name || p.role });
+        branchCell = h('span', { text: p.branch || '– ikke valgt –' });
+      }
       const eff = effectivePerms({ ...p, active: true });
       const own = Object.keys(p.perms || {}).length;
       const status = p.active ? h('span.ok', { text: 'Aktiv' }) : h('span.warn', { text: 'Sperret' });
       tb.append(h('tr', {},
         h('td', {}, h('strong', { text: p.full_name || '—' }), h('br'), h('small', { text: p.email }), p.last_seen ? h('small.muted', { text: ' · sist ' + dateFmt(p.last_seen) }) : null),
-        h('td', {}, role),
-        h('td', {}, h('small', { text: PERMS.filter(([k]) => eff[k]).length + ' av ' + PERMS.length + (own ? ' (tilpasset)' : '') }), ' ', p.role !== 'admin' ? h('button.link', { type: 'button', text: 'Endre', onclick: () => permsDialog(p) }) : null),
+        h('td', {}, branchCell),
+        h('td', {}, roleCell),
+        h('td', {}, h('small', { text: PERMS.filter(([k]) => eff[k]).length + ' av ' + PERMS.length + (own ? ' (tilpasset)' : '') }), ' ', admin && p.role !== 'admin' ? h('button.link', { type: 'button', text: 'Endre', onclick: () => permsDialog(p) }) : null),
         h('td', {}, status),
-        h('td', {}, me ? h('small.muted', { text: 'Deg' }) : h('button' + (p.active ? '.danger' : ''), { type: 'button', text: p.active ? 'Sperr' : 'Aktiver', onclick: async () => {
+        h('td', {}, me ? h('small.muted', { text: 'Deg' }) : admin ? h('button' + (p.active ? '.danger' : ''), { type: 'button', text: p.active ? 'Sperr' : 'Aktiver', onclick: async () => {
           if (p.active && !(await confirmBox(`Sperre ${p.email}? Personen logges ut ved neste forespørsel og kommer ikke inn igjen før du aktiverer.`, 'Sperr'))) return;
           save(p, { active: !p.active });
-        } }))));
+        } }) : null)));
     }
     tbl.append(tb);
-    return h('fieldset.box', {}, h('legend', { text: `Brukere (${profiles.length})` }), tbl);
+    return h('fieldset.box', {}, h('legend', { text: `Medlemmer (${shown.length}${shown.length !== profiles.length ? ' av ' + profiles.length : ''})` }), h('div.row', {}, h('div.field', {}, h('label', { text: 'Lokalavdeling' }), filter)), tbl,
+      admin ? h('p.muted.small', { text: 'Medlemmene velger lokalavdeling selv første gang de logger inn. Bare administrator kan endre den etterpå.' }) : null);
   };
 
   const pendingBox = (rows) => {
     if (!rows.length) return h('span');
-    return h('fieldset.box', {}, h('legend', { text: 'Invitert, ikke logget inn ennå' }),
+    return h('fieldset.box', {}, h('legend', { text: admin ? 'Invitert, ikke logget inn ennå' : 'Dine invitasjoner (ikke logget inn ennå)' }),
       h('table.data', {}, h('tbody', {}, ...rows.map((a) => h('tr', {}, h('td', { text: a.email }), h('td', { text: a.full_name || '' }), h('td', { text: ROLES[a.role]?.name || a.role }),
         h('td', {}, h('button', { type: 'button', text: 'Send på nytt', onclick: async () => { try { await api.invite(a.email); toast('Sendt.'); } catch (e) { toast(e.message, 'err'); } } }),
           ' ', h('button.danger', { type: 'button', text: 'Fjern', onclick: async () => { try { await api.removeAllowed(a.email); load(); } catch (e) { toast(e.message, 'err'); } } })))))));
@@ -92,13 +116,14 @@ export async function openAdmin(api) {
   };
 
   const save = async (p, patch) => {
+    if (patch.branch && !BRANCHES.includes(patch.branch)) return;
     try { await api.updateProfile(p.id, patch); toast('Lagret.'); load(); } catch (e) { toast(e.message, 'err', 6000); load(); }
   };
 
   const roleHelp = () => h('details.box', {}, h('summary', { text: 'Hva betyr rollene?' }),
     h('table.data', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Tilgang' }), ...Object.values(ROLES).map((r) => h('th', { text: r.name })))),
       h('tbody', {}, ...PERMS.map(([k, l]) => h('tr', {}, h('td', { text: l }), ...Object.values(ROLES).map((r) => h('td', { text: r.perms[k] ? '✓' : '–' })))))),
-    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut alle stager. «Slette» betyr arkivere (kan gjenopprettes). Bare administrator kan slette permanent. Tilgangene kontrolleres også i databasen.' }));
+    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slette» betyr arkivere (kan gjenopprettes). Administrator og banemester ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
 
   await load();
 }

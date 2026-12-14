@@ -90,7 +90,7 @@ export function renderProps(host, store, editor) {
   const c = CATALOG[o.type];
   const upd = (fn, key) => store.mutate((s) => fn(s.items.find((x) => x.id === o.id), s), key ? o.id + key : null);
   const defKey = DEF_FOR_TYPE[o.type];
-  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${iconOf(o)}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: o.gen === 'site' ? 'Fra banetypen (Stage-fanen)' : 'Fra anleggsmal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
+  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${iconOf(o)}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: o.gen === 'site' ? 'Fra banetypen (Stage-fanen)' : 'Fra banemal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
   if (o.locked) host.append(h('p.notice', { text: o.gen === 'site' ? 'Vollen lages fra banetypen. Endre størrelse og type under Stage-fanen → Bane.' : 'Objektet er låst. Lås opp for å endre plassering eller form.' }));
   if (c.tip) host.append(h('p.tip', { text: c.tip }));
   host.append(field('Navn / nummer', text(o.label, (v) => upd((x) => (x.label = v.slice(0, 60)), 'label'), { max: 60 })));
@@ -532,7 +532,7 @@ export function layoutThumb(v) {
   return `<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="9" y="9" width="42" height="34" fill="#f3f5ef" stroke="#b7c3bd" stroke-dasharray="3 2"/>${berm}<path d="M30 40l-4.5 7h9z" fill="#187d61"/></svg>`;
 }
 
-/** Bane: størrelse og type (rett, L, hestesko) – eller en anleggsmal. */
+/** Bane: størrelse og type (rett, L, hestesko) – eller en banemal. */
 function laneBox(s, store, ctx) {
   const box = h('fieldset.box.lane', {}, h('legend', { text: 'Bane' }));
   const change = (fn) => { store.mutate((st) => { fn(st); applySite(st); }); ctx?.onSiteChanged?.(); };
@@ -540,7 +540,7 @@ function laneBox(s, store, ctx) {
     type: 'button', title: l, 'aria-pressed': String((s.site.layout || 'none') === v),
     html: layoutThumb(v) + `<span>${esc(LAYOUT_SHORT[v])}</span>`,
     onclick: async () => {
-      if (v !== 'none' && hasTemplateLayer(s) && !(await confirmBox('Stagen bygger på en anleggsmal som har egne voller. Vil du legge til en generert voll i tillegg?', 'Legg til voll'))) return;
+      if (v !== 'none' && hasTemplateLayer(s) && !(await confirmBox('Stagen bygger på en banemal som har egne voller. Vil du legge til en generert voll i tillegg?', 'Legg til voll'))) return;
       change((st) => (st.site.layout = v));
     },
   })));
@@ -556,8 +556,8 @@ function laneBox(s, store, ctx) {
   }
   box.append(row);
   box.append(h('small.hint', { text: 'Bredde og dybde er baneområdet foran vollen. Skytteren står normalt nederst, vollen er bak målene.' }));
-  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk anleggsmal …', onclick: ctx.onFacility })));
-  if (s.facility) box.append(h('p.muted', { text: `Bygger på anleggsmal: ${s.facility.name}` }));
+  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk banemal …', onclick: ctx.onFacility })));
+  if (s.facility) box.append(h('p.muted', { text: `Bygger på banemal: ${s.facility.name}` }));
   return box;
 }
 
