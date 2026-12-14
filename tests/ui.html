@@ -48,6 +48,26 @@ try {
   { const b = $$('.pal').find((x) => x.querySelector('span')?.textContent === 'Annen oppgave'); b.closest('details').open = true; click(b); }
   ptr(svg, 'pointerdown', r.left + 220, r.top + 220); ptr(svg, 'pointerup', r.left + 220, r.top + 220);
   ok(await wait(() => $('#side .props-head')?.textContent.includes('Annen oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'oppgave plassert fra paletten, med tidstillegg');
+  // Dra fra paletten inn i skissen med pekerhendelser (ikke nettleserens dra-og-slipp, som kan være sperret)
+  { const st = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
+    const n0 = st.stage.items.length, b = pal('Helfigur'), br = b.getBoundingClientRect();
+    ok(!b.draggable, 'paletten bruker ikke nettleserens dra-og-slipp');
+    const bx = br.left + br.width / 2, by = br.top + br.height / 2, tx = r.left + 420, ty = r.top + 160;
+    ptr(b, 'pointerdown', bx, by, { isPrimary: true });
+    for (let k = 1; k <= 5; k++) ptr(b, 'pointermove', bx + (tx - bx) * k / 5, by + (ty - by) * k / 5, { isPrimary: true });
+    ok(!!$('.pal-ghost.ok'), 'objektet følger musa og viser at det kan slippes over skissen');
+    ptr(b, 'pointerup', tx, ty, { isPrimary: true }); click(b);
+    ok(await wait(() => st.stage.items.length === n0 + 1), 'dratt helfigur er lagt inn i 2D', `${n0} → ${st.stage.items.length}`);
+    ok(!$('.pal-ghost') && !d.body.classList.contains('pal-dragging'), 'dra-bildet er borte etter slipp');
+    ptr(svg, 'pointerdown', r.left + 600, r.top + 600); ptr(svg, 'pointerup', r.left + 600, r.top + 600);
+    ok(st.stage.items.length === n0 + 1, 'klikket etter dragningen starter ikke plassering (ingen ekstra figur)');
+    // Slipp utenfor skissen: ingenting legges inn
+    ptr(b, 'pointerdown', bx, by, { isPrimary: true }); ptr(b, 'pointermove', bx + 40, by, { isPrimary: true }); ptr(b, 'pointerup', bx + 40, by, { isPrimary: true }); click(b);
+    await sleep(100);
+    ok(st.stage.items.length === n0 + 1, 'slipp utenfor skissen legger ikke inn noe');
+    ptr(svg, 'pointerdown', r.left + 600, r.top + 600); ptr(svg, 'pointerup', r.left + 600, r.top + 600);
+    ok(st.stage.items.length === n0 + 1, 'avbrutt dragning velger heller ikke plassering'); }
+
   ok(['M72', 'Drone', 'Rifle', 'Pistol'].every((n) => $$('.pal').some((b) => b.querySelector('span')?.textContent === n && b.closest('details').open)), 'M72, drone, rifle og pistol finnes i paletten (gruppen er åpen)');
 
   // Tegn AO

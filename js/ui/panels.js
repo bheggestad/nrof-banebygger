@@ -27,9 +27,12 @@ export function buildPalette(host, editor) {
       const grid = h('div.pal-grid');
       for (const [type, c] of types) {
         const how = c.kind === 'line' ? 'Klikk, og klikk punkter i skissen. Dobbeltklikk eller Enter avslutter.' : 'Klikk og plasser i skissen, eller dra inn.';
-        const b = h('button.pal', { type: 'button', draggable: 'true', title: `${c.name}\n${how}${c.tip ? '\n' + c.tip : ''}`, html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span>` });
-        b.addEventListener('click', () => (c.kind === 'line' ? editor.startDraw(type) : editor.startPlace(type)));
-        b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-nrof-type', type); e.dataTransfer.effectAllowed = 'copy'; });
+        const b = h('button.pal', { type: 'button', title: `${c.name}\n${how}${c.tip ? '\n' + c.tip : ''}`, html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span>` });
+        b.addEventListener('click', (e) => {
+          if (b.dataset.dragged) { delete b.dataset.dragged; e.preventDefault(); return; } // var en dragning, ikke et klikk
+          c.kind === 'line' ? editor.startDraw(type) : editor.startPlace(type);
+        });
+        b.addEventListener('pointerdown', (e) => paletteDrag(e, b, type, c));
         grid.append(b);
       }
       det.append(grid);
@@ -38,6 +41,53 @@ export function buildPalette(host, editor) {
   };
   search.addEventListener('input', render);
   render();
+}
+
+/**
+ * Dra et objekt fra paletten inn i skissen (2D eller 3D) med mus, berøring eller penn.
+ * Bruker pekerhendelser i stedet for nettleserens dra-og-slipp, som noen nettlesere, berøringsskjermer
+ * og sikkerhetsprogrammer stopper. Skissene tar imot hendelsen «paldrop» der objektet slippes.
+ */
+const dropTargetAt = (x, y) => { const el = document.elementFromPoint(x, y); return el?.closest('.plan2d, .view3d-canvas') ? el : null; };
+function paletteDrag(e, b, type, c) {
+  if (e.button !== 0 || !e.isPrimary) return;
+  const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+  let ghost = null;
+  try { b.setPointerCapture(id); } catch { /* ugyldig peker-ID */ }
+  const stop = () => {
+    b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up);
+    b.removeEventListener('pointercancel', cancel); b.removeEventListener('lostpointercapture', cancel);
+    window.removeEventListener('keydown', esc);
+    if (ghost) { ghost.remove(); document.body.classList.remove('pal-dragging'); }
+  };
+  const move = (ev) => {
+    if (ev.pointerId !== id) return;
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      ghost = h('div.pal-ghost', { html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(c.name)}</span>` });
+      document.body.append(ghost);
+      document.body.classList.add('pal-dragging');
+    }
+    ev.preventDefault();
+    ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+    ghost.classList.toggle('ok', !!dropTargetAt(ev.clientX, ev.clientY));
+  };
+  const up = (ev) => {
+    if (ev.pointerId !== id) return;
+    const dragged = !!ghost;
+    stop();
+    if (!dragged) return; // vanlig klikk
+    noClick();
+    const t = dropTargetAt(ev.clientX, ev.clientY);
+    if (t) t.dispatchEvent(new CustomEvent('paldrop', { bubbles: true, detail: { type, clientX: ev.clientX, clientY: ev.clientY, altKey: ev.altKey, shiftKey: ev.shiftKey } }));
+  };
+  // Klikket som kommer etter en dragning skal ikke også velge plasseringsverktøyet.
+  const noClick = () => { b.dataset.dragged = '1'; setTimeout(() => delete b.dataset.dragged, 400); };
+  const cancel = (ev) => { if (ev.pointerId === id) stop(); };
+  const esc = (ev) => { if (ev.key === 'Escape') { if (ghost) noClick(); stop(); } };
+  b.addEventListener('pointermove', move); b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', cancel); b.addEventListener('lostpointercapture', cancel);
+  window.addEventListener('keydown', esc);
 }
 
 // ======================= Felles skjemahjelpere =======================

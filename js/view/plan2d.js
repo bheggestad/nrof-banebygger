@@ -505,13 +505,12 @@ export class Plan2D {
     svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0015), e); }, { passive: false });
     svg.addEventListener('contextmenu', (e) => e.preventDefault());
     svg.addEventListener('pointerleave', () => { if (!this.g) { this.hover = null; this.renderOverlay(); } });
-    svg.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('application/x-nrof-type')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-    svg.addEventListener('drop', (e) => {
-      const type = e.dataTransfer.getData('application/x-nrof-type');
-      if (!CATALOG[type]) return;
-      e.preventDefault();
-      const r = this.#snapPoint(e, { noGrid: false });
-      this.editor.placeAt(type, r.p);
+    // Objekt dratt inn fra paletten (se paletteDrag i ui/panels.js).
+    svg.addEventListener('paldrop', (e) => {
+      const d = e.detail;
+      if (!CATALOG[d?.type]) return;
+      const r = this.#snapPoint(d, { noGrid: false });
+      this.editor.placeAt(d.type, r.p);
     });
     window.addEventListener('keydown', (e) => { if (e.code === 'Space' && document.activeElement === svg) { this.spaceDown = true; e.preventDefault(); } });
     window.addEventListener('keyup', (e) => { if (e.code === 'Space') this.spaceDown = false; });

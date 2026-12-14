@@ -518,13 +518,12 @@ export class View3D {
     el.addEventListener('pointercancel', (e) => this.#up(e, true));
     el.addEventListener('wheel', (e) => this.#wheel(e), { passive: false });
     el.addEventListener('dblclick', (e) => { if (this.mode === 'orbit' && this.editor.tool.kind === 'draw') { e.preventDefault(); this.editor.finishDrawing(); } });
-    el.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('application/x-nrof-type')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-    el.addEventListener('drop', (e) => {
-      const type = e.dataTransfer.getData('application/x-nrof-type');
-      if (!CATALOG[type]) return;
-      e.preventDefault();
-      const r = this.#snap(e, this.groundPoint(e));
-      if (r.p) this.editor.placeAt(type, r.p);
+    // Objekt dratt inn fra paletten (se paletteDrag i ui/panels.js).
+    el.addEventListener('paldrop', (e) => {
+      const d = e.detail;
+      if (!CATALOG[d?.type]) return;
+      const r = this.#snap(d, this.groundPoint(d));
+      if (r.p) this.editor.placeAt(d.type, r.p);
     });
     el.addEventListener('keydown', (e) => this.#key(e, true));
     el.addEventListener('keyup', (e) => this.#key(e, false));
