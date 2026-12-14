@@ -234,6 +234,17 @@ try {
     await new Promise((r) => setTimeout(r, 400));
     if (view3d.mode === 'shooter') esc();
     ok(view3d.mode === 'orbit', 'Esc (to ganger) går tilbake til oversikten', 'låst: ' + view3d.locked);
+    // Skytterens øye starter på startposisjonen (satt inn som ny, pila mot målene) og ser mot målene.
+    { const keep = store.stage;
+      store.load(S.newStage());
+      editor.placeAt('full', { x: 15, y: 5 });
+      editor.placeAt('start', { x: 15, y: 25 });
+      const s = store.stage, st = s.items.find((o) => o.type === 'start'), tg = s.items.find((o) => o.type === 'full');
+      view3d.shooterView();
+      const q = S.pose(s, st), dot = Math.cos(view3d.fp.yaw) * (tg.x - q.x) + Math.sin(view3d.fp.yaw) * (tg.y - q.y);
+      ok(near(view3d.fp.x, q.x, 0.01) && near(view3d.fp.y, q.y, 0.01) && dot > 0, 'skytterens øye står på startposisjonen og ser mot målene', `${view3d.fp.x.toFixed(2)},${view3d.fp.y.toFixed(2)} / start ${q.x.toFixed(2)},${q.y.toFixed(2)} · ${dot.toFixed(1)}`);
+      view3d.setMode('orbit');
+      store.load(keep); }
     view3d.setActive(false);
   }
 
@@ -268,6 +279,7 @@ try {
   editor.placeAt('full', { x: 14, y: 8 });
   const T2 = store.stage.items[store.stage.items.length - 1];
   ok(T2.rot === 0 && checkStage(store.stage).every((r) => r.ref !== '8.10' || !r.ids.includes(T2.id)), 'nytt mål på bakken står rett (rotasjon 0) og vender mot skytteren — rot ' + T2.rot);
+  ok(stp.rot === 180, 'ny startposisjon peker mot målene (pila opp i skissen)', 'rot ' + stp.rot);
 
   // ---------- 5. Skåring ----------
   const tg = [{ key: 'a', scoring: 'paper3', required: 2 }, { key: 'b', scoring: 'self', required: 1 }, { key: 'n', scoring: 'ns' }, { key: 'c', scoring: 'paper2', required: 2 }];

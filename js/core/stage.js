@@ -51,7 +51,8 @@ export function makeItem(stage, type, at = { x: 0, y: 0 }, extra = {}) {
   if (c.kind === 'line') {
     return { ...base, points: extra.points || [at, { x: at.x + 2, y: at.y }], closed: c.mustClose ? true : !!extra.closed, ...extra };
   }
-  const o = { ...base, x: at.x, y: at.y, rot: 0, mirror: false, labelDx: 0, labelDy: 0 };
+  // Startposisjonen settes inn med pila mot målene (opp i skissen), så skytterens øye ser mot banen.
+  const o = { ...base, x: at.x, y: at.y, rot: c.defaultRot || 0, mirror: false, labelDx: 0, labelDy: 0 };
   if (isScored(type)) {
     const w = stage.mode === 'combined' ? 'optional' : stage.mode;
     const n = defaultHits(type);

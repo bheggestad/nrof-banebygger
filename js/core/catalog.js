@@ -177,7 +177,7 @@ export const CATALOG = {
   nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', figure: 'half', w: .5, d: .32, h: 1.32, noShoot: true, facing: true, tiltable: true, icon: icon.nsHalf, fill: '#f6f6f2' }),
 
   // --- Sikkerhet og oppsett ---
-  start: T({ name: 'Startposisjon', cat: 'oppsett', w: .6, d: .6, h: .03, facing: true, iconRotates: true, icon: icon.start, fill: '#d6efe3' }),
+  start: T({ name: 'Startposisjon', cat: 'oppsett', w: .6, d: .6, h: .03, facing: true, iconRotates: true, defaultRot: 180, icon: icon.start, fill: '#d6efe3' }),
   left: T({ name: 'Venstrebegrensning', cat: 'oppsett', w: .3, d: .3, h: 1.7, single: true, facing: true, icon: icon.left, fill: '#c52d34' }),
   right: T({ name: 'Høyrebegrensning', cat: 'oppsett', w: .3, d: .3, h: 1.7, single: true, facing: true, icon: icon.right, fill: '#c52d34' }),
   cone: T({ name: 'Kjegle / stolpe', cat: 'oppsett', w: .38, d: .38, h: 1.0, centerOnly: true, topView: 'cone', noLabel: true, icon: icon.cone, fill: '#1d1f21', tip: 'Brukes som hjørne- og knekkpunkt for sperrebånd. Båndet snapper til midten av kjeglen.' }),
