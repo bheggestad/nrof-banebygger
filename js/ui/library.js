@@ -2,13 +2,12 @@
 // Det finnes bare én type mal: banemal (voller, trekasser og andre faste ting på en bane),
 // knyttet til skyteanlegg og bane/banenummer. En banemal kan også ha med skivene (mål og NS),
 // og når den tas i bruk velger man med eller uten skiver.
-import { h, modal, toast, confirmBox, chooseBox, dateFmt } from './dom.js';
+import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, clone, autoLabel } from '../core/stage.js';
 import { CATALOG } from '../core/catalog.js';
 import { uid } from '../core/geometry.js';
 import { ulven11B, BUILTIN_FACILITIES } from '../core/facilities.js';
-import { hasTemplateLayer } from '../core/site.js';
 import { isMember, isReleased, releaseDate, dmy } from '../core/matchaccess.js';
 
 const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
@@ -28,7 +27,7 @@ export async function getBanemal(api, r, site) {
 }
 
 /**
- * ctx: { api, store, open(row, stage, { asCopy }), onApplied(), newFromFacility(fac) }
+ * ctx: { api, store, open(row, stage, { asCopy }), newFromFacility(fac) }
  */
 export async function openLibrary(ctx, startTab = 'club') {
   const { api, store } = ctx;
@@ -56,7 +55,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     intro.textContent = {
       club: 'Stager som er delt med alle i klubben. Stager i et stevne er skjult til dagen etter stevnet.',
       private: 'Stager bare du ser. Flytt dem til klubbiblioteket når de er klare.',
-      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne banen» lager en ny stage der de ligger låst, og selve stagen bygges oppå. «Legg banen inn i …» bytter banen i stagen du har åpen.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
+      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne malen» lager en ny stage der de ligger låst, og selve stagen bygges oppå.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
       archive: 'Arkiverte stager og banemaler. De kan gjenopprettes.',
     }[tab];
   };
@@ -121,23 +120,17 @@ export async function openLibrary(ctx, startTab = 'club') {
       actions);
   };
 
-  // Navnet på stagen som er åpen i byggeren, så knappene sier hvilken vei ting går.
-  const openName = () => { const t = (store?.stage.meta.title || '').trim(); return t ? `«${t.length > 26 ? t.slice(0, 25) + '…' : t}»` : 'den åpne stagen'; };
   const facCard = (f) => {
-    const use = h('div.actions'), admin = h('div.actions.fac-admin');
-    const btn = (box, text, title, fn, cls = '') => box.append(h('button' + cls, { type: 'button', text, title, onclick: fn }));
+    const actions = h('div.actions');
+    const btn = (text, title, fn, cls = '') => actions.append(h('button' + cls, { type: 'button', text, title, onclick: fn }));
     const manage = can(user, 'manage_facilities') && !f.builtin;
     if (!f.archived) {
-      if (can(user, 'create_stages') && ctx.newFromFacility) btn(use, 'Ny stage med denne banen', 'Lager en ny stage der banen fra banemalen ligger låst. Stagen du har åpen nå, endres ikke.', () => useForNew(f), '.primary');
-      if (store) btn(use, `Legg banen inn i ${openName()}`, 'Legger trekasse, voller og vegger fra banemalen inn i stagen du har åpen. Ligger det en banemal der fra før, byttes den ut. Det du har bygget selv, beholdes.', () => useInStage(f));
+      if (can(user, 'create_stages') && ctx.newFromFacility) btn('Ny stage med denne malen', 'Lager en ny stage der banen fra banemalen ligger låst. Har banemalen skiver, velger du om de skal være med.', () => useForNew(f), '.primary');
       if (manage) {
-        btn(admin, 'Endre opplysninger', 'Endre navn, skyteanlegg, bane og beskrivelse for banemalen.', () => editInfo(f));
-        if (store) btn(admin, `Overskriv banemalen med ${openName()}`, 'Erstatter innholdet i banemalen med banen i stagen du har åpen. Den gamle versjonen kan ikke hentes tilbake.', () => replaceFrom(f));
-        btn(admin, 'Arkiver', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra Arkiv.', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
+        btn('Endre opplysninger', 'Endre navn, skyteanlegg, bane og beskrivelse for banemalen.', () => editInfo(f));
+        btn('Arkiver', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra Arkiv.', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
       }
-    } else if (manage) btn(admin, 'Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
-    if (admin.childNodes.length && !f.archived) admin.prepend(h('span.fac-admin-label', { text: 'Endre banemalen:' }));
-    const actions = h('div.fac-actions', {}, use.childNodes.length ? use : null, admin.childNodes.length ? admin : null);
+    } else if (manage) btn('Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
     const where = [f.site_name, f.range_name ? 'Bane ' + f.range_name : ''].filter(Boolean).join(' · ');
     return h('article.lib-card', {},
       h('div', {}, h('h3', { text: f.name }), h('p.facts', { text: 'Banemal' + (where ? ' · ' + where : '') }), f.description ? h('p.desc', { text: f.description }) : null,
@@ -156,25 +149,6 @@ export async function openLibrary(ctx, startTab = 'club') {
   };
   const useForNew = async (f) => {
     try { const fac = await getBanemal(api, f); m.close(); ctx.newFromFacility(fac); } catch (e) { toast(e.message, 'err'); }
-  };
-  const useInStage = async (f) => {
-    try {
-      const fac = await getBanemal(api, f, store.stage.site);
-      if (hasTemplateLayer(store.stage) && !(await confirmBox('Stagen bygger allerede på en banemal. Erstatte den med «' + f.name + '»?', 'Erstatt'))) return;
-      const n = targetCount(fac);
-      const targets = n ? await chooseBox('Banemal med skiver', `Banemalen «${f.name}» har ${skiver(n)} (mål og NS). Vil du ta dem med?`, [[true, 'Med skiver'], [false, 'Uten skiver']]) : false;
-      if (targets === null) return;
-      applyFacility(store, fac, { targets });
-      m.close();
-      toast(`Banemalen «${f.name}» er lagt inn${targets ? ` med ${skiver(n)}` : ''}. Objektene fra banemalen er låst – lås opp for å justere.${targets ? ' Skivene kan flyttes fritt.' : ''}`);
-      ctx.onApplied?.();
-    } catch (e) { toast(e.message, 'err'); }
-  };
-  const replaceFrom = async (f) => {
-    const n = targetItems(store.stage).length;
-    if (!(await confirmBox(`Erstatte innholdet i banemalen «${f.name}» med banen i den åpne stagen${n ? ` (med ${skiver(n)})` : ''}? Den gamle versjonen kan ikke hentes tilbake.`, 'Erstatt'))) return;
-    try { const row = await api.saveFacility({ id: f.id, baseRevision: f.revision, name: f.name, description: f.description, site_name: f.site_name, range_name: f.range_name, data: facilityData(store.stage, n > 0) }); markFacility(store, row); toast('Banemalen er oppdatert.'); load(); }
-    catch (e) { toast(e.message, 'err', 6000); }
   };
   const editInfo = (f) => {
     const form = facilityForm(f);
@@ -217,8 +191,6 @@ export async function openLibrary(ctx, startTab = 'club') {
   search.focus();
 }
 
-/** Banemalbiblioteket (brukes av «Bruk banemal …» i Stage-fanen). */
-export function openFacilities(ctx) { return openLibrary(ctx, 'banemal'); }
 
 // ======================= Banemaler =======================
 

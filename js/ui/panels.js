@@ -568,7 +568,6 @@ function laneBox(s, store, ctx) {
   }
   box.append(row);
   box.append(h('small.hint', { text: 'Bredde og dybde er baneområdet foran vollen. Skytteren står normalt nederst, vollen er bak målene.' }));
-  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk banemal …', onclick: ctx.onFacility })));
   if (s.facility) box.append(h('p.muted', { text: `Bygger på banemal: ${s.facility.name}` }));
   return box;
 }

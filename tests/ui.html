@@ -96,12 +96,11 @@ try {
   // Banemalbiblioteket: den innebygde Ulven 11B vises så lenge klubben ikke har egne banemaler.
   click($('#libBtn'));
   click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
-  const useBtn = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Legg banen inn i'));
-  { const card = useBtn.closest('.lib-card'), labels = [...card.querySelectorAll('button')].map((b) => b.textContent);
-    ok(labels.some((t) => t === 'Ny stage med denne banen') && !labels.some((t) => /Bruk i åpen stage|Ny stage på denne banen|Erstatt med banen/.test(t)) && !!useBtn.title, 'banemalknappene sier hvilken vei det går, og har forklaring', labels.join(' | ')); }
+  const newBtn = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Ny stage med denne malen'));
+  ok(!!newBtn && [...newBtn.closest('.lib-card').querySelectorAll('button')].map((b) => b.textContent).join('|') === 'Ny stage med denne malen' && !!newBtn.title, 'innebygd banemal: bare «Ny stage med denne malen»', newBtn && [...newBtn.closest('.lib-card').querySelectorAll('button')].map((b) => b.textContent).join('|'));
   ok(!!$('dialog[open] .fac-filter') && !$('dialog[open] .fac-filter').hidden, 'banemalbiblioteket kan filtreres på skyteanlegg og bane');
-  click(useBtn);
-  ok(await wait(() => $('#toast').textContent.includes('Ulven')), 'Ulven 11B lagt inn', $('#toast').textContent);
+  closeModal();
+  await wait(() => !$('dialog[open]'));
   // Lagre som banemal (krever banemester/administrator): skyteanlegg og bane er påkrevd.
   click($('#saveFacBtn'));
   { const site = await wait(() => $('dialog[open] #facSite'));
@@ -124,14 +123,11 @@ try {
   ok(await wait(() => [...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 7') && c.textContent.includes('Bane 7'))) && ![...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('innebygd')), 'banemalbiblioteket viser den lagrede banemalen (ikke den innebygde)');
   ok([...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 8')), 'begge banemalene finnes (den første ble ikke overskrevet)');
   { const card = [...$$('dialog[open] .lib-card')].find((c) => c.textContent.includes('Testanlegg 7'));
-    click(btnText(card, 'Legg banen inn i'));
-    const rep = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Erstatt' || b.textContent === 'Uten skiver'));
-    if (rep && rep.textContent === 'Erstatt') click(rep);
-    const noBtn = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Uten skiver'));
-    ok(!!noBtn && [...$$('dialog[open] button')].some((b) => b.textContent === 'Med skiver'), 'bruk banemal med skiver: velg «Med skiver» eller «Uten skiver»');
-    if (noBtn) click(noBtn);
-    ok(await wait(() => $('#toast').textContent.includes('«Testanlegg 7» er lagt inn.')), 'uten skiver: bare banen legges inn', $('#toast').textContent);
+    const labels = card ? [...card.querySelectorAll('button')].map((b) => b.textContent).join('|') : '';
+    ok(labels === 'Ny stage med denne malen|Endre opplysninger|Arkiver', 'banemalkortet har bare «Ny stage med denne malen», «Endre opplysninger» og «Arkiver»', labels);
+    closeModal();
     await wait(() => !$('dialog[open]')); }
+  ok(![...$$('#side button')].some((b) => b.textContent.includes('Bruk banemal')), 'Stage-fanen har ikke «Bruk banemal …»');
 
   // Utskrift-forhåndsvisning
   click($('#printBtn'));

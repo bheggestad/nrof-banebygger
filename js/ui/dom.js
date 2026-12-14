@@ -52,14 +52,6 @@ export function confirmBox(text, okText = 'OK') {
 }
 
 /** Valg mellom flere knapper. Gir verdien til knappen som trykkes, eller null hvis dialogen lukkes. */
-export function chooseBox(title, text, options) {
-  return new Promise((resolve) => {
-    const body = h('div.pad', {}, h('p', { text }));
-    const m = modal(title, body, { onClose: () => resolve(null) });
-    body.append(h('div.actions', {}, ...options.map(([v, label], i) => h('button' + (i === 0 ? '.primary' : ''), { type: 'button', text: label, onclick: () => { resolve(v); m.close(); } }))));
-  });
-}
-
 export const fmt = (n, d = 2) => Number(n).toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const dateFmt = (v) => { const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
 

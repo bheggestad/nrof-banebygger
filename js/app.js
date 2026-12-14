@@ -10,7 +10,7 @@ import { CONFIG } from './config.js';
 import { $, $$, h, esc, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
-import { openLibrary, openFacilities, facilityInto, saveFacilityFlow, listBanemaler, getBanemal, targetCount } from './ui/library.js';
+import { openLibrary, facilityInto, saveFacilityFlow, listBanemaler, getBanemal, targetCount } from './ui/library.js';
 import { LAYOUTS, applySite } from './core/site.js';
 import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
@@ -104,7 +104,7 @@ function renderSide() {
   renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
   if (typing) return;
   if (rightTab === 'props') renderProps(host, store, editor);
-  else if (rightTab === 'stage') { renderStagePanel(host, store, { onFacility: () => openFacilities(libCtx()), onSiteChanged: fitAll }); const mb = matchBox(); if (mb) host.prepend(mb); }
+  else if (rightTab === 'stage') { renderStagePanel(host, store, { onSiteChanged: fitAll }); const mb = matchBox(); if (mb) host.prepend(mb); }
   else if (rightTab === 'targets') renderTargets(host, store);
 }
 // ---------- Stevne ↔ stage ----------
@@ -270,8 +270,8 @@ async function guardDirty() {
   return confirmBox('Du har endringer som ikke er lagret i biblioteket. Forkaste dem?', 'Forkast endringene');
 }
 
-/** Felles for biblioteket: åpne stage, legge banemal i åpen stage, eller lage ny stage på en banemal. */
-function libCtx() { return { api, store, open: openFromLibrary, onApplied: fitAll, newFromFacility: (fac) => newStageFlow({ facility: fac }) }; }
+/** Felles for biblioteket: åpne stage, eller lage ny stage på en banemal. */
+function libCtx() { return { api, store, open: openFromLibrary, newFromFacility: (fac) => newStageFlow({ facility: fac }) }; }
 
 function fitAll() { requestAnimationFrame(() => { plan.fit(); if (view3d?.active) view3d.frame(); }); }
 
