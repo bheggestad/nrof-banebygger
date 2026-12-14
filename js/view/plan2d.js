@@ -5,7 +5,7 @@ import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segments
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
-import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts } from '../core/track.js';
+import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, spreadHolders } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -213,25 +213,28 @@ export class Plan2D {
     return s + '</g>';
   }
 
-  /** Mercedes G-Wagen (lang) i kamuflasje sett ovenfra (nominelt 1,82 × 4,84 m). */
+  /** Mercedes G-Wagen, Forsvarets feltvogn med kalesje, sett ovenfra (nominelt 1,76 × 4,72 m). */
   #gwagenTop(w, d) {
-    const p = this.px(1) * Math.min(1.82 / w, 4.84 / d);
-    let s = `<g transform="scale(${w / 1.82} ${d / 4.84})">`;
-    for (const zc of [1.7, -1.15]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .878 : -.902}" y="${zc - .6}" width=".024" height="1.2" fill="#3f4a2e"/>`; // skjermbreddere
-    s += `<rect x="-.88" y="2.25" width="1.76" height=".16" rx=".02" fill="#1b1d1b"/><rect x="-.86" y="-2.25" width="1.72" height=".15" rx=".02" fill="#1b1d1b"/>`; // støtfangere
-    s += `<rect x="-.405" y="-2.4" width=".81" height=".255" rx=".08" fill="#25282b"/><rect x="-.2" y="-2.36" width=".4" height=".18" fill="#323a2b"/>`; // reservehjul
-    s += `<rect x="-.88" y="-2.125" width="1.76" height="4.405" rx=".03" fill="#4e5b39" stroke="#23281b" stroke-width="${1.2 * p}"/>`;
-    s += `<path d="M-.8 -1.6Q-.3 -1.9 -.1 -1.4Q.1 -.9 -.5 -.7Q-.8 -.6 -.8 -1Z M.3 -.6Q.8 -.8 .85 -.2V.4Q.4 .5 .2 .1Q.1 -.3 .3 -.6Z M-.6 .7Q-.1 .5 .1 1Q.2 1.5 -.3 1.6Q-.8 1.6 -.8 1.1Z M.2 1.7Q.7 1.6 .85 1.9V2.2H.1Q0 1.9 .2 1.7Z M-.85 2.25V1.95Q-.6 1.85 -.45 2.05L-.4 2.25Z" fill="#5e4b33"/>`;
-    s += `<path d="M-.3 -2Q0 -2.1 .1 -1.8Q0 -1.6 -.3 -1.7Z M.4 .2Q.6 .1 .65 .35Q.5 .5 .38 .4Z M-.5 1.2Q-.3 1.1 -.25 1.3Q-.4 1.45 -.55 1.35Z M.5 -1.4Q.7 -1.5 .75 -1.2Q.6 -1.05 .45 -1.15Z M.3 2Q.5 1.9 .55 2.1Q.4 2.2 .3 2.15Z" fill="#1f211c"/>`;
-    s += `<path d="M-.695 1.12V2.26M.695 1.12V2.26" stroke="#23281b" stroke-width="${.8 * p}"/>`; // skjerm/panser
-    s += `<rect x="-.82" y="1.0" width="1.64" height=".1" fill="#8fa7b2" stroke="#23281b" stroke-width="${.6 * p}"/>`; // frontrute
-    s += `<rect x="-.845" y="-2.11" width="1.69" height="3.11" rx=".02" fill="none" stroke="#23281b" stroke-width="${p}"/>`; // tak
-    s += `<path d="M-.74 -1.95V-.25M.74 -1.95V-.25M-.74 -1.95H.74M-.74 -1.52H.74M-.74 -1.1H.74M-.74 -.68H.74M-.74 -.25H.74" fill="none" stroke="#161816" stroke-width="${1.6 * p}"/>`; // takgrind
-    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -1.01}" y=".93" width=".11" height=".14" rx=".02" fill="#1b1d1b"/><circle cx="${sx * .6}" cy="2.3" r=".09" fill="#e6eef1" stroke="#1b1d1b" stroke-width="${.8 * p}"/>`; // speil, lykter
-    s += `<circle cx=".7" cy="-1.95" r=".04" fill="#1b1d1b"/>`; // antenne
+    const p = this.px(1) * Math.min(1.76 / w, 4.72 / d);
+    let s = `<g transform="scale(${w / 1.76} ${d / 4.72})">`;
+    for (const zc of [1.6, -1.25]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .826 : -.876}" y="${zc - .56}" width=".05" height="1.12" fill="#4a5532"/>`; // skjermbreddere
+    s += `<rect x="-.86" y="2.2" width="1.72" height=".14" rx=".02" fill="#1c1e1b"/><rect x="-.86" y="-2.33" width="1.72" height=".09" rx=".02" fill="#1c1e1b"/>`; // støtfangere
+    s += `<rect x="-.06" y="2.33" width=".12" height=".08" fill="#2f3430"/><rect x="-.06" y="-2.42" width=".12" height=".1" fill="#2f3430"/>`; // slepeklo og -krok
+    s += `<rect x=".46" y="-2.41" width=".32" height=".16" rx=".02" fill="#4d5636" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // jerrykanne
+    s += `<rect x="-.83" y="-2.24" width="1.66" height="4.44" rx=".02" fill="#5e6b3f" stroke="#262b1c" stroke-width="${1.2 * p}"/>`;
+    // Kamuflasje på panser og skjermer (kantete felt).
+    s += `<path d="M-.83 1.05L-.35 1.0L-.2 1.38L-.62 1.55L-.83 1.5Z M.1 1.5L.6 1.3L.83 1.55V1.95L.35 2.05Z M-.7 1.8L-.25 1.7L-.1 2.2H-.75Z" fill="#8c9a58"/>`;
+    s += `<path d="M.2 1.0H.83V1.25L.45 1.35Z M-.55 1.55L-.1 1.45L.05 1.8L-.3 1.9Z M.5 2.0L.83 1.95V2.2H.45Z" fill="#3a3c37"/><path d="M-.15 1.95L.15 1.9L.2 2.12L-.12 2.16Z" fill="#a8925e"/>`;
+    s += `<path d="M-.622 1.0V2.2M.622 1.0V2.2" stroke="#262b1c" stroke-width="${.8 * p}"/>`; // skjøt panser/skjerm
+    for (const sx of [-1, 1]) s += `<rect x="${sx * .74 - .05}" y="2.05" width=".1" height=".1" fill="#e0771e"/>`; // blinklys på skjermene
+    s += `<rect x="-.79" y=".93" width="1.58" height=".07" fill="#8fa7b2" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // frontrute
+    // Kalesjen: oliven lerret med bøyler, og takgrinda over.
+    s += `<rect x="-.83" y="-2.24" width="1.66" height="3.15" rx=".05" fill="#6a744b" stroke="#3f4630" stroke-width="${p}"/>`;
+    s += [.04, -.72, -1.5, -2.2].map((z) => `<path d="M-.83 ${z}H.83" stroke="#4f5738" stroke-width="${2 * p}"/>`).join('');
+    s += `<path d="M-.74 -2.18V.86M.74 -2.18V.86${[.86, .3, -.25, -.8, -1.35, -1.9, -2.18].map((z) => `M-.74 ${z}H.74`).join('')}" fill="none" stroke="#4a5434" stroke-width="${1.6 * p}"/>`;
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.97}" y=".84" width=".07" height=".13" rx=".015" fill="#1c1e1b"/>`; // speil
     return s + '</g>';
   }
-
   /** VW Amarok sett ovenfra (nominelle mål skaleres til objektets mål). Front = lokal +y. */
   #amarokTop(w, d) {
     const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
@@ -393,7 +396,9 @@ export class Plan2D {
           const fs = Math.max(dims(single).d * .55, 11 * p), off = dims(single).d / 2 + fs * .55;
           for (const q of holderPositions(single)) {
             const cx = q.wx + q.nx * off, cy = q.wy + q.ny * off, r = Math.max(fs * .62, 9 * p);
-            out.push(`<g data-h="n:${q.i}" class="hnum"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" fill-opacity=".25" stroke="#0b7bd6" stroke-width="${1.5 * p}"/><title>Dra nummer ${q.n} langs kassen</title></g>`);
+            // Låste numre: heltrukken blå ring med en liten lås.
+            const lockMark = q.lock ? `<rect x="${cx + r * .45}" y="${cy - r * 1.15}" width="${r * .7}" height="${r * .55}" rx="${r * .08}" fill="#0b7bd6"/><path d="M${cx + r * .6} ${cy - r * 1.15}v${-r * .18}a${r * .2} ${r * .2} 0 0 1 ${r * .4} 0v${r * .18}" fill="none" stroke="#0b7bd6" stroke-width="${1.4 * p}"/>` : '';
+            out.push(`<g data-h="n:${q.i}" class="hnum${q.lock ? ' locked' : ''}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="${q.lock ? '#0b7bd6' : '#fff'}" fill-opacity="${q.lock ? '.3' : '.25'}" stroke="#0b7bd6" stroke-width="${(q.lock ? 2.5 : 1.5) * p}"/>${lockMark}<title>Dra nummer ${q.n} langs kassen${q.lock ? ' (låst – står fast når andre numre fordeles)' : ' (låses når du drar det)'}</title></g>`);
           }
         }
       } else if (!single.parent) {
@@ -518,7 +523,8 @@ export class Plan2D {
         const [k, iStr] = handle.split(':');
         let i = +iStr;
         if (k === 'n') {
-          this.g = { kind: 'num', id: single.id, i, moved: false };
+          const hq = holderList(single)[i];
+          this.g = { kind: 'num', id: single.id, i, n: hq?.n, s0: hq?.s, moved: false };
           this.store.beginGesture();
           return;
         }
@@ -616,8 +622,16 @@ export class Plan2D {
       const sv = round(clamp(Math.round(pr.s / step) * step, 0, trackLength(o)), 0.001);
       g.moved = true;
       let n = 0;
-      this.store.preview((st) => { const it = st.items.find((x) => x.id === g.id); it.holders = holderList(it); it.holders[g.i].s = sv; n = it.holders[g.i].n; });
-      this.editor.statusText(`Nummer ${n}: ${round(sv, 0.01)} m fra starten av kassen`);
+      // Nummeret som dras, låses; ulåste numre mellom låste naboer fordeles jevnt mens man drar.
+      this.store.preview((st) => {
+        const it = st.items.find((x) => x.id === g.id); it.holders = holderList(it);
+        // Følg nummeret (lista sorteres etter nummer når den fordeles); ved like numre det som lå nærmest.
+        let j = -1;
+        it.holders.forEach((q, k) => { if (q.n === g.n && (j < 0 || Math.abs(q.s - g.s0) < Math.abs(it.holders[j].s - g.s0))) j = k; });
+        if (j < 0) j = g.i;
+        Object.assign(it.holders[j], { s: sv, lock: true }); g.s0 = sv; spreadHolders(it.holders); n = g.n ?? it.holders[0]?.n;
+      });
+      this.editor.statusText(`Nummer ${n} (låst): ${round(sv, 0.01)} m fra starten av kassen`);
       return;
     }
     if (g.kind === 'vertex') {

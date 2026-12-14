@@ -138,7 +138,7 @@ export function trackProject(item, p) {
  */
 export function holderList(item) {
   if (!item.points || item.points.length < 2) return [];
-  if (Array.isArray(item.holders) && item.holders.length) return item.holders.map((q) => ({ s: q.s, n: q.n }));
+  if (Array.isArray(item.holders) && item.holders.length) return item.holders.map((q) => (q.lock ? { s: q.s, n: q.n, lock: true } : { s: q.s, n: q.n }));
   const c = CATALOG[item.type];
   const spacing = item.numSpacing ?? c.numSpacing ?? 0;
   if (!(spacing > 0.2)) return [];
@@ -146,6 +146,40 @@ export function holderList(item) {
   const first = item.numOffset ?? spacing / 2, L = trackLength(item), out = [];
   for (let k = 0; first + k * spacing <= L + 1e-9 && k < 400; k++) out.push({ s: Math.round((first + k * spacing) * 1000) / 1000, n: start + k });
   return out;
+}
+
+/** Nummerrekkefølge: etter nummer, og langs kassen ved like numre. Endrer listen. */
+export const sortHolders = (hs) => hs.sort((a, b) => a.n - b.n || a.s - b.s);
+
+/**
+ * Låste numre står fast; ulåste numre mellom to låste (i nummerrekkefølge) fordeles jevnt mellom dem.
+ * Numre før første og etter siste låste flyttes ikke. Listen sorteres etter nummer. Endrer og returnerer listen.
+ */
+export function spreadHolders(hs) {
+  sortHolders(hs);
+  let prev = -1;
+  hs.forEach((q, i) => {
+    if (!q.lock) return;
+    if (prev >= 0 && i - prev > 1) {
+      const a = hs[prev].s, b = q.s, k = i - prev;
+      for (let j = prev + 1; j < i; j++) hs[j].s = Math.round((a + (b - a) * (j - prev) / k) * 1000) / 1000;
+    }
+    prev = i;
+  });
+  return hs;
+}
+
+/** Lås nummer x og y og fordel numrene mellom dem jevnt. Returnerer false hvis et av numrene ikke finnes. */
+export function spreadBetween(hs, x, y) {
+  sortHolders(hs);
+  const i = hs.findIndex((q) => q.n === x), j = hs.findIndex((q) => q.n === y);
+  if (i < 0 || j < 0 || i === j) return false;
+  const [a, b] = i < j ? [i, j] : [j, i];
+  hs[a].lock = hs[b].lock = true;
+  // Bare dette intervallet: låser innimellom oppheves, så hele strekket blir jevnt.
+  for (let k = a + 1; k < b; k++) delete hs[k].lock;
+  spreadHolders(hs);
+  return true;
 }
 
 /**
@@ -156,7 +190,7 @@ export function holderPositions(item) {
   const back = dims(item).d / 2 + MOUNT_GAP, out = [];
   holderList(item).forEach((h, i) => {
     const q = trackPointAt(item, h.s);
-    if (q) out.push({ ...q, x: q.wx - q.nx * back, y: q.wy - q.ny * back, n: h.n, s: h.s, i });
+    if (q) out.push({ ...q, x: q.wx - q.nx * back, y: q.wy - q.ny * back, n: h.n, s: h.s, i, lock: !!h.lock });
   });
   return out;
 }

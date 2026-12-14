@@ -148,7 +148,7 @@ try {
   const modelSel = await wait(() => [...$$('#side select')].find((x) => [...x.options].some((o) => o.value === 'volvo240')));
   ok(!!modelSel && modelSel.value === 'amarok', 'bil har modellvalg (Amarok som standard)');
   if (modelSel) { modelSel.value = 'gwagen'; modelSel.dispatchEvent(new w.Event('change', { bubbles: true })); }
-  ok(await wait(() => $('#side .props-head').innerHTML.includes('#5d4a33') && $('.plan2d').innerHTML.includes('#4e5b39')), 'G-Wagen valgt: ikon og 2D-tegning i kamuflasje');
+  ok(await wait(() => $('#side .props-head').innerHTML.includes('#8c9a58') && $('.plan2d').innerHTML.includes('#6a744b')), 'G-Wagen valgt: ikon og 2D-tegning med kalesje');
   // Tønne: hvit eller blå
   click(pal('Plasttønne (200 l)'));
   ptr(svg, 'pointerdown', r.left + 760, r.top + 300); ptr(svg, 'pointerup', r.left + 760, r.top + 300);

@@ -302,6 +302,32 @@ try {
     const L1 = Math.hypot(t2.points[1].x - t2.points[0].x, t2.points[1].y - t2.points[0].y);
     ok(hp2.length === 3 && hp2.map((q) => q.n).join() === '11,12,15' && near(hp2[0].wx, t2.points[0].x + (t2.points[1].x - t2.points[0].x) * 1.1 / L1, 0.01), 'egne nummerplasseringer langs kassen lagres og brukes', hp2.map((q) => `${q.n}@${q.s}`).join(' '));
     ok(T.trackProject(t2, { x: hp2[1].wx + hp2[1].nx * 0.4, y: hp2[1].wy + hp2[1].ny * 0.4 }).s.toFixed(2) === '3.75', 'et punkt foran kassen projiseres til riktig plass langs kassen');
+    // Låste numre og jevn fordeling mellom dem (f.eks. 1–10, 11–18, 19–25).
+    const hs = Array.from({ length: 25 }, (_, i) => ({ s: i * 1.3 + (i % 3) * .2, n: i + 1 }));
+    const fixedAt = { 1: 1, 10: 20, 11: 22, 18: 36, 19: 40, 25: 58 };
+    for (const [n, s] of Object.entries(fixedAt)) Object.assign(hs[n - 1], { s });
+    ok(T.spreadBetween(hs, 1, 10) && T.spreadBetween(hs, 11, 18) && T.spreadBetween(hs, 19, 25), 'fordel jevnt 1–10, 11–18 og 19–25');
+    const steps = (a, b) => hs.slice(a, b).map((q, i, arr) => (i ? q.s - arr[i - 1].s : null)).slice(1);
+    const even = (arr) => arr.every((v) => Math.abs(v - arr[0]) < 0.002);
+    ok(even(steps(0, 10)) && even(steps(10, 18)) && even(steps(18, 25)) && near(steps(0, 10)[0], 19 / 9, 0.002) && near(hs[17].s, 36, 1e-9) && near(hs[24].s, 58, 1e-9), 'hvert intervall er jevnt fordelt, endene står fast', hs.map((q) => q.s.toFixed(2)).join(' '));
+    ok(['1', '10', '11', '18', '19', '25'].every((n) => hs[n - 1].lock) && !hs[4].lock, 'endene er låst, numrene imellom ikke');
+    hs[9].s = 21.5; T.spreadHolders(hs);
+    ok(even(steps(0, 10)) && near(hs[4].s, 1 + 20.5 * 4 / 9, 0.002) && near(hs[12].s, 22 + 14 * 2 / 7, 0.002), 'flyttes et låst nummer, fordeles numrene mellom låste naboer på nytt', hs.slice(0, 13).map((q) => q.s.toFixed(2)).join(' '));
+    ok(!T.spreadBetween(hs, 1, 99), 'ukjent nummer gir ingen endring');
+    const tl = S.normalizeItem({ ...t2, holders: [{ s: 1, n: 1, lock: true }, { s: 2, n: 2 }] });
+    ok(tl.holders[0].lock === true && !('lock' in tl.holders[1]) && T.holderList(tl)[0].lock === true && T.holderPositions(tl)[0].lock === true, 'låsen lagres og følger med');
+  }
+  // Yttersidene og hjørnene på trekassen er snappbare, så en vegg kan settes helt inntil (ingen glipe i 90°-knekken).
+  {
+    const kt = S.normalizeItem({ id: 'kt', type: 'holderTrack', points: [{ x: 0, y: 8 }, { x: 0, y: 0 }, { x: 8, y: 0 }] });
+    const sk = new Snapper().build({ items: [kt], site: {} });
+    const half = dims(kt).d / 2, project = (p) => ({ x: p.x * 100, y: p.y * 100 });
+    const outerCorner = [-half, -half], innerCorner = [half, half];
+    const hasNode = ([x, y]) => sk.nodes.some((n) => near(n.x, x, 1e-6) && near(n.y, y, 1e-6));
+    ok(hasNode(outerCorner) && hasNode(innerCorner) || hasNode([half, -half]) && hasNode([-half, half]), 'hjørnene på trekassens sider er snappunkter', sk.nodes.filter((n) => n.k === 'corner').slice(0, 8).map((n) => `${n.x.toFixed(2)},${n.y.toFixed(2)}`).join(' '));
+    const r = sk.point({ x: 4, y: half + 0.03 }, { project });
+    const r2 = sk.point({ x: 4, y: -half - 0.03 }, { project });
+    ok(r.kind === 'edge' && near(r.p.y, half, 1e-6) && r2.kind === 'edge' && near(r2.p.y, -half, 1e-6), 'kanten på trekassens forside og bakside er snappbar', `${r.kind} ${r.p.y} / ${r2.kind} ${r2.p.y}`);
   }
   const offH = (inH.x - backH.wx) * backH.nx + (inH.y - backH.wy) * backH.ny;
   ok(offH < -dims(trk).d / 2 && offH > -dims(trk).d / 2 - 0.1, 'figuren står rett bak kassen', offH.toFixed(3));
@@ -415,7 +441,7 @@ try {
       if (b3.min.x < -dd.w / 2 - .12 || b3.max.x > dd.w / 2 + .12 || b3.min.z < -dd.d / 2 - .12 || b3.max.z > dd.d / 2 + .12) bad.push(`${model}: utenfor fotavtrykket (${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} × ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)})`);
       if (b3.max.y < dd.h - .08) bad.push(`${model}: for lav ${b3.max.y.toFixed(2)}`);
       if (parts < 150) bad.push(`${model}: bare ${parts} deler`);
-      if (!C.iconOf(car).includes(model === 'volvo240' ? '#f2f1ea' : model === 'gwagen' ? '#5d4a33' : '#59634a')) bad.push(model + ': ikon');
+      if (!C.iconOf(car).includes(model === 'volvo240' ? '#f2f1ea' : model === 'gwagen' ? '#8c9a58' : '#59634a')) bad.push(model + ': ikon');
     }
     ok(!bad.length, 'bil: tre modeller (Amarok, Volvo 240, G-Wagen) med egne mål, detaljerte og innenfor fotavtrykket', bad.join(' | '));
     ok(S.normalizeItem({ type: 'car', x: 0, y: 0, label: 'Bil (VW Amarok) 2' }).label === 'Bil 2' && C.variantKey({ type: 'car' }) === 'amarok', 'gamle biler blir Amarok, og det gamle navnet ryddes');
@@ -464,6 +490,50 @@ try {
     const tpl = await api.saveStage({ kind: 'template', stage: stg, matchId: mt.id });
     ok(!tpl.match_id, 'maler hører aldri til et stevne');
     await api.deleteStage(r1.id); await api.deleteStage(tpl.id);
+  }
+
+  // ---------- 9d. Trekassepanelet: lås numre og fordel jevnt mellom nummer x og y ----------
+  {
+    const { renderProps } = await import('../js/ui/panels.js');
+    const T = await import('../js/core/track.js');
+    const s = S.newStage();
+    s.items.push(S.normalizeItem({ id: 'tk', type: 'holderTrack', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], numSpacing: 2 }));
+    store.load(s); store.select(['tk']);
+    const ph = document.createElement('div'); document.body.append(ph);
+    const draw = () => renderProps(ph, store, editor);
+    draw();
+    const setNum = (el, v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const fx = ph.querySelector('[aria-label="Fordel fra nummer"]'), fy = ph.querySelector('[aria-label="Fordel til nummer"]');
+    const spreadBtn = [...ph.querySelectorAll('button')].find((b) => b.textContent === 'Fordel jevnt');
+    ok(!!fx && !!fy && !!spreadBtn && ph.querySelectorAll('.holders .lock').length === 30, 'trekassepanelet har «Fordel jevnt fra nr til nr» og låseknapp per nummer');
+    // Flytt nummer 10 til 25 m, og fordel 1–10 jevnt.
+    const tk = () => store.stage.items.find((o) => o.id === 'tk');
+    store.mutate((st) => { const t = st.items.find((o) => o.id === 'tk'); t.holders = T.holderList(t); t.holders[9].s = 25; });
+    draw();
+    setNum(ph.querySelector('[aria-label="Fordel fra nummer"]'), 1); setNum(ph.querySelector('[aria-label="Fordel til nummer"]'), 10);
+    [...ph.querySelectorAll('button')].find((b) => b.textContent === 'Fordel jevnt').click();
+    const hs = T.holderList(tk());
+    ok(near(hs[4].s, 1 + 24 * 4 / 9, 0.002) && hs[0].lock && hs[9].lock && !hs[4].lock, 'knappen fordeler 1–10 jevnt og låser endene', hs.slice(0, 11).map((q) => q.s.toFixed(2) + (q.lock ? '🔒' : '')).join(' '));
+    draw();
+    ok(ph.querySelectorAll('.holders .lock.on').length === 2 && [...ph.querySelectorAll('button')].some((b) => b.textContent === 'Lås opp alle'), 'låste numre vises med lås, og «Lås opp alle» finnes');
+    ph.querySelectorAll('.holders .lock')[4].click();
+    ok(T.holderList(tk())[4].lock === true, 'låseknappen låser et enkelt nummer');
+    ph.remove();
+    // Dra nummer 15 i skissen: det låses, og 11–14 fordeles jevnt mellom 10 (låst) og 15.
+    plan.fit(); plan.render();
+    const hEl = plan.svg.querySelector('[data-h="n:14"]');
+    const before = T.holderList(tk()), s10 = before[9].s;
+    if (hEl) {
+      const b = hEl.getBoundingClientRect(), at = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+      const r0 = plan.svg.getBoundingClientRect(), p33 = plan.project({ x: 33, y: 0 }), to = { x: r0.left + p33.x, y: at.y };
+      fire(hEl, 'pointerdown', at);
+      for (let i = 1; i <= 5; i++) fire(plan.svg, 'pointermove', { x: at.x + (to.x - at.x) * i / 5, y: at.y });
+      fire(plan.svg, 'pointerup', to);
+    }
+    const hd = T.holderList(tk());
+    ok(!!hEl && hd[14].n === 15 && hd[14].lock && near(hd[14].s, 33, 0.06) && near(hd[12].s, s10 + (hd[14].s - s10) * 3 / 5, 0.002), 'nummer som dras i 2D låses, og numrene mellom låste fordeles jevnt', hd.slice(9, 16).map((q) => q.n + '@' + q.s.toFixed(2) + (q.lock ? '🔒' : '')).join(' '));
+    ok(!!plan.svg.querySelector('.hnum.locked'), 'låste numre er merket i skissen');
+    store.clearSelection();
   }
 
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------

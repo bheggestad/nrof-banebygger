@@ -4,6 +4,7 @@ import { worldAnchors, worldEdges, pose } from './stage.js';
 import { closestOnSegment, dist, constrain45 } from './geometry.js';
 import { CATALOG, dims } from './catalog.js';
 import { toWorld } from './geometry.js';
+import { trackParts, band } from './track.js';
 
 export const SNAP_DEFAULTS = { nodes: true, edges: true, grid: true, angle: true };
 
@@ -30,6 +31,14 @@ export class Snapper {
       if (CATALOG[o.type]?.panel) {
         const p = pose(stage, o), { w, d } = dims(o);
         for (const y of [-d / 2, d / 2]) this.edges.push({ a: toWorld(p, { x: -w / 2, y }), b: toWorld(p, { x: w / 2, y }), owner: o.id });
+      }
+      // Trekasse, voll o.l.: også yttersidene og hjørnene, slik at en vegg kan settes helt inntil (ingen glipe).
+      for (const poly of faceOutlines(o)) {
+        poly.forEach((a, i) => {
+          this.nodes.push({ x: a.x, y: a.y, k: 'corner', owner: o.id });
+          const b = poly[(i + 1) % poly.length];
+          if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-6) this.edges.push({ a, b, owner: o.id });
+        });
       }
     }
     return this;
@@ -135,6 +144,15 @@ function segX(a, b, c, d) {
   const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
   if (t < -1e-9 || t > 1 + 1e-9 || u < -1e-9 || u > 1 + 1e-9) return null;
   return { x: a.x + r.x * t, y: a.y + r.y * t };
+}
+
+/** Yttersidene av en bred linje (trekasse med grøft og bakvegg, voll) som polygoner. */
+export function faceOutlines(o) {
+  const c = CATALOG[o.type];
+  if (!o.points || o.points.length < 2 || !c?.solid) return [];
+  if (o.type === 'holderTrack') return trackParts(o).filter((p) => p.kind !== 'trench').map((p) => p.poly);
+  const d = dims(o).d || 0;
+  return d > 0.02 ? [band(o.points, d / 2, -d / 2, !!o.closed)] : [];
 }
 
 export const snapLabel = { node: 'Node', mid: 'Midtpunkt', edge: 'Kant', grid: 'Rutenett', holder: 'Blinkholder' };

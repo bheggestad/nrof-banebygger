@@ -29,6 +29,9 @@ props.forEach((t, i) => s.items.push(makeItem(s, t, { x: 2 + (i % 8) * 1.6, y: 3
 // Bilmodeller, hvit tønne og barrikade med markerte åpninger.
 s.items.push(makeItem(s, 'car', { x: 4, y: 44 }, { rot: 30, model: 'volvo240' }), makeItem(s, 'car', { x: 11, y: 44 }, { rot: -30, model: 'gwagen' }),
   makeItem(s, 'barrel', { x: 15, y: 43 }, { tint: 'white', stack: 2 }), makeItem(s, 'barrel', { x: 15.7, y: 43 }, {}), makeItem(s, 'barricade', { x: 17.5, y: 44 }, { openings: ['b', 'd', 'top', 'h'] }));
+// Trekasse med skarp 90°-knekk (med og uten grøft) – for å se hjørnet i 2D og 3D.
+s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 22, y: 38 }, { x: 22, y: 30 }, { x: 30, y: 30 }], trench: 1.2 });
+s.items.push({ ...makeItem(s, 'holderTrack', { x: 0, y: 0 }), points: [{ x: 33, y: 38 }, { x: 33, y: 30 }, { x: 41, y: 30 }] });
 store.load(s);
 const editor = new Editor(store, null);
 const q = new URLSearchParams(location.search);

@@ -5,7 +5,7 @@ import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
 import { FIG_COLORS } from '../core/figures.js';
 import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
-import { holderPositions, holderList, trackLength } from '../core/track.js';
+import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween } from '../core/track.js';
 import { normAngle, clamp } from '../core/geometry.js';
 import { h, esc, modal, toast, confirmBox } from './dom.js';
 import { fmtLen } from '../editor.js';
@@ -329,14 +329,31 @@ function trackBox(o, c, upd) {
 function holderListBox(o, upd, spacing, custom) {
   const list = holderList(o), L = trackLength(o);
   const box = h('details.box', { open: custom || null }, h('summary', { text: `Numre og plassering (${list.length})${custom ? ' – tilpasset' : ''}` }));
-  const edit = (fn) => upd((x) => { x.holders = holderList(x); fn(x.holders); x.holders.sort((a, b) => a.s - b.s); });
+  // Etter hver endring: sorter etter nummer og fordel ulåste numre jevnt mellom låste.
+  const edit = (fn) => upd((x) => { x.holders = holderList(x); fn(x.holders); spreadHolders(x.holders); });
+  const locks = list.filter((q) => q.lock).length;
+  // Snarvei: fordel jevnt fra nummer x til nummer y (låser endene).
+  const fx = num(list[0]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} }), fy = num(list[list.length - 1]?.n ?? 1, { min: 0, max: 9999, step: 1, onchange: () => {} });
+  fx.setAttribute('aria-label', 'Fordel fra nummer'); fy.setAttribute('aria-label', 'Fordel til nummer');
+  fx.disabled = fy.disabled = o.locked;
+  const msg = h('small.hint.spread-msg');
+  const spreadBtn = h('button', { type: 'button', text: 'Fordel jevnt', disabled: o.locked, onclick: () => {
+    const x = Math.round(+fx.value), y = Math.round(+fy.value);
+    const hs = holderList(o);
+    if (!spreadBetween(hs, x, y)) { msg.textContent = `Fant ikke både nummer ${x} og ${y} på kassen.`; return; }
+    edit((cur) => { spreadBetween(cur, x, y); });
+  } });
+  box.append(h('div.spread', {}, h('span', { text: 'Fra nr' }), fx, h('span', { text: 'til nr' }), fy, spreadBtn), msg);
   const tbl = h('div.holders');
   list.forEach((q, i) => {
     const ni = num(q.n, { min: 0, max: 9999, step: 1, onchange: (v) => v != null && edit((hs) => { hs[i].n = Math.round(v); }) });
-    const si = num(+q.s.toFixed(2), { min: 0, max: +L.toFixed(2), step: 0.05, onchange: (v) => v != null && edit((hs) => { hs[i].s = Math.round(clamp(v, 0, L) * 1000) / 1000; }) });
+    // Et nummer som flyttes for hånd, låses (som når det dras i skissen).
+    const si = num(+q.s.toFixed(2), { min: 0, max: +L.toFixed(2), step: 0.05, onchange: (v) => v != null && edit((hs) => { Object.assign(hs[i], { s: Math.round(clamp(v, 0, L) * 1000) / 1000, lock: true }); }) });
     ni.disabled = si.disabled = o.locked;
     ni.setAttribute('aria-label', `Nummer ${i + 1}`); si.setAttribute('aria-label', `Plassering for nummer ${q.n} (m)`);
-    tbl.append(h('span', { text: 'Nr' }), ni, h('span', { text: 'm' }), si,
+    const lk = h('button.lock' + (q.lock ? '.on' : ''), { type: 'button', text: q.lock ? '🔒' : '🔓', title: q.lock ? `Nummer ${q.n} står fast. Klikk for å låse opp.` : `Lås nummer ${q.n} der det står`, 'aria-pressed': String(!!q.lock), disabled: o.locked,
+      onclick: () => edit((hs) => { if (hs[i].lock) delete hs[i].lock; else hs[i].lock = true; }) });
+    tbl.append(h('span', { text: 'Nr' }), ni, h('span', { text: 'm' }), si, lk,
       h('button.link', { type: 'button', text: '✕', title: `Fjern nummer ${q.n}`, disabled: o.locked, onclick: () => edit((hs) => { hs.splice(i, 1); }) }));
   });
   box.append(tbl);
@@ -345,8 +362,9 @@ function holderListBox(o, upd, spacing, custom) {
       const last = hs[hs.length - 1], step = spacing > 0.2 ? spacing : 2;
       hs.push({ s: Math.round(clamp(last ? last.s + step : step / 2, 0, L) * 1000) / 1000, n: last ? last.n + 1 : 1 });
     }) }),
-    custom ? h('button', { type: 'button', text: 'Fordel jevnt på nytt', disabled: o.locked, onclick: () => upd((x) => { delete x.holders; }) }) : null));
-  box.append(h('small.hint', { text: 'Plassering = meter langs kassen fra første hjørnepunkt. Du kan også dra numrene i skissen når kassen er valgt (lås opp først). Numrene står på forsiden av kassen i 3D.' }));
+    locks ? h('button', { type: 'button', text: 'Lås opp alle', disabled: o.locked, onclick: () => edit((hs) => { for (const q of hs) delete q.lock; }) }) : null,
+    custom ? h('button', { type: 'button', text: 'Fordel jevnt på nytt', title: 'Hele kassen etter avstand og første nummer (låser og egne plasseringer forkastes)', disabled: o.locked, onclick: () => upd((x) => { delete x.holders; }) }) : null));
+  box.append(h('small.hint', { text: 'Låste numre (🔒) står fast, og numrene mellom to låste fordeles jevnt mellom dem. Eksempel: fordel 1–10, så 11–18, så 19–25. Et nummer du drar i skissen eller flytter her, låses. Plassering = meter langs kassen fra første hjørnepunkt. Numrene står på forsiden av kassen i 3D.' }));
   return box;
 }
 

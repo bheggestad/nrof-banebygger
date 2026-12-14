@@ -361,8 +361,12 @@ export function normalizeItem(r) {
       if (r.numSpacing != null) o.numSpacing = num(r.numSpacing, 0, 50, 2);
       if (r.numOffset != null) o.numOffset = num(r.numOffset, 0, 100, 1);
       if (r.flip) o.flip = true;
-      // Egne holderplasseringer: s = meter langs kassen fra første punkt, n = nummeret som står der.
-      if (Array.isArray(r.holders)) o.holders = r.holders.slice(0, 400).filter((q) => q && Number.isFinite(Number(q.s))).map((q) => ({ s: num(q.s, 0, 5000, 0), n: Math.round(num(q.n, 0, 9999, 1)) }));
+      // Egne holderplasseringer: s = meter langs kassen fra første punkt, n = nummeret som står der, lock = står fast.
+      if (Array.isArray(r.holders)) o.holders = r.holders.slice(0, 400).filter((q) => q && Number.isFinite(Number(q.s))).map((q) => {
+        const h = { s: num(q.s, 0, 5000, 0), n: Math.round(num(q.n, 0, 9999, 1)) };
+        if (q.lock) h.lock = true;
+        return h;
+      });
     }
     return o;
   }
