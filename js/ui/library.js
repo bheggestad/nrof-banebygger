@@ -114,16 +114,20 @@ const BUILTIN = BUILTIN_FACILITIES;
 
 /** Legger anleggslaget inn i stagen (erstatter eventuelt forrige anleggslag). */
 export function applyFacility(store, fac) {
-  const data = fac.data;
-  store.mutate((s) => {
-    s.items = s.items.filter((o) => o.layer !== 'facility');
-    const items = clone(data.items || []).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
-    s.items.unshift(...items);
-    if (data.site) { s.site.width = data.site.width || s.site.width; s.site.depth = data.site.depth || s.site.depth; }
-    s.site.layout = 'none'; // malen har sine egne voller
-    s.facility = { id: fac.id, name: fac.name, revision: fac.revision || 0 };
-    if (!s.meta.facility) s.meta.facility = fac.name.replace(/\s*\(innebygd skisse\)/, '');
-  });
+  store.mutate((s) => facilityInto(s, fac));
+}
+
+/** Samme som applyFacility, men direkte på et stage-objekt (brukes når en ny stage lages fra en mal). */
+export function facilityInto(s, fac) {
+  const data = fac.data || {};
+  s.items = s.items.filter((o) => o.layer !== 'facility');
+  const items = clone(data.items || []).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
+  s.items.unshift(...items);
+  if (data.site) { s.site.width = data.site.width || s.site.width; s.site.depth = data.site.depth || s.site.depth; }
+  s.site.layout = 'none'; // malen har sine egne voller
+  s.facility = { id: fac.id, name: fac.name, revision: fac.revision || 0 };
+  if (!s.meta.facility) s.meta.facility = fac.name.replace(/\s*\(innebygd skisse\)/, '');
+  return s;
 }
 
 export async function openFacilities(ctx) {

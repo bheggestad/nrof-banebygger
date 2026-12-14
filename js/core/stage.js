@@ -476,6 +476,7 @@ export function normalizeItem(r) {
   if (c.steel && r.guardLine) o.guardLine = str(r.guardLine, 80);
   if (r.type === 'grenadeArea' && r.shape === 'rect') o.shape = 'rect';
   if (c.taskPoint && r.penalty) o.penalty = Math.round(num(r.penalty, 0, 120, 0));
+  if (c.signs && c.signs.includes(r.sign) && r.sign !== c.sign) o.sign = r.sign;
   return o;
 }
 

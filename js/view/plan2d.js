@@ -333,7 +333,7 @@ export class Plan2D {
     const ang = Math.atan2(b.y - a.y, b.x - a.x), k = this.iconSize() * 0.3;
     const p1 = { x: b.x - Math.cos(ang - 0.45) * k, y: b.y - Math.sin(ang - 0.45) * k }, p2 = { x: b.x - Math.cos(ang + 0.45) * k, y: b.y - Math.sin(ang + 0.45) * k };
     const r = this.iconSize() * 0.2, fs = r * 1.2, sw = this.px(1.5);
-    const circ = (p, t) => `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="${sw}"/><text x="${p.x}" y="${p.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" font-weight="700" fill="#5d3e8a">${t}</text>`;
+    const circ = (p, t) => `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="${sw}"/><text x="${p.x}" y="${p.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" font-weight="700" fill="#244a70">${t}</text>`;
     return `<path d="M${p1.x} ${p1.y}L${b.x} ${b.y}L${p2.x} ${p2.y}" fill="none" stroke="${color}" stroke-width="${sw * 2}"/>` + circ(A, 'A') + circ(b, 'B');
   }
 

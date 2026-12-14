@@ -7,12 +7,11 @@ import { Plan2D } from './view/plan2d.js';
 import { api } from './data/api.js';
 import { can } from './data/perms.js';
 import { CONFIG } from './config.js';
-import { $, $$, h, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
+import { $, $$, h, esc, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
-import { openLibrary, openFacilities } from './ui/library.js';
+import { openLibrary, openFacilities, facilityInto } from './ui/library.js';
 import { LAYOUTS, applySite } from './core/site.js';
-import { ulven11B } from './core/facilities.js';
 import { renderLogin, renderInactive, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
 
@@ -268,46 +267,76 @@ async function guardDirty() {
 
 function fitAll() { requestAnimationFrame(() => { plan.fit(); if (view3d?.active) view3d.frame(); }); }
 
-const ULVEN_THUMB = '<svg viewBox="0 0 60 50" aria-hidden="true"><rect x="9" y="9" width="42" height="34" fill="#f3f5ef" stroke="#b7c3bd" stroke-dasharray="3 2"/><path d="M5 46V12Q5 4 13 4H47Q55 4 55 12V34" fill="none" stroke="#8d8a82" stroke-width="7" stroke-linecap="round"/><path d="M10 46V16Q10 10 16 10H44Q50 10 50 16V34" fill="none" stroke="#3f6b3a" stroke-width="3"/><path d="M30 40l-4.5 7h9z" fill="#187d61"/></svg>';
+/** Lite miniatyrbilde av en anleggsmal (banemal): banen, trekasser, voller og vegger sett ovenfra. */
+function facilityThumb(data) {
+  const W = data?.site?.width || 30, D = data?.site?.depth || 30;
+  const lines = (data?.items || []).filter((o) => Array.isArray(o.points) && o.points.length >= 2);
+  let x0 = 0, y0 = 0, x1 = W, y1 = D;
+  for (const o of lines) for (const p of o.points) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const k = Math.min(50 / (x1 - x0 || 1), 40 / (y1 - y0 || 1)), ox = 30 - (x0 + x1) / 2 * k, oy = 25 - (y0 + y1) / 2 * k;
+  const P = (p) => `${(ox + p.x * k).toFixed(1)},${(oy + p.y * k).toFixed(1)}`;
+  let svg = `<rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${(W * k).toFixed(1)}" height="${(D * k).toFixed(1)}" fill="#f3f5ef" stroke="#b7c3bd" stroke-dasharray="3 2"/>`;
+  for (const o of lines) {
+    const pts = o.points.map(P).join(' ');
+    if (o.type === 'holderTrack' && o.bermMode) svg += `<polyline points="${pts}" fill="none" stroke="#8d8a82" stroke-width="7" stroke-linejoin="round"/>`;
+    const [col, sw] = o.type === 'holderTrack' ? ['#3f6b3a', 3] : o.type === 'berm' ? ['#8d8a82', 6] : ['#7c6545', 2];
+    svg += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  }
+  return `<svg viewBox="0 0 60 50" aria-hidden="true">${svg}</svg>`;
+}
 
-/** Ny stage: navn, øvelsestype, størrelse og banetype (eller anleggsmalen Ulven 11B) i én dialog. */
+/** Ny stage: navn, øvelsestype, størrelse og banetype – eller en lagret anleggsmal (banemal) – i én dialog. */
 async function newStageFlow(opts = {}) {
   if (!opts.skipGuard && !(await guardDirty())) return;
-  const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. «Barrikade og vindu»' });
+  const title = h('input#nsTitle', { type: 'text', maxlength: '120', placeholder: 'F.eks. Julestevne N3 2026 - pistolstage' });
   const mode = h('select#nsMode', {}, ...[['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']].map(([v, l]) => h('option', { value: v, text: l })));
   const width = h('input#nsW', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
   const depth = h('input#nsD', { type: 'number', min: '5', max: '500', step: '1', value: '30' });
-  let layout = 'straight';
-  const choices = [...LAYOUTS.map(([v, l]) => [v, l, layoutThumb(v)]), ['ulven', 'Ulven 11B – trekasse med holdere og voll (anleggsmal)', ULVEN_THUMB]];
-  const short = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko', ulven: 'Ulven 11B' };
+  let layout = 'straight', facility = null, facs = null;
+  const choices = LAYOUTS.map(([v, l]) => [v, l, layoutThumb(v)]);
+  const short = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko' };
   const pick = h('div.layout-pick', { role: 'group', 'aria-label': 'Banetype' });
-  const renderPick = () => pick.replaceChildren(...choices.map(([v, l, svg]) => h('button' + (layout === v ? '.on' : ''), { type: 'button', title: l, 'aria-pressed': String(layout === v), html: svg + `<span>${short[v]}</span>`, onclick: () => { layout = v; if (v === 'ulven' && depth.value === '30') depth.value = '25'; renderPick(); } })));
+  const facPick = h('div.layout-pick.fac-pick', { role: 'group', 'aria-label': 'Banemaler' });
+  const btn = (on, label, html, onclick) => h('button' + (on ? '.on' : ''), { type: 'button', title: label, 'aria-pressed': String(on), html, onclick });
+  const renderPick = () => {
+    pick.replaceChildren(...choices.map(([v, l, svg]) => btn(!facility && layout === v, l, svg + `<span>${short[v]}</span>`, () => { layout = v; facility = null; renderPick(); })));
+    if (!facs) facPick.replaceChildren(h('p.muted.small', { text: 'Henter banemaler …' }));
+    else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen lagrede banemaler ennå. Lag en fra en stage under Stage-fanen → «Bruk anleggsmal …».' }));
+    else facPick.replaceChildren(...facs.map((f) => btn(facility?.id === f.id, f.description || f.name, facilityThumb(f.data) + `<span>${esc(f.name)}</span>`, () => {
+      facility = f;
+      if (f.data?.site?.width) width.value = f.data.site.width;
+      if (f.data?.site?.depth) depth.value = f.data.site.depth;
+      renderPick();
+    })));
+  };
   renderPick();
+  (async () => {
+    try {
+      const rows = (await api.listFacilities()).filter((r) => !r.archived);
+      facs = (await Promise.all(rows.map((r) => api.getFacility(r.id).catch(() => null)))).filter((f) => f && f.data);
+    } catch { facs = []; }
+    renderPick();
+  })();
   const body = h('form.pad.new-stage', { onsubmit: (e) => {
     e.preventDefault();
     const s = newStage();
     s.meta.title = title.value.trim().slice(0, 120);
     s.mode = mode.value;
-    s.site.width = Math.min(500, Math.max(5, +width.value || 30));
-    s.site.depth = Math.min(500, Math.max(5, +depth.value || 30));
-    if (layout === 'ulven') {
-      const fac = ulven11B(s.site.width, s.site.depth);
-      s.items.push(...fac.items);
-      s.facility = { id: 'builtin:ulven11b', name: 'Ulven 11B (innebygd skisse)', revision: 0 };
-      s.meta.facility = 'Ulven 11B';
-    } else {
-      s.site.layout = layout;
-      applySite(s);
-    }
+    const W = Math.min(500, Math.max(5, +width.value || 30)), D = Math.min(500, Math.max(5, +depth.value || 30));
+    if (facility) facilityInto(s, facility);
+    else { s.site.layout = layout; }
+    s.site.width = W; s.site.depth = D;
+    if (!facility) applySite(s);
     store.load(s, opts.match ? withMatchFlag({ id: null, kind: 'stage', match_id: opts.match.id }) : null);
     m.close();
     fitAll();
     setRightTab('stage');
-    toast(opts.match ? `Ny stage for «${opts.match.name}». Den er skjult for resten av klubben til dagen etter stevnet.` : 'Ny stage er klar. Dra inn mål, NS og hindringer fra paletten til venstre.');
+    toast(opts.match ? `Ny stage for «${opts.match.name}». Den er skjult for resten av klubben til dagen etter stevnet.` : facility ? `Ny stage på «${facility.name}». Anleggsobjektene er låst – lås opp for å justere.` : 'Ny stage er klar. Dra inn mål, NS og hindringer fra paletten til venstre.');
   } },
   h('div.field', {}, h('label', { for: 'nsTitle', text: 'Navn på stagen' }), title),
   h('div.row', {}, h('div.field', {}, h('label', { for: 'nsMode', text: 'Øvelsestype' }), mode), h('div.field', {}, h('label', { for: 'nsW', text: 'Bredde (m)' }), width), h('div.field', {}, h('label', { for: 'nsD', text: 'Dybde (m)' }), depth)),
   h('div.field', {}, h('label', { text: 'Banetype' }), pick),
+  h('div.field', {}, h('label', { text: 'Eller hent fra en banemal' }), facPick),
   h('p.muted.small', { text: 'Alt kan endres senere under Stage-fanen → Bane.' }),
   h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lag stage' })));
   const m = modal(opts.match ? `Ny stage for ${opts.match.name}` : 'Ny stage', body);
@@ -443,7 +472,7 @@ async function loadDemo(ask = true) {
 function showHelp() {
   const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
     <ol>
-      <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko – eller anleggsmalen Ulven 11B). Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
+      <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko) – eller hent en lagret banemal. Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
       <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. Mål som slippes på trekassen, settes i nærmeste blinkholder. NS sluppet på en pappfigur stiftes foran den – tilt, kryss og høyde stilles til høyre.</li>
       <li><strong>Linjer</strong> (AO, skytelinje, sperrebånd …): klikk typen, klikk punkter i skissen, dobbeltklikk/Enter for å avslutte. Sperrebånd får kjegler i hjørnene; start på en kjegle for å bruke den.</li>
       <li><strong>Snapping</strong>: objekter og punkter fester seg til hjørner, midtpunkter, kanter, blinkholdere og rutenett (oransje markør). Hold <kbd>Alt</kbd> for fri plassering, <kbd>Shift</kbd> for 45°.</li>

@@ -780,6 +780,29 @@ try {
     renderChecks(ch, store, badge);
     ok(store.stage.ignored.length === 0 && +badge.textContent === before, '«Gjenopprett» viser advarselen igjen');
     ok(typeof R.checkKey === 'function', 'checkKey eksporteres');
+    // Annen oppgave: brun eller grønn, utropstegn eller spørsmålstegn. Ingen lilla eller rosa farger noe sted.
+    const tk = C2.CATALOG.task;
+    ok(Object.values(tk.tints).map((t) => t.name).join(',') === 'Brun,Grønn' && tk.signs.join('') === '!?', 'annen oppgave: brun/grønn og !/?');
+    const tq = S.normalizeItem({ ...S.makeItem(store.stage, 'task', { x: 1, y: 1 }), tint: 'green', sign: '?' });
+    ok(tq.tint === 'green' && tq.sign === '?' && C2.iconOf(tq).includes('#3f6b3a') && C2.iconOf(tq).includes('>?<'), 'grønn oppgave med spørsmålstegn lagres og vises i ikonet');
+    ok(!S.normalizeItem({ ...tq, sign: 'x' }).sign, 'ukjent tegn gir utropstegn');
+    if (view3d?.ready) {
+      store.mutate((st) => st.items.push(tq)); view3d.sync();
+      const cols = []; view3d.cache.get(tq.id).obj.traverse((m) => { if (m.isMesh) for (const mm of [].concat(m.material)) cols.push(mm.color.getHexString()); });
+      ok(cols.includes('3f6b3a'), '3D: grønn oppgave er grønn', [...new Set(cols)].join(','));
+    }
+    const hueBad = [];
+    for (const f of ['../js/core/catalog.js', '../js/view/models3d.js', '../js/view/plan2d.js', '../js/ui/panels.js', '../js/app.js', '../css/app.css', '../js/core/figures.js']) {
+      const src = await (await fetch(f)).text();
+      for (const m of src.matchAll(/#([0-9a-f]{6})\b/gi)) {
+        const [r, g, b] = [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn;
+        if (!dd) continue;
+        const sat = dd / (1 - Math.abs(2 * l - 1));
+        let hh = mx === r ? ((g - b) / dd) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; hh = (hh * 60 + 360) % 360;
+        if (hh >= 250 && hh <= 345 && sat > .2 && l > .12 && l < .95) hueBad.push(f.split('/').pop() + ' #' + m[1]);
+      }
+    }
+    ok(!hueBad.length, 'ingen lilla eller rosa farger', hueBad.join(', '));
     pf.remove();
     store.clearSelection();
   }

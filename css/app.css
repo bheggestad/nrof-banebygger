@@ -158,7 +158,9 @@ details.box > summary { cursor: pointer; padding: 4px 0; }
 .layout-pick button { display: grid; justify-items: center; gap: 2px; padding: 5px 4px 4px; font-size: 11.5px; white-space: normal; line-height: 1.15; border-radius: 8px; }
 .layout-pick svg { width: 56px; height: 46px; }
 .layout-pick button.on { background: #e3f1e7; border-color: var(--brand2); box-shadow: inset 0 0 0 1px var(--brand2); font-weight: 600; }
-.new-stage .layout-pick { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.new-stage .layout-pick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.new-stage .fac-pick { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.new-stage .fac-pick > p { grid-column: 1 / -1; margin: 0; }
 .help h3 { margin: 14px 0 4px; font-size: 14px; color: var(--brand); }
 .help table.keys th { padding-right: 12px; }
 .help kbd { margin-right: 2px; }
@@ -199,8 +201,8 @@ dialog.modal > :not(header) { overflow: auto; }
 .lib-card h3 { margin: 0 0 2px; font-size: 15px; }
 .lib-card .facts { margin: 2px 0; color: #2f4a3a; font-size: 13px; }
 /* Stevner: tilgang og skjulte stager */
-.lib-card .match-tag, .match-link p { margin: 2px 0; font-size: 12.5px; color: #5d3e8a; }
-.match-link { border-color: #cdbfe3; background: #faf8fd; }
+.lib-card .match-tag, .match-link p { margin: 2px 0; font-size: 12.5px; color: #244a70; }
+.match-link { border-color: #bfd3e3; background: #f6f9fc; }
 .access .seg { margin: 4px 0 8px; flex-wrap: wrap; }
 .member-list { display: grid; gap: 2px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
 .member-list .member { display: flex; gap: 8px; align-items: center; padding: 3px 2px; font-weight: 400; }

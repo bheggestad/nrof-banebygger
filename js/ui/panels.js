@@ -320,6 +320,11 @@ function tiltField(o, store, upd) {
 /** Oppgavepunkt: valgfritt tidstillegg hvis oppgaven ikke utføres (føres på skåringsskjemaet). */
 function taskBox(o, upd) {
   const box = h('fieldset.box', {}, h('legend', { text: 'Oppgave' }));
+  const c = CATALOG[o.type];
+  if (c.signs) {
+    const cur = c.signs.includes(o.sign) ? o.sign : c.sign;
+    box.append(field('Tegn på skiltet', h('div.seg', { role: 'group' }, ...c.signs.map((sg) => h('button' + (cur === sg ? '.on' : ''), { type: 'button', 'aria-pressed': String(cur === sg), text: sg === '!' ? '! Utropstegn' : '? Spørsmålstegn', disabled: o.locked, onclick: () => upd((x) => (sg === c.sign ? delete x.sign : (x.sign = sg))) })))));
+  }
   const pi = num(o.penalty || '', { min: 0, max: 120, step: 1, onchange: (v) => upd((x) => (v ? (x.penalty = Math.round(clamp(v, 0, 120))) : delete x.penalty), 'penalty') });
   pi.placeholder = 'ingen';
   box.append(field('Tidstillegg hvis ikke utført (s)', pi, o.penalty > 0 ? 'Får egen kolonne på skåringsskjemaet og i skåringen.' : 'Tomt = ingen tillegg. Skriv oppgaven i feltet «Hva skal gjøres» over.'));
@@ -551,7 +556,7 @@ function laneBox(s, store, ctx) {
   }
   box.append(row);
   box.append(h('small.hint', { text: 'Bredde og dybde er baneområdet foran vollen. Skytteren står normalt nederst, vollen er bak målene.' }));
-  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk anleggsmal (f.eks. Ulven 11B) …', onclick: ctx.onFacility })));
+  if (ctx?.onFacility) box.append(h('div.actions', {}, h('button', { type: 'button', text: '🏗 Bruk anleggsmal …', onclick: ctx.onFacility })));
   if (s.facility) box.append(h('p.muted', { text: `Bygger på anleggsmal: ${s.facility.name}` }));
   return box;
 }

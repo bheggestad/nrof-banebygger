@@ -10,6 +10,10 @@ const swingIcon = (n, color = 'brown') => {
   return post + `<path d="M-23 2L0 16L23 2" stroke="#435365" stroke-width="4" fill="none"/><g transform="translate(-24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g><g transform="translate(24 -16) scale(.45)">${fig('half', color, { rings: [2] })}</g>`;
 };
 const stand = '<path d="M0 30V44M-14 44H14" stroke="#7a6a52" stroke-width="4"/>';
+/** «Annen oppgave»: skilt i brunt eller grønt med utropstegn eller spørsmålstegn. */
+export function taskIcon(color, sign = '!') {
+  return `<rect x="-32" y="-32" width="64" height="64" rx="8" fill="${color}" stroke="#1f2a1f" stroke-width="2.5"/><text y="17" text-anchor="middle" font-size="48" font-weight="bold" fill="#ffffff">${sign === '?' ? '?' : '!'}</text>`;
+}
 
 const icon = {
   full: fig('full'), half: fig('half'), third: fig('third'), quarter: fig('quarter'),
@@ -21,7 +25,7 @@ const icon = {
   swingSteelSingle: '<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M0 6V-14" stroke="#435365" stroke-width="5"/><circle cy="-24" r="14" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>',
   swingSteelDouble: '<path d="M-26 44H26M0 44V6" stroke="#435365" stroke-width="5"/><path d="M-24 -12L0 8L24 -12" fill="none" stroke="#435365" stroke-width="5"/><circle cx="-26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/><circle cx="26" cy="-22" r="13" fill="#e8b21c" stroke="#6d5208" stroke-width="3"/>',
   swingFigSingle: swingIcon(1), swingFigDouble: swingIcon(2),
-  mickey: '<path d="M-24 44L6 30M-14 26L-2 44M-6 34V-10" stroke="#9aa0a6" stroke-width="5" fill="none"/><path d="M-4 -12L-24 -16M-4 -12L-20 6M-4 -12L30 -6" stroke="#9aa0a6" stroke-width="4"/><rect x="-10" y="-18" width="12" height="10" fill="#9aa0a6"/><circle cx="-32" cy="-17" r="12" fill="#d8285a" stroke="#6e1430" stroke-width="3"/><circle cx="-26" cy="13" r="12" fill="#d8285a" stroke="#6e1430" stroke-width="3"/><path d="M32 -6V36" stroke="#c9a34a" stroke-width="5"/><circle cx="32" cy="-6" r="5" fill="#f2f2f2" stroke="#e36a27" stroke-width="2"/><path d="M32 30Q40 44 48 40" stroke="#777" stroke-width="2" stroke-dasharray="3 3" fill="none"/>',
+  mickey: '<path d="M-24 44L6 30M-14 26L-2 44M-6 34V-10" stroke="#9aa0a6" stroke-width="5" fill="none"/><path d="M-4 -12L-24 -16M-4 -12L-20 6M-4 -12L30 -6" stroke="#9aa0a6" stroke-width="4"/><rect x="-10" y="-18" width="12" height="10" fill="#9aa0a6"/><circle cx="-32" cy="-17" r="12" fill="#d22b30" stroke="#7a1a1a" stroke-width="3"/><circle cx="-26" cy="13" r="12" fill="#d22b30" stroke="#7a1a1a" stroke-width="3"/><path d="M32 -6V36" stroke="#c9a34a" stroke-width="5"/><circle cx="32" cy="-6" r="5" fill="#f2f2f2" stroke="#e36a27" stroke-width="2"/><path d="M32 30Q40 44 48 40" stroke="#777" stroke-width="2" stroke-dasharray="3 3" fill="none"/>',
   start: '<circle r="30" fill="#d6efe3" stroke="#187d61" stroke-width="3"/><path d="M0 22L14 -2H5V-20H-5V-2H-14Z" fill="#187d61"/>',
   left: '<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">V</text>',
   right: '<path d="M0 0V44" stroke="#92744d" stroke-width="4"/><rect x="-18" y="-36" width="36" height="36" fill="#c52d34" stroke="#951d24" stroke-width="3"/><text y="-11" text-anchor="middle" font-size="22" font-weight="700" fill="#fff">H</text>',
@@ -42,13 +46,13 @@ const icon = {
   car: '<rect x="-24" y="-46" width="48" height="92" rx="10" fill="#59634a" stroke="#2d3426" stroke-width="3"/><path d="M-19 -24H19L16 -11H-16Z" fill="#a9c3cf"/><rect x="-17" y="-11" width="34" height="21" rx="3" fill="#4b5440"/><path d="M-16 10H16L17 14H-17Z" fill="#a9c3cf"/><rect x="-19" y="16" width="38" height="27" rx="2" fill="#363d2e" stroke="#2d3426" stroke-width="2"/><path d="M-19 25H19M-19 34H19" stroke="#4b5440" stroke-width="1.5"/>',
   sandbag: '<path d="M-32 -18Q0 -28 32 -18L29 -8Q38 12 26 24Q0 31 -26 24Q-38 12 -29 -8Z" fill="#c6af7b" stroke="#887247" stroke-width="3"/>',
   ammo: '<rect x="-32" y="-18" width="64" height="40" rx="3" fill="#586745" stroke="#2d3d2b" stroke-width="3"/><path d="M-12 -18V-28H12V-18" fill="none" stroke="#2d3d2b" stroke-width="4"/>',
-  task: '<circle r="32" fill="#edf0fb" stroke="#66529a" stroke-width="3"/><text y="16" text-anchor="middle" font-size="46" font-weight="bold" fill="#66529a">!</text>',
+  task: taskIcon('#7a5a36', '!'),
   grenadeArea: '<circle r="32" fill="none" stroke="#947238" stroke-width="3" stroke-dasharray="6 4"/><circle r="16" fill="#d9d0ae" stroke="#947238" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15">ØV</text>',
   handGrenade: '<ellipse cy="10" rx="20" ry="25" fill="#2f6fd0" stroke="#1b437e" stroke-width="3"/><path d="M-9 -14V-26H9V-14Z" fill="#9aa3ab" stroke="#4d555c" stroke-width="2"/><path d="M9 -23L21 -10V16" fill="none" stroke="#4d555c" stroke-width="4"/><circle cx="-14" cy="-28" r="6" fill="none" stroke="#9aa3ab" stroke-width="3"/>',
   // Rifle og pistol sett fra siden (= ovenfra når de ligger på siden). Tom magasinbrønn.
   propRifle: '<path d="M-48 -7L-31 -5H-22V-10H30V-4H44V-6H49V0H44V-1H30V3H-12L-16 16H-22L-18 3H-22V1H-31L-43 12H-48Z" fill="#2f3438" stroke="#121416" stroke-width="1.6" stroke-linejoin="round"/><path d="M-6 3V12H2V3" fill="none" stroke="#2f3438" stroke-width="2.4"/><path d="M-12 8H-6" stroke="#2f3438" stroke-width="1.8"/><path d="M-20 -10V-12M-14 -10V-12M-8 -10V-12M-2 -10V-12M4 -10V-12M10 -10V-12M16 -10V-12M22 -10V-12" stroke="#2f3438" stroke-width="2.4"/>',
   propPistol: '<path d="M-32 -17H34V-4H30V2H-8L-15 30H-34L-26 0L-34 -4Z" fill="#2c3034" stroke="#111315" stroke-width="2" stroke-linejoin="round"/><path d="M-8 2Q-6 13 4 13Q9 13 9 2" fill="none" stroke="#2c3034" stroke-width="3.2"/><path d="M-31 27H-17" stroke="#08090a" stroke-width="3.5"/><path d="M28 -17V-21H31V-17M-27 -17V-21H-21V-17" fill="#2c3034" stroke="#2c3034" stroke-width="2"/><path d="M-26 -14V-7M-22 -14V-7M-18 -14V-7" stroke="#111315" stroke-width="1.5"/>',
-  // Oppgavepunkt: lilla skilt (som «Annen oppgave») med M72-rør
+  // M72-rør
   m72: '<rect x="-44" y="-6" width="88" height="12" rx="3" fill="#55603f" stroke="#2c331f" stroke-width="2"/><rect x="-48" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="41" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="-8" y="-4" width="18" height="8" rx="1" fill="#3a4430"/><path d="M-30 -6V6M24 -6V6" stroke="#2c331f" stroke-width="1.5"/>',
   drone: '<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>',
   magPistol: '<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
@@ -60,7 +64,7 @@ const icon = {
   wallLine: '<path d="M-40 20L-10 -20L38 -20" fill="none" stroke="#7c6545" stroke-width="10" stroke-linejoin="round"/>',
   alpineFence: '<path d="M-42 -22H42V22H-42Z" fill="#f26a1b"/><path d="M-42 -11H42M-42 0H42M-42 11H42" stroke="#fff" stroke-width="4" stroke-dasharray="9 5"/><path d="M-38 -30V34M0 -30V34M38 -30V34" stroke="#3a3d40" stroke-width="5"/>',
   tape: '<path d="M-33 -16H33" stroke="#be292e" stroke-width="7"/><path d="M-33 -16H33" stroke="#fff" stroke-width="7" stroke-dasharray="8 8"/><g fill="#e4492b"><path d="M-38 40L-36 -22H-30L-28 40Z"/><path d="M28 40L30 -22H36L38 40Z"/></g><path d="M-44 44H-22M22 44H44" stroke="#1d1f21" stroke-width="6"/>',
-  transport: '<path d="M-38 0H38L28 -8M38 0L28 8" fill="none" stroke="#7557a3" stroke-width="4" stroke-dasharray="7 4"/><text x="-44" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">A</text><text x="34" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">B</text>',
+  transport: '<path d="M-38 0H38L28 -8M38 0L28 8" fill="none" stroke="#2f5d8a" stroke-width="4" stroke-dasharray="7 4"/><text x="-44" y="-8" font-size="16" font-weight="700" fill="#244a70">A</text><text x="34" y="-8" font-size="16" font-weight="700" fill="#244a70">B</text>',
   berm: '<path d="M-44 30L-30 -20H30L44 30Z" fill="#8d8a82" stroke="#5d5a52" stroke-width="3"/><path d="M-36 6H36" stroke="#a3a097" stroke-width="2"/>',
   holderTrack: '<rect x="-46" y="-16" width="92" height="32" fill="#3f6b3a" stroke="#244222" stroke-width="3"/><g font-size="15" font-weight="700" text-anchor="middle" fill="#fff"><text x="-26" y="6">1</text><text x="0" y="6">2</text><text x="26" y="6">3</text></g>',
   lath: '<path d="M-42 -4H42V4H-42Z" fill="#e9d6a8" stroke="#a18758" stroke-width="2"/>',
@@ -167,7 +171,7 @@ export const CATALOG = {
   swingSteelSingle: T({ name: 'Svinger, stål', cat: 'bevegelig', w: .59, d: .48, h: 1.17, scoring: 'self', steel: true, moving: true, facing: true, icon: icon.swingSteelSingle, fill: '#e8b21c' }),
   swingSteelDouble: T({ name: 'Dobbel svinger, stål', cat: 'bevegelig', w: 1.15, d: .54, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.swingSteelDouble, fill: '#e8b21c' }),
   swingFigSingle: T({ name: 'Svinger, figur', cat: 'bevegelig', colors: true, w: .76, d: .48, h: 1.54, scoring: 'paper3', moving: true, facing: true, icon: icon.swingFigSingle, fill: CARD }),
-  mickey: T({ name: 'Mikke Mus med popper', cat: 'bevegelig', w: 1.45, d: .58, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.mickey, fill: '#d8285a', companion: { type: 'pop', x: 1.55, y: -.35 }, release: { x: .66, y: 0, z: .3 }, tip: 'Symmetrisk stålsvinger med to like store runde plater. Står spent med platene på den ene siden og loddet på en trestolpe på den andre; popperen drar stolpen vekk med en snor. En popper plasseres og kobles automatisk – flytt den dit du vil. Svingeren snur seg selv slik at loddet vender mot popperen.' }),
+  mickey: T({ name: 'Mikke Mus med popper', cat: 'bevegelig', w: 1.45, d: .58, h: 1.2, scoring: 'self', steel: true, moving: true, figures: 2, facing: true, icon: icon.mickey, fill: '#d22b30', companion: { type: 'pop', x: 1.55, y: -.35 }, release: { x: .66, y: 0, z: .3 }, tip: 'Symmetrisk stålsvinger med to like store runde plater. Står spent med platene på den ene siden og loddet på en trestolpe på den andre; popperen drar stolpen vekk med en snor. En popper plasseres og kobles automatisk – flytt den dit du vil. Svingeren snur seg selv slik at loddet vender mot popperen.' }),
   swingFigDouble: T({ name: 'Dobbel svinger, figur', cat: 'bevegelig', colors: true, w: 1.31, d: .56, h: 1.54, scoring: 'paper3', moving: true, figures: 2, facing: true, icon: icon.swingFigDouble, fill: CARD }),
   ns: T({ name: 'No Shoot, helfigur', cat: 'ns', figure: 'full', w: .5, d: .32, h: 1.7, noShoot: true, facing: true, tiltable: true, icon: icon.ns, fill: '#f6f6f2' }),
   nsHalf: T({ name: 'No Shoot, ½-figur', cat: 'ns', figure: 'half', w: .5, d: .32, h: 1.32, noShoot: true, facing: true, tiltable: true, icon: icon.nsHalf, fill: '#f6f6f2' }),
@@ -202,7 +206,8 @@ export const CATALOG = {
   // --- Oppgaver ---
   ammo: T({ name: 'Ammokasse', cat: 'oppgave', loose: true, surface: 'top', w: .36, d: .19, h: .25, icon: icon.ammo, fill: '#586745' }),
   m72: T({ name: 'M72', cat: 'oppgave', loose: true, silhouette: [-48, -7.5, 48, 7.5], w: .67, d: .075, h: .095, icon: icon.m72, fill: '#55603f', tip: 'M72 (lukket rør) som ligger på bakken, et bord eller en tønne. Lag oppgaven med «Annen oppgave» og beskriv hva som skal gjøres.' }),
-  task: T({ name: 'Annen oppgave', cat: 'oppgave', taskPoint: true, sign: '!', facing: true, w: .6, d: .6, h: 1.1, icon: icon.task, fill: '#edf0fb', tip: 'Oppgavepunkt med høyt skilt. Pilen viser retningen (f.eks. mot målet for M72). Beskriv oppgaven, og sett tidstillegg hvis den ikke utføres.' }),
+  task: T({ name: 'Annen oppgave', cat: 'oppgave', taskPoint: true, sign: '!', signs: ['!', '?'], facing: true, w: .6, d: .6, h: 1.1, icon: icon.task, fill: '#7a5a36',
+    tints: { brown: { name: 'Brun', fill: '#7a5a36', icon: taskIcon('#7a5a36', '!') }, green: { name: 'Grønn', fill: '#3f6b3a', icon: taskIcon('#3f6b3a', '!') } }, tip: 'Oppgavepunkt med høyt skilt. Pilen viser retningen (f.eks. mot målet for M72). Beskriv oppgaven, og sett tidstillegg hvis den ikke utføres.' }),
   grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, topView: 'grenade', icon: icon.grenadeArea, fill: '#d9d0ae', tip: 'Velg form og størrelse i egenskapene (rund/oval eller firkantet).' }),
   handGrenade: T({ name: 'Håndgranat (blå øving)', cat: 'oppgave', loose: true, w: .08, d: .08, h: .11, icon: icon.handGrenade, fill: '#2f6fd0' }),
   drone: T({ name: 'Drone', cat: 'oppgave', loose: true, w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d', tip: 'Drone som ligger på bakken, eller oppå et bord, en tønne e.l.' }),
@@ -231,7 +236,7 @@ export const CATALOG = {
   tape: { kind: 'line', name: 'Sperrebånd', cat: 'linje', d: .05, h: .9, icon: icon.tape, stroke: '#be292e', tape: true, widthPx: 5, tip: 'Kjegler settes automatisk i hjørnene (kan endres). Start og stopp på en kjegle for å bruke den.' },
   wallLine: { kind: 'line', name: 'Vegg (tegnet)', cat: 'linje', d: .1, h: 2.0, icon: icon.wallLine, stroke: '#7c6545', fillStroke: '#c4aa7c', solid: true, resizable: true },
   alpineFence: { kind: 'line', name: 'Alpingjerdevegg', cat: 'linje', d: .05, h: 1.2, icon: icon.alpineFence, stroke: '#f26a1b', fillStroke: '#f26a1b', solid: true, fence: true, resizable: true, tip: 'Plastnett (alpingjerde) på stolper hver 2,5 m. Velg oransje eller sort i egenskapene.' },
-  transport: { kind: 'line', name: 'Forflytning A–B', cat: 'linje', d: .05, h: .01, icon: icon.transport, stroke: '#7557a3', dash: [0.6, 0.3], widthPx: 3, noClose: true },
+  transport: { kind: 'line', name: 'Forflytning A–B', cat: 'linje', d: .05, h: .01, icon: icon.transport, stroke: '#2f5d8a', dash: [0.6, 0.3], widthPx: 3, noClose: true },
 
   // --- Anlegg (vanligvis fra anleggsmal, låst) ---
   berm: { kind: 'line', name: 'Voll / kulefang', cat: 'anlegg', d: 3.0, h: 2.5, top: .8, icon: icon.berm, stroke: '#5d5a52', fillStroke: '#8d8a82', solid: true, resizable: true },
@@ -292,6 +297,7 @@ export function typeName(item) {
 export function iconOf(item) {
   const c = CATALOG[item?.type];
   if (!c) return '';
+  if (c.signs) return taskIcon(tintOf(item).fill, c.signs.includes(item.sign) ? item.sign : c.sign);
   if (c.noShoot && c.figure && item.cross) return fig(c.figure, 'ns', { ns: true, cross: true });
   if (c.colors && item.color === 'green') return greenIcon[item.type] || c.icon;
   return (variantOf(item) || tintOf(item))?.icon || c.icon;

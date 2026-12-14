@@ -19,7 +19,7 @@ export function mat(color, opts = {}) {
 
 const C = {
   wood: '#d9bf8f', woodDark: '#a5834f', ply: '#cdb183', barr: '#426347', steel: '#e8b21c', iron: '#3b4249', red: '#d22b30',
-  blue: '#2552a1', rubber: '#1f2326', sand: '#c6af7b', olive: '#56603f', purple: '#66529a', orange: '#e36a27',
+  blue: '#2552a1', rubber: '#1f2326', sand: '#c6af7b', olive: '#56603f', orange: '#e36a27',
   paint: '#59634a', track: '#3f6b3a', concrete: '#b3b0a8', earth: '#76726a', plastic: '#2f3236',
 };
 
@@ -320,7 +320,7 @@ function swinger(o, n, isSteel) {
 /** Malte stålplater med treffmerker (Mikke Mus-svinger). */
 function hitPaintTexture() {
   return cachedTex('hitpaint', () => canvasTex(128, 128, (x, W, H) => {
-    x.fillStyle = '#d8285a'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#d22b30'; x.fillRect(0, 0, W, H);
     const r = rng(77);
     for (let i = 0; i < 26; i++) { x.fillStyle = r() < .6 ? 'rgba(40,32,34,.85)' : 'rgba(150,150,150,.8)'; x.beginPath(); x.ellipse(r() * W, r() * H, 3 + r() * 8, 2 + r() * 6, r() * 3, 0, Math.PI * 2); x.fill(); }
     speckle(x, W, H, 300, 9, .1, .06);
@@ -338,7 +338,7 @@ function mickeySwinger(o) {
   const grey = mat('#b4b9be', { roughness: .55, metalness: .35 });
   const dark = mat('#7d8388', { roughness: .5, metalness: .4 });
   const paint = mat('#ffffff', { map: hitPaintTexture(), roughness: .6, metalness: .2 });
-  const edge = mat('#8f1a3a', { roughness: .6 });
+  const edge = mat('#8f1d1d', { roughness: .6 });
   const wood = mat('#c9a34a', { roughness: .8 });
   const rodM = (a, b, r, mt) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b); const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, A.distanceTo(B), 10), mt); c.position.copy(A).add(B).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return shade(c); };
   const alongZ = (geo) => geo.rotateX(Math.PI / 2);
@@ -1412,16 +1412,17 @@ function ammoCan(o) {
   return g;
 }
 /**
- * Oppgavepunkt: lilla skilt på en stake. Store punkter står i en malt rute på bakken
+ * Oppgavepunkt: skilt (brunt eller grønt, «!» eller «?») på en stake. Store punkter står i en malt rute på bakken
  * med pil i skuddretningen (fronten), som startposisjonen.
  */
 function task(o) {
   const c = CATALOG[o.type], { w, d, h } = dims(o);
   const g = new THREE.Group(), big = w >= .5;
-  const face = signTexture(c.sign || '?', C.purple, '#ffffff', false);
-  const front = mat('#ffffff', { map: face }), side = mat(C.purple);
+  const col = tintOf(o)?.fill || '#7a5a36', sign = c.signs?.includes(o.sign) ? o.sign : c.sign || '?';
+  const face = signTexture(sign, col, '#ffffff', false);
+  const front = mat('#ffffff', { map: face }), side = mat(col);
   if (big) {
-    const paint = mat('#7a63b8', { roughness: .9 }), t = .04;
+    const paint = mat(col, { roughness: .9 }), t = .04;
     for (const [bw, bd, x, z] of [[w, t, 0, d / 2 - t / 2], [w, t, 0, -d / 2 + t / 2], [t, d, w / 2 - t / 2, 0], [t, d, -w / 2 + t / 2, 0]]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), paint); m.rotation.x = -Math.PI / 2; m.position.set(x, .004, z); m.receiveShadow = true; g.add(m);
     }
@@ -1434,7 +1435,7 @@ function task(o) {
     sign.position.set(0, h - sw / 2, -d / 2 + .06 - .03); g.add(sign);
     return g;
   }
-  g.add(box(w * .9, .02, d * .9, '#5a4a80'));
+  g.add(box(w * .9, .02, d * .9, col));
   g.add(box(.03, h * .55, .03, C.wood, 0, .02, 0));
   const s = shade(new THREE.Mesh(new THREE.BoxGeometry(w * .8, h * .4, .02), [side, side, side, side, front, side]));
   s.position.set(0, h - h * .2, .01);

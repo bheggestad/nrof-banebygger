@@ -4,6 +4,6 @@
 export const CONFIG = {
   supabaseUrl: 'https://qdabsoxufirdunrgcupy.supabase.co',
   supabaseAnonKey: 'sb_publishable_hZebEqiNRShzDrWtJ_i6SA__yrKUqlu',
-  appName: 'NROF Banebygger',
+  appName: 'Ulveklubbens banebygger',
   clubName: '',
 };
