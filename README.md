@@ -51,7 +51,12 @@ Supabase er en gratis database med innlogging. Gratisnivået holder godt for en 
    <p>Koden varer i en time. Har du ikke bedt om dette, kan du se bort fra e-posten.</p>
    ```
 
-5. **Egen e-postavsender (anbefalt):** Supabase sin innebygde e-post er begrenset til noen få e-poster i timen. Sett opp SMTP under Authentication → Emails → SMTP Settings (f.eks. klubbens e-postleverandør, Brevo eller Resend).
+5. **Egen e-postavsender (nødvendig før dere inviterer mange):** Supabase sin innebygde e-post sender bare 2 e-poster i timen. Enklest er en egen Gmail-konto for klubben:
+   - Slå på totrinnsbekreftelse på Gmail-kontoen, og lag et **app-passord** på <https://myaccount.google.com/apppasswords> (16 tegn).
+   - Supabase → Authentication → Emails → **SMTP Settings** → «Enable custom SMTP»: Sender email = Gmail-adressen, Sender name = «Ulveklubbens banebygger», Host `smtp.gmail.com`, Port `465`, Username = Gmail-adressen, Password = app-passordet (uten mellomrom).
+   - Authentication → **Rate Limits**: sett «emails per hour» til f.eks. 30–60. Gmail tåler rundt 500 e-poster i døgnet.
+   - App-passordet skal bare ligge i Supabase – aldri i koden eller i git.
+   - Har klubben eget domene, gir Resend eller Brevo med domeneoppsett (SPF/DKIM) best levering.
 6. **Stopp ukjente kontoer (anbefalt):** Authentication → Hooks → «Before User Created» → Postgres → velg `public.hook_before_user_created`. Da kan bare inviterte adresser få konto.
 7. **Koble appen:** Project Settings → API. Kopier «Project URL» og «anon public»-nøkkelen inn i [js/config.js](js/config.js). Sett gjerne `clubName`.
    - `anon`-nøkkelen er laget for å ligge i nettleseren. Tilgangen styres av databasen.
