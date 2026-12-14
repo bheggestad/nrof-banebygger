@@ -31,7 +31,7 @@ const icon = {
   wallWindow: '<path d="M-40 -34H40V38H-40Z M-14 -16h28v24h-28Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>',
   wallDoor: '<path d="M-40 -34H40V38H-40Z M-12 -14h24v52h-24Z" fill="#c4aa7c" fill-rule="evenodd" stroke="#7c6545" stroke-width="3"/>',
   net: Array.from({ length: 13 }, (_, i) => `<path d="M${-36 + i * 6} -34V38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + Array.from({ length: 13 }, (_, i) => `<path d="M-38 ${-34 + i * 6}H38" stroke="#e36a27" stroke-width="1.6"/>`).join('') + '<rect x="-12" y="-10" width="24" height="22" fill="#fafbf8" stroke="#c8ab38" stroke-width="3"/>',
-  bench: '<path d="M-35 40L-9 -27H2L-23 40Z M35 40L9 -27H-2L23 40Z" fill="#b69a67" stroke="#705a37" stroke-width="2"/><path d="M-22 -32H22V-22H-22Z" fill="#d0b583" stroke="#705a37" stroke-width="2"/>',
+  bench: '<path d="M-36 -26H-28V44H-36Z M28 -26H36V44H28Z" fill="#c9a96f" stroke="#705a37" stroke-width="2"/><path d="M-42 -34H42V-26H-42Z" fill="#d9bc86" stroke="#705a37" stroke-width="2"/><path d="M-34 -26H34V-17H-34Z M-40 -1H40V6H-40Z M-34 14H34V27H-34Z M-34 29H34V42H-34Z" fill="#e6cf9f" stroke="#705a37" stroke-width="1.6"/>',
   table: '<rect x="-40" y="-20" width="80" height="12" fill="#b88b61" stroke="#593d27" stroke-width="3"/><path d="M-34 -8V40M34 -8V40" stroke="#593d27" stroke-width="6"/>',
   chair: '<path d="M-18 -40V40M-18 6H20V40" fill="none" stroke="#593d27" stroke-width="7"/>',
   barrel: '<path d="M-22 -32Q-27 0 -22 34Q0 42 22 34Q27 0 22 -32Z" fill="#2552a1" stroke="#163b78" stroke-width="3"/><ellipse cy="-32" rx="23" ry="7" fill="#3869bc" stroke="#163b78" stroke-width="2"/><path d="M-25 -8Q0 -2 25 -8M-25 14Q0 20 25 14" fill="none" stroke="#163b78" stroke-width="2"/>',
@@ -58,6 +58,7 @@ const icon = {
   shootLine: '<path d="M-42 0H42" stroke="#d65b28" stroke-width="7"/>',
   boundary: '<path d="M-42 0H42" stroke="#bd3445" stroke-width="7" stroke-dasharray="12 6"/>',
   wallLine: '<path d="M-40 20L-10 -20L38 -20" fill="none" stroke="#7c6545" stroke-width="10" stroke-linejoin="round"/>',
+  alpineFence: '<path d="M-42 -22H42V22H-42Z" fill="#f26a1b"/><path d="M-42 -11H42M-42 0H42M-42 11H42" stroke="#fff" stroke-width="4" stroke-dasharray="9 5"/><path d="M-38 -30V34M0 -30V34M38 -30V34" stroke="#3a3d40" stroke-width="5"/>',
   tape: '<path d="M-33 -16H33" stroke="#be292e" stroke-width="7"/><path d="M-33 -16H33" stroke="#fff" stroke-width="7" stroke-dasharray="8 8"/><g fill="#e4492b"><path d="M-38 40L-36 -22H-30L-28 40Z"/><path d="M28 40L30 -22H36L38 40Z"/></g><path d="M-44 44H-22M22 44H44" stroke="#1d1f21" stroke-width="6"/>',
   transport: '<path d="M-38 0H38L28 -8M38 0L28 8" fill="none" stroke="#7557a3" stroke-width="4" stroke-dasharray="7 4"/><text x="-44" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">A</text><text x="34" y="-8" font-size="16" font-weight="700" fill="#5d3e8a">B</text>',
   berm: '<path d="M-44 30L-30 -20H30L44 30Z" fill="#8d8a82" stroke="#5d5a52" stroke-width="3"/><path d="M-36 6H36" stroke="#a3a097" stroke-width="2"/>',
@@ -202,7 +203,7 @@ export const CATALOG = {
   ammo: T({ name: 'Ammokasse', cat: 'oppgave', loose: true, surface: 'top', w: .36, d: .19, h: .25, icon: icon.ammo, fill: '#586745' }),
   m72: T({ name: 'M72', cat: 'oppgave', loose: true, silhouette: [-48, -7.5, 48, 7.5], w: .67, d: .075, h: .095, icon: icon.m72, fill: '#55603f', tip: 'M72 (lukket rør) som ligger på bakken, et bord eller en tønne. Lag oppgaven med «Annen oppgave» og beskriv hva som skal gjøres.' }),
   task: T({ name: 'Annen oppgave', cat: 'oppgave', taskPoint: true, sign: '!', facing: true, w: .6, d: .6, h: 1.1, icon: icon.task, fill: '#edf0fb', tip: 'Oppgavepunkt med høyt skilt. Pilen viser retningen (f.eks. mot målet for M72). Beskriv oppgaven, og sett tidstillegg hvis den ikke utføres.' }),
-  grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, icon: icon.grenadeArea, fill: '#d9d0ae' }),
+  grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, topView: 'grenade', icon: icon.grenadeArea, fill: '#d9d0ae', tip: 'Velg form og størrelse i egenskapene (rund/oval eller firkantet).' }),
   handGrenade: T({ name: 'Håndgranat (blå øving)', cat: 'oppgave', loose: true, w: .08, d: .08, h: .11, icon: icon.handGrenade, fill: '#2f6fd0' }),
   drone: T({ name: 'Drone', cat: 'oppgave', loose: true, w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d', tip: 'Drone som ligger på bakken, eller oppå et bord, en tønne e.l.' }),
   magPistol: T({ name: 'Magasin, pistol', cat: 'oppgave', loose: true, w: .045, d: .14, h: .035, icon: icon.magPistol, fill: '#526075' }),
@@ -210,13 +211,13 @@ export const CATALOG = {
   text: T({ name: 'Tekst / nummer', cat: 'oppgave', w: .6, d: .3, h: 0, icon: icon.text, fill: 'none', noFootprint: true }),
   // Våpen som utstyr: uten magasin, liggende på siden (utkastet opp). Legges oppå bord, tønne o.l.
   propRifle: T({ name: 'Rifle', cat: 'oppgave', loose: true, silhouette: [-48, -12, 49, 16], w: .86, d: .165, h: .048, icon: icon.propRifle, fill: '#2f3438', tip: 'Rifle uten magasin, liggende på siden. Slipp den på et bord, en tønne, skytebukk e.l., så havner den oppå.' }),
-  unknownWeapon: T({ name: 'Ukjent våpen', cat: 'oppgave', loose: true, w: 1.11, d: .17, h: .09, icon: GUN_ICONS.boltRifle.icon, fill: '#6b4226', variantLabel: 'Type', variantHint: 'Liggende på siden. Slipp det på et bord, en tønne e.l., så havner det oppå.',
+  unknownWeapon: T({ name: 'Ukjent våpen', cat: 'oppgave', loose: true, w: 1.11, d: .17, h: .09, icon: GUN_ICONS.boltRifle.icon, fill: '#6b4226', variantLabel: 'Type', variantHint: null,
     tip: 'Ukjent våpen til en våpenhåndteringsoppgave: boltrifle, hagle, automatgevær eller pistol. Velg type i egenskapene, og beskriv oppgaven med «Annen oppgave».',
     variants: {
-      boltRifle: { name: 'Boltrifle (Mauser M98)', w: 1.11, d: .17, h: .09, fill: '#6b4226', ...GUN_ICONS.boltRifle },
-      shotgun: { name: 'Hagle (Benelli M4)', w: 1.01, d: .165, h: .065, fill: '#222427', ...GUN_ICONS.shotgun },
-      autoRifle: { name: 'Automatgevær (AG-3)', w: 1.025, d: .25, h: .058, fill: '#2d3329', ...GUN_ICONS.autoRifle },
-      pistol: { name: 'Pistol (Colt 1911)', w: .215, d: .135, h: .033, fill: '#2a2d30', ...GUN_ICONS.pistol },
+      boltRifle: { name: 'Boltrifle', w: 1.11, d: .17, h: .09, fill: '#6b4226', ...GUN_ICONS.boltRifle },
+      shotgun: { name: 'Hagle', w: 1.01, d: .165, h: .065, fill: '#222427', ...GUN_ICONS.shotgun },
+      autoRifle: { name: 'Automatgevær', w: 1.025, d: .25, h: .058, fill: '#2d3329', ...GUN_ICONS.autoRifle },
+      pistol: { name: 'Pistol', w: .215, d: .135, h: .033, fill: '#2a2d30', ...GUN_ICONS.pistol },
     } }),
   // Såret soldat: figur i full størrelse (1:1) i norsk skogskamuflasje, liggende på ryggen. Hodet mot lokal −y.
   woundedSoldier: T({ name: 'Såret soldat', cat: 'oppgave', w: .66, d: 1.88, h: .34, silhouette: [-18.5, -50, 18.5, 50], icon: icon.soldier, fill: '#5d6a3e', tip: 'Soldat i full størrelse i norsk skogskamuflasje som ligger på bakken, f.eks. en såret kamerat i en oppgave. Beskriv hva som skal gjøres med «Annen oppgave».' }),
@@ -229,6 +230,7 @@ export const CATALOG = {
   lath: { kind: 'line', name: 'Lekter på bakken', cat: 'linje', d: .1, h: .05, icon: icon.lath, stroke: '#a18758', fillStroke: '#e9d6a8', solid: true },
   tape: { kind: 'line', name: 'Sperrebånd', cat: 'linje', d: .05, h: .9, icon: icon.tape, stroke: '#be292e', tape: true, widthPx: 5, tip: 'Kjegler settes automatisk i hjørnene (kan endres). Start og stopp på en kjegle for å bruke den.' },
   wallLine: { kind: 'line', name: 'Vegg (tegnet)', cat: 'linje', d: .1, h: 2.0, icon: icon.wallLine, stroke: '#7c6545', fillStroke: '#c4aa7c', solid: true, resizable: true },
+  alpineFence: { kind: 'line', name: 'Alpingjerdevegg', cat: 'linje', d: .05, h: 1.2, icon: icon.alpineFence, stroke: '#f26a1b', fillStroke: '#f26a1b', solid: true, fence: true, resizable: true, tip: 'Plastnett (alpingjerde) på stolper hver 2,5 m. Velg oransje eller sort i egenskapene.' },
   transport: { kind: 'line', name: 'Forflytning A–B', cat: 'linje', d: .05, h: .01, icon: icon.transport, stroke: '#7557a3', dash: [0.6, 0.3], widthPx: 3, noClose: true },
 
   // --- Anlegg (vanligvis fra anleggsmal, låst) ---
@@ -330,7 +332,7 @@ export const DEFINITIONS = {
 };
 
 export const DEF_FOR_TYPE = {
-  ao: 'ao', shootLine: 'shootLine', boundary: 'boundary', wall: 'wall', wallWindow: 'wall', wallDoor: 'wall', wallLine: 'wall', barricade: 'wall',
+  ao: 'ao', shootLine: 'shootLine', boundary: 'boundary', wall: 'wall', wallWindow: 'wall', wallDoor: 'wall', wallLine: 'wall', alpineFence: 'wall', barricade: 'wall',
   plate: 'steel', square: 'steel', pop: 'steel', swingSteelSingle: 'moving', swingSteelDouble: 'moving', swingFigSingle: 'moving', swingFigDouble: 'moving', mickey: 'moving',
   ns: 'ns', nsHalf: 'ns', tape: 'tape', cone: 'tape',
 };

@@ -143,6 +143,7 @@ export class View3D {
       const ctx = {};
       // I trekassen: staken går helt ned (i holderen bak kassen, til grøftebunnen).
       if (!o.points && figureBoard(o) && supportOf(s, o)) { ctx.onTrack = true; ctx.drop = Math.round(Math.max(0, elevation(s, o) - 0.04) * 1000) / 1000; }
+      if (CATALOG[o.type]?.fence) { ctx.terrainKey = terrainKey; ctx.terrain = (p) => terrainAt(s, p); }
       if (o.type === 'tape') {
         ctx.cones = cones;
         // Terrenget (kasse, bakvegg, voll) bestemmer høyden på stolper og bånd. Nøkkelen bygger båndet på nytt når terrenget endres.

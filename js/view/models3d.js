@@ -5,7 +5,7 @@ import { CATALOG, dims, figureBoard, variantKey, tintOf, GUN_PROFILES } from '..
 import { FIGURES, FIG_COLORS, BOARD_T, BOARD_Z, stadium, ringLabels } from '../core/figures.js';
 import { barricadeProfile, popperProfile, panelOpenings } from '../core/shapes.js';
 import { segmentsOf } from '../core/stage.js';
-import { trackParts, holderPositions, tapePosts, trackBerm, frontSign, offsetPolyline } from '../core/track.js';
+import { trackParts, holderPositions, tapePosts, fencePosts, trackBerm, frontSign, offsetPolyline } from '../core/track.js';
 
 const DEG = Math.PI / 180;
 
@@ -476,12 +476,36 @@ function netMaterial() {
   return netMat;
 }
 
+/**
+ * Skytebukk i furu: A-bukk i hver ende (bena spriker forover/bakover), topplanke med forkant (skjørt),
+ * hylle i halv høyde og to brede bord nederst på forsiden. Tverrlekt mellom de bakre bena.
+ */
 function bench(o) {
   const { w, d, h } = dims(o);
-  const g = new THREE.Group(), t = .06;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(beam([sx * (w / 2 - .12), 0, sz * (d / 2 - t / 2)], [sx * (w / 2 - .16), h - .06, sz * .04], t, t, C.woodDark));
-  for (const sx of [-1, 1]) g.add(box(.05, .05, d * .7, C.woodDark, sx * (w / 2 - .14), h * .35, 0));
-  g.add(box(w, .07, .14, C.wood, 0, h - .07, 0));
+  const g = new THREE.Group();
+  const pine = mat('#dcc18c', { roughness: .85 }), pineLeg = mat('#d0b27b', { roughness: .85 }), board = mat('#e2c996', { roughness: .85 });
+  const top = .035, legW = .045, legD = .07, lx = w / 2 - .07, hTop = h - top;
+  const foot = Math.max(.08, d / 2 - legD / 2), head = .03;
+  const zf = (y) => foot + (head - foot) * (y / hTop); // senterlinjen i forbena ved høyde y (bakbena speilvendt)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(beam([sx * lx, 0, sz * foot], [sx * lx, hTop, sz * head], legW, legD, null, pineLeg));
+  // Topplanke og skjørt rett under forkanten.
+  g.add(box(w + .06, top, .15, null, 0, hTop, 0, pine));
+  g.add(box(w - .02, .12, .022, null, 0, hTop - .122, .075 - .016, board));
+  // Hylle i halv høyde, båret av en tverrlekt i hver A-bukk (utenpå bena).
+  const ys = h * .55, zs = zf(ys) + legD / 2;
+  g.add(box(w + .02, .025, .15, null, 0, ys, zs + .045, board));
+  for (const sx of [-1, 1]) {
+    const yb = ys - .047, zb = zf(yb) + legD / 2;
+    g.add(box(.035, .045, 2 * zb + .1, null, sx * (lx + legW / 2 + .0195), yb, .05, pineLeg));
+  }
+  // To brede bord nederst på forsiden, lagt på skrå langs forbena.
+  const off = legD / 2 + .011 + .002;
+  for (const [y0, y1] of [[.03, .19], [.2, Math.min(.36, ys - .07)]]) {
+    if (y1 - y0 < .05) continue;
+    g.add(beam([0, y0, zf(y0) + off], [0, y1, zf(y1) + off], w - .02, .022, null, board));
+  }
+  // Tverrlekt mellom bakbena.
+  g.add(box(2 * lx + .01, .07, .03, null, 0, .12, -zf(.155), pineLeg));
   return g;
 }
 function furniture(o, chair) {
@@ -1417,13 +1441,23 @@ function task(o) {
   g.add(s);
   return g;
 }
+/** Øvingsgranatkast, mål: rund/oval eller firkantet ring med midtfelt, flatt på bakken. */
 function grenadeArea(o) {
   const { w, d } = dims(o);
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.RingGeometry(w * .44, w * .5, 48), mat('#947238', { side: THREE.DoubleSide }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = .012; ring.scale.y = d / w; ring.receiveShadow = true; g.add(ring);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(w * .16, 32), mat('#d9d0ae', { side: THREE.DoubleSide }));
-  disc.rotation.x = -Math.PI / 2; disc.position.y = .013; disc.scale.y = d / w; g.add(disc);
+  const g = new THREE.Group(), rect = o.shape === 'rect';
+  const outline = (f, S = new THREE.Shape()) => {
+    if (rect) { S.moveTo(-w * f / 2, -d * f / 2); S.lineTo(w * f / 2, -d * f / 2); S.lineTo(w * f / 2, d * f / 2); S.lineTo(-w * f / 2, d * f / 2); S.closePath(); }
+    else S.absellipse(0, 0, w * f / 2, d * f / 2, 0, Math.PI * 2, false);
+    return S;
+  };
+  const flat = (shape, color, y) => {
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), mat(color, { side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
+    return m;
+  };
+  const ring = outline(1);
+  ring.holes.push(outline(.88, new THREE.Path()));
+  g.add(flat(ring, '#947238', .012), flat(outline(.32), '#d9d0ae', .013));
   return g;
 }
 /** Blå øvingsgranat med tennrør, bøyle (skje) og sikringsring. */
@@ -1837,6 +1871,7 @@ export function buildLine(o, ctx = {}) {
     return g;
   }
   if (o.type === 'holderTrack') return holderTrack(o, g);
+  if (c.fence) return alpineFence(o, g, segs, h, ctx.terrain || (() => 0));
   if (c.solid) {
     const m = o.type === 'lath' ? mat('#e9d6a8') : mat('#ffffff', { map: plywoodTexture(), roughness: .9 });
     for (const [a, b] of segs) g.add(segBox(a, b, d, h, null, m));
@@ -1858,6 +1893,49 @@ export function buildLine(o, ctx = {}) {
   // Skytelinje og sperrelinje: flate striper på bakken.
   if (c.dash) dashed(g, segs, d, .012, [c.stroke, null], c.dash[0], c.dash[1]);
   else for (const [a, b] of segs) g.add(segBox(a, b, d, .012, c.stroke));
+  return g;
+}
+
+/** Plastnett (alpingjerde): fargen med avlange masker i forskjøvne rader. Sort nett har tettere masker. */
+function fenceTexture(black) {
+  return cachedTex('fence:' + (black ? 'b' : 'o'), () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = black ? '#1e1f20' : '#f26a1b'; x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'destination-out';
+    const rows = black ? 8 : 4, cols = black ? 4 : 2, rx = W / cols * (black ? .3 : .38), ry = H / rows * (black ? .26 : .3);
+    for (let r = 0; r <= rows; r++) for (let c = -1; c <= cols; c++) {
+      x.beginPath(); x.ellipse((c + .5 + (r % 2 ? .5 : 0)) * W / cols, (r + .5) * H / rows, rx, ry, 0, 0, Math.PI * 2); x.fill();
+    }
+  }, true));
+}
+
+/** Alpingjerdevegg: plastnett på stolper hver 2,5 m. Følger terrenget (kasse, bakvegg, voll). */
+function alpineFence(o, g, segs, h, terrain) {
+  const H = h || 1.2, tile = .25;
+  for (const s of fencePosts(o)) g.add(cyl(.018, .018, H + .14, '#3a3d40', s.x, terrain(s) - .1, s.y, 8));
+  const m = new THREE.MeshStandardMaterial({ map: fenceTexture(o.fenceColor === 'black'), alphaTest: .5, side: THREE.DoubleSide, roughness: .85 });
+  let s0 = 0;
+  for (const [a, b] of segs) {
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1e-6) continue;
+    const n = Math.max(1, Math.min(400, Math.ceil(L / .2)));
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, y = terrain(p) + .03;
+      pos.push(p.x, y, p.y, p.x, y + H - .03, p.y);
+      const u = (s0 + t * L) / tile;
+      uv.push(u, 0, u, (H - .03) / tile);
+      if (i) { const j = 2 * i; idx.push(j - 2, j, j - 1, j - 1, j, j + 1); }
+    }
+    s0 += L;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.receiveShadow = true; // ikke kaste skygge: nettet ville gitt en tett skygge
+    g.add(mesh);
+  }
   return g;
 }
 

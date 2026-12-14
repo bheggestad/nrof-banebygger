@@ -2,10 +2,10 @@
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
 import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, variantOf, fillOf } from '../core/catalog.js';
 import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes } from '../core/stage.js';
-import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds } from '../core/geometry.js';
+import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds, closestOnSegment } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
-import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
+import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, fencePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -90,6 +90,7 @@ export class Plan2D {
     for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id), cones) : this.#objectSvg(s, o, sel.has(o.id)));
     // Snorer fra popper (utløser) til bevegelige mål, f.eks. Mikke Mus-svinger.
     for (const r of linkRopes(s)) out.push(`<g class="rope" pointer-events="none"><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#f7f5ee" stroke-width="${this.px(3.2)}"/><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#6b5a3a" stroke-width="${this.px(1.4)}" stroke-dasharray="${this.px(5)} ${this.px(3)}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${this.px(2.5)}" fill="#6b5a3a"/></g>`);
+    out.push(this.#guardLinks(s, sel));
     // Holdernumrene tegnes over målene, som numrene som står malt rett under figurene på trekassen.
     for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
     for (const o of items) if (!o.points || o.type === 'transport') out.push(this.#labelSvg(s, o, sel.has(o.id)));
@@ -126,6 +127,11 @@ export class Plan2D {
     let body = '';
     if (o.type === 'holderTrack') {
       body += this.#trackSvg(o);
+    } else if (c.fence) {
+      // Alpingjerdevegg: nettet som en farget strek med lyse masker, stolpene som prikker.
+      const col = o.fenceColor === 'black' ? '#1e1f20' : '#f26a1b', w = Math.max(d, 4 * p);
+      body += `<${tag} points="${pts}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/><${tag} points="${pts}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="${w * .35}" stroke-dasharray="${3 * p} ${3 * p}" stroke-linejoin="round"/>`;
+      for (const q of fencePosts(o)) body += `<circle cx="${q.x}" cy="${q.y}" r="${Math.max(.03, 2.6 * p)}" fill="#3a3d40" stroke="#fff" stroke-width="${p * .8}"/>`;
     } else if (c.solid) {
       // Vollen har runde ender og skjøter (som i 3D); vegger og lekter har rette ender.
       const cap = o.type === 'berm' ? 'round' : 'butt';
@@ -192,6 +198,17 @@ export class Plan2D {
   }
 
   /** Trafikkstolpe sett ovenfra: svart gummifot og oransje stolpe med ring. */
+  /** Øvingsgranatkast sett ovenfra: rund/oval eller firkantet ring med midtfelt, «ØV» i midten. */
+  #grenadeTop(o, w, d) {
+    const p = this.px(1), rect = o.shape === 'rect', k = .32;
+    const shape = (f, fill, stroke, sw, dash = '') => rect
+      ? `<rect x="${-w * f / 2}" y="${-d * f / 2}" width="${w * f}" height="${d * f}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}/>`
+      : `<ellipse rx="${w * f / 2}" ry="${d * f / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}/>`;
+    const fs = Math.max(Math.min(w, d) * .2, this.px(9));
+    return shape(1, '#d9d0ae', '#947238', Math.min(w, d) * .06, '') + shape(.88, '#efe9d3', 'none', 0) + shape(k, '#d9d0ae', '#947238', 1.5 * p)
+      + `<text y="${fs * .35}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#6f5525">ØV</text>`;
+  }
+
   #coneTop(w) {
     const k = Math.max(1, this.px(14) / w), W = w * k, r = .055 * k;
     return `<rect x="${-W / 2}" y="${-W / 2}" width="${W}" height="${W}" rx="${W * .08}" fill="#1d1f21"/><rect x="${-W * .35}" y="${-W * .35}" width="${W * .7}" height="${W * .7}" rx="${W * .06}" fill="#303336"/><circle r="${r}" fill="#e4492b" stroke="#f3d21b" stroke-width="${r * .35}"/><circle r="${r * .45}" fill="none" stroke="#9b2c17" stroke-width="${r * .22}"/>`;
@@ -292,6 +309,25 @@ export class Plan2D {
     return `<path d="M${-x} -.2V.2M${x} -.2V.2" stroke="#7d6340" stroke-width="${Math.max(.07, 2 * p)}"/>`;
   }
 
+  /** 9.2: stålmål knyttet til en skytelinje/sperrelinje – stiplet mål fra linjen til målet når ett av dem er valgt. */
+  #guardLinks(s, sel) {
+    let out = '';
+    for (const o of s.items) {
+      if (!o.guardLine || !CATALOG[o.type]?.steel) continue;
+      const l = s.items.find((x) => x.id === o.guardLine && x.points);
+      if (!l || !(sel.has(o.id) || sel.has(l.id))) continue;
+      const p = pose(s, o);
+      let best = null;
+      for (const [a, b] of segmentsOf(l)) { const q = closestOnSegment(p, a, b).point; if (!best || dist(p, q) < dist(p, best)) best = q; }
+      if (!best) continue;
+      const need = ['rifle', 'both', 'optional'].includes(o.weapon) ? 50 : 10, d = dist(p, best), ok = d >= need - 0.05;
+      const col = ok ? '#1f7a4d' : '#c0392b', fs = this.px(12);
+      out += `<g pointer-events="none"><path d="M${best.x} ${best.y}L${p.x} ${p.y}" stroke="${col}" stroke-width="${this.px(1.6)}" stroke-dasharray="${this.px(6)} ${this.px(4)}"/><circle cx="${best.x}" cy="${best.y}" r="${this.px(3)}" fill="${col}"/>`
+        + `<text x="${(p.x + best.x) / 2}" y="${(p.y + best.y) / 2}" font-size="${fs}" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${this.px(3)}" paint-order="stroke" text-anchor="middle">${d.toFixed(1)} m${ok ? '' : ` (min ${need})`}</text></g>`;
+    }
+    return out;
+  }
+
   #arrowSvg(o, color) {
     const pts = o.points, b = pts[pts.length - 1], a = pts[pts.length - 2], A = pts[0];
     const ang = Math.atan2(b.y - a.y, b.x - a.x), k = this.iconSize() * 0.3;
@@ -312,6 +348,7 @@ export class Plan2D {
     let body = '';
     if (c.topView === 'car') body += this.#carTop(o, w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);
+    else if (c.topView === 'grenade') body += this.#grenadeTop(o, w, d);
     else if (board) body += this.#figureTop(s, o, board, w, d);
     else if (sil) {
       // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse (også såret soldat ovenfra).

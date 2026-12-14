@@ -133,6 +133,23 @@ export function tapePosts(item, cones = []) {
   return spots;
 }
 
+/** Stolper i alpingjerdevegg: i hvert knekkpunkt og høyst 2,5 m mellom. */
+export function fencePosts(item, maxGap = 2.5) {
+  if (!item.points || item.points.length < 2) return [];
+  const pts = item.points, segs = [];
+  for (let i = 1; i < pts.length; i++) segs.push([pts[i - 1], pts[i]]);
+  if (item.closed && pts.length > 2) segs.push([pts[pts.length - 1], pts[0]]);
+  const spots = [];
+  for (const [p, q] of segs) {
+    const L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.max(1, Math.ceil(L / maxGap));
+    for (let i = 0; i <= n && spots.length < 400; i++) {
+      const s = { x: p.x + (q.x - p.x) * i / n, y: p.y + (q.y - p.y) * i / n };
+      if (!spots.some((r) => Math.hypot(r.x - s.x, r.y - s.y) < 0.05)) spots.push(s);
+    }
+  }
+  return spots;
+}
+
 /** Forsidens normal for segmentet nærmest p (brukes for å vende mål samme vei som kassen). */
 export function trackNormalAt(item, p) {
   const s = frontSign(item);

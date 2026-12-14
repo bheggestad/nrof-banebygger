@@ -14,6 +14,9 @@ export const LIMITS = {
   minVisibleShare: 0.5, // 9.5 (vises som påminnelse)
 };
 
+/** Nøkkel for et funn (brukes når advarsler ignoreres). Endres teksten (f.eks. en avstand), vises funnet igjen. */
+export const checkKey = (r) => r.ref + '|' + r.text;
+
 export function checkStage(stage) {
   const out = [];
   const add = (level, ref, text, ids = []) => out.push({ level, ref, text, ids });
@@ -75,17 +78,25 @@ export function checkStage(stage) {
   const shooterZones = aos.length ? aos.map((a) => ({ kind: 'ao', pts: a.points })) : starts.map((s) => ({ kind: 'start', pt: pose(stage, s) }));
   const shootLines = items.filter((o) => o.type === 'shootLine' || o.type === 'boundary');
   for (const o of scored.filter((o) => CATALOG[o.type].steel)) {
-    if (!shooterZones.length) break;
     const p = pose(stage, o);
-    const dmin = Math.min(...shooterZones.map((z) => (z.kind === 'ao' ? distToPolygon(p, z.pts) : dist(p, z.pt))));
     const usesRifle = ['rifle', 'both'].includes(o.weapon) || (o.weapon === 'optional');
     const usesPistol = ['pistol', 'both', 'optional'].includes(o.weapon);
     const need = usesRifle ? LIMITS.steelMinRifle : usesPistol ? LIMITS.steelMinPistol : 0;
-    if (!need || dmin >= need) continue;
-    // En skytelinje/sperrelinje som ligger minst «need» fra målet og mellom målet og AO kan løse det.
-    const guarded = shootLines.some((l) => distToPolyline(p, l.points, l.closed) >= need - 0.05 && aos.length);
     const what = usesRifle ? 'rifle' : 'pistol';
-    const text = `${o.label}: stålmål er ${dmin.toFixed(1)} m fra ${aos.length ? 'AO' : 'startposisjon'}. For ${what} kreves minst ${need} m. ` + (guarded ? 'Kontroller at skytelinjen markerer grensen.' : 'Marker grensen med skytelinje/sperrelinje eller flytt målet.');
+    if (!need) continue;
+    // Stålmålet er knyttet til en skytelinje/sperrelinje: avstanden måles fra linjen (skytteren skal ikke forbi den).
+    const guard = o.guardLine && shootLines.find((l) => l.id === o.guardLine);
+    if (guard) {
+      const dl = distToPolyline(p, guard.points, guard.closed);
+      if (dl < need - 0.05) add('error', '9.2', `${o.label}: ${guard.label || CATALOG[guard.type].name} ligger bare ${dl.toFixed(1)} m fra stålmålet. For ${what} kreves minst ${need} m.`, [o.id, guard.id]);
+      continue;
+    }
+    if (!shooterZones.length) continue;
+    const dmin = Math.min(...shooterZones.map((z) => (z.kind === 'ao' ? distToPolygon(p, z.pts) : dist(p, z.pt))));
+    if (dmin >= need) continue;
+    // En skytelinje/sperrelinje som ligger minst «need» fra målet kan løse det – knytt den til målet for å få det kontrollert.
+    const guarded = aos.length && shootLines.some((l) => distToPolyline(p, l.points, l.closed) >= need - 0.05);
+    const text = `${o.label}: stålmål er ${dmin.toFixed(1)} m fra ${aos.length ? 'AO' : 'startposisjon'}. For ${what} kreves minst ${need} m. ` + (guarded ? 'Knytt målet til skytelinjen (egenskaper → «Sikkerhetsavstand») så kontrolleres avstanden fra linjen.' : 'Marker grensen med skytelinje/sperrelinje og knytt den til målet, eller flytt målet.');
     add(guarded ? 'warn' : 'error', '9.2', text, [o.id]);
   }
   if (scored.some((o) => CATALOG[o.type].steel && ['rifle', 'both', 'optional'].includes(o.weapon))) {

@@ -37,6 +37,7 @@ export function newStage(overrides = {}) {
     },
     rules: { forcedMagChange: false, allMagsCarried: false, magsRifle: null, magsPistol: null },
     view: { symbolScale: 1, labelScale: 1 },
+    ignored: [], // regelkontroll: advarsler/info som er vurdert og ignorert («ref|tekst»)
     items: [],
     ...overrides,
   };
@@ -380,6 +381,7 @@ export function normalizeStage(raw) {
   for (const k of Object.keys(s.brief)) s.brief[k] = str(raw.brief?.[k], 3000);
   s.rules = { forcedMagChange: !!raw.rules?.forcedMagChange, allMagsCarried: !!raw.rules?.allMagsCarried, magsRifle: raw.rules?.magsRifle == null ? null : num(raw.rules.magsRifle, 0, 20, null), magsPistol: raw.rules?.magsPistol == null ? null : num(raw.rules.magsPistol, 0, 20, null) };
   s.view = { symbolScale: num(raw.view?.symbolScale, 0.2, 4, 1), labelScale: num(raw.view?.labelScale, 0.4, 3, 1) };
+  s.ignored = Array.isArray(raw.ignored) ? [...new Set(raw.ignored.filter((k) => typeof k === 'string').map((k) => k.slice(0, 600)))].slice(0, 300) : [];
   const ids = new Set();
   for (const r of (Array.isArray(raw.items) ? raw.items : []).slice(0, MAX_ITEMS)) {
     const o = normalizeItem(r);
@@ -418,6 +420,7 @@ export function normalizeItem(r) {
       if (['pole', 'none'].includes(r.posts)) o.posts = r.posts; // standard: kjegler
     }
     if (r.type === 'transport' && r.carried) o.carried = str(r.carried, 80);
+    if (c.fence) o.fenceColor = r.fenceColor === 'black' ? 'black' : 'orange';
     if (c.supports) {
       if (r.trench != null) o.trench = num(r.trench, 0, 10, 0);
       if (r.backH != null) o.backH = num(r.backH, 0.2, 10, 0.7);
@@ -457,6 +460,9 @@ export function normalizeItem(r) {
     if (r.skyHigh) o.skyHigh = true;
   }
   if (r.type === 'barricade') {
+    // Barrikaden har faste åpninger (markeres med rødt); vindu/dør-valget for paneler brukes ikke.
+    o.opening = 'none';
+    for (const k of ['openW', 'openH', 'openX', 'openZ']) delete o[k];
     o.openings = Array.isArray(r.openings) ? [...new Set(r.openings.filter((x) => typeof x === 'string').slice(0, 12))] : [];
     if (o.d >= 0.1 && o.d <= 0.13) delete o.d; // gammel standardtykkelse (12 cm) → kryssfiner 20 mm
   }
@@ -467,6 +473,8 @@ export function normalizeItem(r) {
   if (c.tints && c.tints[r.tint] && r.tint !== Object.keys(c.tints)[0]) o.tint = r.tint;
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);
+  if (c.steel && r.guardLine) o.guardLine = str(r.guardLine, 80);
+  if (r.type === 'grenadeArea' && r.shape === 'rect') o.shape = 'rect';
   if (c.taskPoint && r.penalty) o.penalty = Math.round(num(r.penalty, 0, 120, 0));
   return o;
 }

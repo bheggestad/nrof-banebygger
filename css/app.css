@@ -168,6 +168,9 @@ details.box > summary { cursor: pointer; padding: 4px 0; }
 .checks li.error { border-color: var(--err); background: #fdf1f0; } .checks li.warn { border-color: #e0a100; background: #fff9e8; } .checks li.info { border-color: #7aa7c7; }
 .checks .lvl { font-weight: 700; font-size: 12px; } .checks .ref { grid-column: 2; font-size: 11.5px; color: var(--muted); }
 .checks li.clickable { cursor: pointer; } .checks li.clickable:hover { filter: brightness(.97); }
+.checks .ign { grid-column: 2; justify-self: start; font-size: 12px; padding: 0; }
+details.ignored { margin-top: 10px; } details.ignored li { opacity: .7; }
+.rotrow { display: flex; gap: 8px; align-items: center; } .rotrow input[type=number] { width: 5.5em; flex: none; } .rotrow input[type=range] { flex: 1; min-width: 0; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; margin-bottom: 10px; }
 .tot { background: #f1f6f1; border-radius: 8px; padding: 6px 8px; display: grid; }
 .tot strong { font-size: 22px; } .tot.over { background: #fde3e1; color: var(--err); }

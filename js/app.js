@@ -94,7 +94,7 @@ function renderSide() {
   // Ikke tegn panelet på nytt mens brukeren skriver i det (fokus og markør ville forsvunnet).
   const host = $('#side');
   const a = document.activeElement;
-  const typing = host.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|email)$/.test(a.type)));
+  const typing = host.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|email|range)$/.test(a.type)));
   if (rightTab === 'checks') { renderChecks(host, store, $('#checkBadge')); return; }
   renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
   if (typing) return;

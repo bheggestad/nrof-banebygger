@@ -677,6 +677,113 @@ try {
     store.clearSelection();
   }
 
+  // ---------- 9b. Skytebukk, alpingjerdevegg, granatmål, barrikade, plassering, ignorerte advarsler, skytelinje ↔ stål ----------
+  {
+    const C2 = await import('../js/core/catalog.js');
+    const R = await import('../js/core/rules.js');
+    const { renderProps, renderChecks } = await import('../js/ui/panels.js');
+    const uw = Object.values(C2.CATALOG.unknownWeapon.variants).map((v) => v.name);
+    ok(uw.join(',') === 'Boltrifle,Hagle,Automatgevær,Pistol' && C2.CATALOG.unknownWeapon.variantHint === null, 'ukjent våpen: typene uten parentes og uten forklaring', uw.join(','));
+    const sF = S.newStage({ mode: 'rifle' }); store.load(sF);
+    // Alpingjerdevegg
+    const fence = S.makeItem(store.stage, 'alpineFence', { x: 0, y: 0 }, { points: [{ x: 2, y: 2 }, { x: 8, y: 2 }, { x: 8, y: 5 }] });
+    store.mutate((st) => st.items.push(fence));
+    ok(C2.CATALOG.alpineFence?.name === 'Alpingjerdevegg' && C2.CATALOG.alpineFence.cat === 'linje', 'ny linje: Alpingjerdevegg');
+    ok(S.normalizeItem({ ...fence, fenceColor: 'black' }).fenceColor === 'black' && S.normalizeItem({ ...fence, fenceColor: 'rosa' }).fenceColor === 'orange', 'alpingjerdevegg: oransje eller sort');
+    const T2 = await import('../js/core/track.js');
+    ok(T2.fencePosts(fence).length === 6, 'alpingjerdevegg: stolper i knekkpunktene og høyst 2,5 m mellom', String(T2.fencePosts(fence).length));
+    plan.render();
+    ok(plan.svg.querySelectorAll(`[data-id="${fence.id}"] circle`).length === 6, '2D: alpingjerdeveggen viser stolpene');
+    store.select([fence.id]);
+    const pf = document.createElement('div'); document.body.append(pf);
+    renderProps(pf, store, editor);
+    const fSel = [...pf.querySelectorAll('select')].find((x) => [...x.options].some((op) => op.value === 'black'));
+    ok(!!fSel && [...fSel.options].map((op) => op.textContent).join(',') === 'Oransje,Sort', 'alpingjerdevegg: fargevalg i egenskapene');
+    ok(![...pf.querySelectorAll('.points input')].length, 'linjer: hjørnepunktene vises ikke med X/Y');
+    if (fSel) { fSel.value = 'black'; fSel.dispatchEvent(new Event('change')); }
+    ok(store.item(fence.id).fenceColor === 'black', 'fargen kan byttes til sort');
+    if (view3d?.ready) {
+      view3d.sync();
+      const THREE = await import('three');
+      const fo = view3d.cache.get(fence.id).obj, fb = new THREE.Box3().setFromObject(fo);
+      const meshes = []; fo.traverse((m) => m.isMesh && meshes.push(m));
+      ok(near(fb.max.y, 1.2 + .04, .06) && meshes.some((m) => m.material.alphaTest > 0), '3D: alpingjerdevegg er nett på stolper, 1,2 m høy', fb.max.y.toFixed(2));
+    }
+    // Øvingsgranatkast: form og størrelse
+    const gr = S.makeItem(store.stage, 'grenadeArea', { x: 14, y: 8 });
+    store.mutate((st) => st.items.push(gr));
+    store.select([gr.id]);
+    renderProps(pf, store, editor);
+    const shapeSel = [...pf.querySelectorAll('select')].find((x) => [...x.options].some((op) => op.value === 'rect'));
+    ok(!!shapeSel, 'granatmål: valg av form');
+    if (shapeSel) { shapeSel.value = 'rect'; shapeSel.dispatchEvent(new Event('change')); }
+    const wIn = [...pf.querySelectorAll('.field')].find((f) => f.querySelector('label')?.textContent === 'Bredde (m)')?.querySelector('input');
+    if (wIn) { wIn.value = '3'; wIn.dispatchEvent(new Event('change')); }
+    ok(store.item(gr.id).shape === 'rect' && near(C2.dims(store.item(gr.id)).w, 3), 'granatmål: firkantet og 3 m bred', JSON.stringify(store.item(gr.id)));
+    ok(S.normalizeItem(store.item(gr.id)).shape === 'rect' && !S.normalizeItem({ ...store.item(gr.id), shape: 'x' }).shape, 'granatmålets form lagres');
+    plan.render();
+    ok(!!plan.svg.querySelector(`[data-id="${gr.id}"] rect[fill="#d9d0ae"]`), '2D: firkantet granatmål tegnes som firkant');
+    // Plassering: ingen X/Y, rotasjon med glidebryter
+    const lbls = [...pf.querySelectorAll('label')].map((l) => l.textContent);
+    ok(!lbls.includes('X (m)') && !lbls.includes('Y (m)') && lbls.includes('Rotasjon (°)'), 'plassering uten X og Y, med rotasjon');
+    const rng = pf.querySelector('input[type=range]');
+    if (rng) { rng.value = '45'; rng.dispatchEvent(new Event('input')); }
+    ok(!!rng && store.item(gr.id).rot === 45 && pf.querySelector('.rotrow input[type=number]').value === '45', 'rotasjon med glidebryter (tallfeltet følger)');
+    // Barrikade: ingen rullegardin for åpninger, bare de pålagte åpningene
+    const bar = S.makeItem(store.stage, 'barricade', { x: 20, y: 8 });
+    store.mutate((st) => st.items.push(bar));
+    store.select([bar.id]);
+    renderProps(pf, store, editor);
+    const legends = [...pf.querySelectorAll('legend')].map((l) => l.textContent);
+    ok(!legends.includes('Åpninger') && legends.includes('Pålagte åpninger (rød markering)') && pf.textContent.includes('Sky High'), 'barrikade: bare «Pålagte åpninger», ingen rullegardin');
+    ok(S.normalizeItem({ ...bar, opening: 'window', openW: 1 }).opening === 'none', 'gamle barrikader med vindu/dør-valg ryddes');
+    // Skytebukk: topplanken bærer, i riktig høyde, og modellen har hylle og bord på forsiden
+    if (view3d?.ready) {
+      const bk = S.makeItem(store.stage, 'bench', { x: 25, y: 12 });
+      store.mutate((st) => st.items.push(bk));
+      view3d.sync();
+      const THREE = await import('three');
+      const bo = view3d.cache.get(bk.id).obj, bb = new THREE.Box3().setFromObject(bo);
+      let parts = 0; bo.traverse((m) => m.isMesh && parts++);
+      ok(near(bb.max.y, .8, .005) && parts >= 12, 'skytebukk etter bildet: topplanke, skjørt, hylle, to bord foran, A-bukker', `${parts} deler, h ${bb.max.y.toFixed(3)}`);
+    }
+    // Skytelinje knyttet til stålmål (9.2)
+    const sG = S.newStage({ mode: 'rifle' }); store.load(sG);
+    const ao = S.makeItem(store.stage, 'ao', { x: 0, y: 0 }, { points: [{ x: 0, y: 60 }, { x: 20, y: 60 }, { x: 20, y: 80 }, { x: 0, y: 80 }], closed: true });
+    const plate = S.makeItem(store.stage, 'plate', { x: 10, y: 30 }, { weapon: 'rifle' });
+    const line = S.makeItem(store.stage, 'shootLine', { x: 0, y: 0 }, { points: [{ x: 0, y: 82 }, { x: 20, y: 82 }] });
+    store.mutate((st) => st.items.push(ao, plate, line));
+    const r92 = () => checkStage(store.stage).filter((r) => r.ref === '9.2' && r.level !== 'info');
+    ok(r92().length === 1 && r92()[0].level === 'warn' && r92()[0].text.includes('Knytt målet'), 'stål for nær AO, ukoblet skytelinje langt nok unna: advarsel om å knytte dem', r92().map((r) => r.text).join(' | '));
+    store.mutate((st) => { st.items.find((o) => o.id === plate.id).guardLine = line.id; });
+    ok(r92().length === 0, 'stålmål knyttet til skytelinje 52 m unna: ingen avvik');
+    store.mutate((st) => { st.items.find((o) => o.id === line.id).points = [{ x: 0, y: 70 }, { x: 20, y: 70 }]; });
+    ok(r92().length === 1 && r92()[0].level === 'error' && r92()[0].text.includes('40.0 m'), 'skytelinje for nær (40 m) gir feil', r92()[0]?.text);
+    ok(S.normalizeItem(store.item(plate.id)).guardLine === line.id, 'koblingen til skytelinjen lagres');
+    store.select([plate.id]);
+    renderProps(pf, store, editor);
+    ok(pf.textContent.includes('Sikkerhetsavstand (9.2)') && pf.textContent.includes('Avstand fra Skytelinje 1: 40.0 m'), 'stålmålets egenskaper: velg skytelinje og se avstanden');
+    plan.render();
+    ok(plan.svg.textContent.includes('40.0 m (min 50)'), '2D: avstanden fra skytelinjen vises når målet er valgt');
+    // Ignorere advarsler
+    const ign = S.newStage({ mode: 'rifle' }); store.load(ign);
+    const ch = document.createElement('div'), badge = document.createElement('span');
+    renderChecks(ch, store, badge);
+    const before = +badge.textContent, warnLi = ch.querySelector('li.warn');
+    const btn = warnLi?.querySelector('button.ign');
+    ok(!!btn && !ch.querySelector('li.error button.ign'), 'advarsler har «Ignorer», feil har det ikke');
+    btn?.click();
+    renderChecks(ch, store, badge);
+    ok(store.stage.ignored.length === 1 && +badge.textContent === before - 1 && ch.querySelector('details.ignored summary')?.textContent === 'Ignorerte (1)', 'ignorert advarsel teller ikke og vises under «Ignorerte (1)»', `${before} → ${badge.textContent}`);
+    ok(S.normalizeStage(JSON.parse(JSON.stringify(store.stage))).ignored.length === 1, 'ignorerte advarsler lagres med stagen');
+    ch.querySelector('details.ignored button.ign')?.click();
+    renderChecks(ch, store, badge);
+    ok(store.stage.ignored.length === 0 && +badge.textContent === before, '«Gjenopprett» viser advarselen igjen');
+    ok(typeof R.checkKey === 'function', 'checkKey eksporteres');
+    pf.remove();
+    store.clearSelection();
+  }
+
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------
   const { CONFIG } = await import('../js/config.js');
   const { SupabaseApi, friendly } = await import('../js/data/api.js');

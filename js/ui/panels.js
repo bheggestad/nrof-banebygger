@@ -1,12 +1,12 @@
 // Sidepaneler: palett, egenskaper, stage/brief, regelkontroll og måloversikt.
 import { CATALOG, CATEGORIES, DEFINITIONS, DEF_FOR_TYPE, dims, isScored, isNoShoot, isPaper, defaultHits, iconOf, variantKey, tintOf } from '../core/catalog.js';
 import { BRIEF_FIELDS, totals, targetSummaryText, pose, elevation, supportOf } from '../core/stage.js';
-import { checkStage, RULE_REFS, LIMITS } from '../core/rules.js';
+import { checkStage, RULE_REFS, LIMITS, checkKey } from '../core/rules.js';
 import { BARR_OPENINGS, BARR_SVG } from '../core/shapes.js';
 import { FIG_COLORS } from '../core/figures.js';
 import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
 import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween, trackBerm, BACK_H } from '../core/track.js';
-import { normAngle, clamp } from '../core/geometry.js';
+import { normAngle, clamp, distToPolyline } from '../core/geometry.js';
 import { h, esc, modal, toast, confirmBox } from './dom.js';
 import { fmtLen } from '../editor.js';
 
@@ -112,17 +112,24 @@ export function renderProps(host, store, editor) {
         field('Stolper', select([['cone', 'Kjegler (trafikkstolper)'], ['pole', 'Tynne staker'], ['none', 'Ingen']], o.posts || 'cone', (v) => upd((x) => (v === 'cone' ? delete x.posts : (x.posts = v))))));
       host.append(row, h('small.hint', { text: 'Stolper settes i hvert knekkpunkt og på lange strekk. Der det allerede står en kjegle, brukes den.' }));
     }
+    if (c.fence) host.append(field('Farge', select([['orange', 'Oransje'], ['black', 'Sort']], o.fenceColor || 'orange', (v) => upd((x) => (x.fenceColor = v)))));
+    if (o.type === 'shootLine' || o.type === 'boundary') {
+      const linked = store.stage.items.filter((x) => x.guardLine === o.id);
+      host.append(h('small.hint', { text: linked.length ? `Gjelder stålmål: ${linked.map((x) => x.label || CATALOG[x.type].name).join(', ')}. Avstanden fra linjen til målene kontrolleres (9.2).` : 'Knytt stålmål til linjen i målets egenskaper («Sikkerhetsavstand»), så kontrolleres 9.2-avstanden fra linjen.' }));
+    }
     if (o.type === 'transport') {
       const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'm72', 'propRifle', 'propPistol', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Gjenstand som flyttes fra A til B', select(opts, o.carried || '', (v) => upd((x) => (v ? (x.carried = v) : delete x.carried)))));
     }
     if (c.supports) host.append(trackBox(o, c, upd));
     if (c.solid || o.type === 'tape' || c.resizable) host.append(dimsBox(o, c, upd));
-    host.append(pointsBox(o, store));
+    host.append(pointsBox(o));
   } else {
     host.append(poseBox(o, c, store, upd));
     if (c.steel) host.append(steelBox(o, c, upd));
-    if (c.panel) host.append(panelBox(o, upd));
+    if (c.steel && c.scoring) host.append(guardBox(o, store, upd));
+    if (o.type === 'grenadeArea') host.append(grenadeBox(o, upd));
+    if (c.panel && o.type !== 'barricade') host.append(panelBox(o, upd));
     if (o.type === 'barricade') host.append(barricadeBox(o, upd));
     if (c.stackable) host.append(field('Antall i høyden', select([['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], String(o.stack || 1), (v) => upd((x) => (x.stack = +v)))));
     if (isNoShoot(o.type)) host.append(nsBox(o, store, upd));
@@ -130,7 +137,7 @@ export function renderProps(host, store, editor) {
       const opts = [['', 'Ingen utløser'], ...store.stage.items.filter((x) => x.id !== o.id && !x.points && !CATALOG[x.type].moving).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Utløses av (vises i briefen)', select(opts, o.link || '', (v) => upd((x) => (v ? (x.link = v) : delete x.link)))));
     }
-    host.append(dimsBox(o, c, upd));
+    if (o.type !== 'grenadeArea') host.append(dimsBox(o, c, upd));
   }
   host.append(h('div.actions', {},
     h('button', { type: 'button', text: o.locked ? '🔓 Lås opp' : '🔒 Lås', onclick: () => editor.toggleLock() }),
@@ -160,11 +167,16 @@ function poseBox(o, c, store, upd) {
   const box = h('fieldset.box', {}, h('legend', { text: 'Plassering' }));
   if (o.parent) { box.append(h('p.muted', { text: 'Overlegg som følger målet sitt. Dra det sideveis i skissen.' })); return box; }
   const dis = o.locked;
-  const row = h('div.row3');
-  const xi = num(+o.x.toFixed(3), { step: 0.05, onchange: (v) => upd((x) => (x.x = v ?? x.x)) }), yi = num(+o.y.toFixed(3), { step: 0.05, onchange: (v) => upd((x) => (x.y = v ?? x.y)) }), ri = num(o.rot || 0, { step: 1, onchange: (v) => upd((x) => (x.rot = normAngle(v ?? 0))) });
-  for (const i of [xi, yi, ri]) i.disabled = dis;
-  row.append(field('X (m)', xi), field('Y (m)', yi), field('Rotasjon (°)', ri));
-  box.append(row);
+  // Rotasjon: tallfelt og glidebryter som følger hverandre (−180° … 180°, 0 = rett mot skytteren).
+  const rot = Math.round(normAngle(o.rot || 0));
+  const ri = num(rot, { min: -180, max: 180, step: 1, onchange: (v) => { const a = normAngle(v ?? 0); rs.value = String(Math.round(a)); upd((x) => (x.rot = a)); } });
+  const rs = h('input', { type: 'range', min: '-180', max: '180', step: '1' });
+  rs.value = String(rot);
+  rs.setAttribute('aria-label', 'Rotasjon (glidebryter)');
+  rs.addEventListener('input', () => { ri.value = rs.value; upd((x) => (x.rot = normAngle(+rs.value)), 'rotSlider'); });
+  ri.disabled = rs.disabled = dis;
+  const rid = ri.id = 'f' + Math.random().toString(36).slice(2, 8);
+  box.append(h('div.field', {}, h('label', { for: rid, text: 'Rotasjon (°)' }), h('div.rotrow', {}, ri, rs)));
   const z = elevation(store.stage, o);
   const zi = num(typeof o.z === 'number' ? o.z : '', { min: 0, max: 30, step: 0.05, onchange: (v) => upd((x) => (v == null ? delete x.z : (x.z = Math.max(0, v)))) });
   zi.placeholder = 'auto (' + z.toFixed(2) + ')';
@@ -231,6 +243,33 @@ function barricadeBox(o, upd) {
   const pic = h('div', { html: svg });
   pic.addEventListener('click', (e) => { const id = e.target.closest('[data-op]')?.dataset.op; if (id && !o.locked) upd((x) => { const s = new Set(x.openings || []); s.has(id) ? s.delete(id) : s.add(id); x.openings = [...s]; }); });
   box.append(pic, h('div.chips', {}, ...BARR_OPENINGS.map((op) => h('button.chip' + (active.has(op.id) ? '.on' : ''), { type: 'button', text: op.name, disabled: o.locked, onclick: () => upd((x) => { const s = new Set(x.openings || []); s.has(op.id) ? s.delete(op.id) : s.add(op.id); x.openings = [...s]; }) }))));
+  box.append(check('«Sky High»: over-/underkant kan ikke brukes (8.7)', o.skyHigh, (v) => upd((x) => (v ? (x.skyHigh = true) : delete x.skyHigh))));
+  return box;
+}
+
+/** 9.2: stålmålet kan knyttes til en skytelinje/sperrelinje. Da måles minsteavstanden fra linjen. */
+function guardBox(o, store, upd) {
+  const lines = store.stage.items.filter((x) => x.type === 'shootLine' || x.type === 'boundary');
+  const box = h('fieldset.box', {}, h('legend', { text: 'Sikkerhetsavstand (9.2)' }));
+  const sel = select([['', 'Fra AO / startposisjon'], ...lines.map((l) => [l.id, 'Fra ' + (l.label || CATALOG[l.type].name)])], lines.some((l) => l.id === o.guardLine) ? o.guardLine : '', (v) => upd((x) => (v ? (x.guardLine = v) : delete x.guardLine)));
+  sel.disabled = o.locked;
+  box.append(field('Avstanden måles', sel, lines.length ? 'Velg skytelinjen eller sperrelinjen skytteren ikke skal forbi. Kravet er minst 10 m (pistol) og 50 m (rifle) fra linjen til målet.' : 'Tegn en skytelinje eller sperrelinje først, så kan den velges her.'));
+  const l = lines.find((x) => x.id === o.guardLine);
+  if (l) box.append(h('p.measure', { text: `Avstand fra ${l.label || CATALOG[l.type].name}: ${distToPolyline(pose(store.stage, o), l.points, l.closed).toFixed(1)} m` }));
+  return box;
+}
+
+/** Øvingsgranatkast: form (rund/oval eller firkantet) og størrelse. */
+function grenadeBox(o, upd) {
+  const d = dims(o);
+  const box = h('fieldset.box', {}, h('legend', { text: 'Målområde' }));
+  const shape = select([['round', 'Rund / oval'], ['rect', 'Firkantet']], o.shape === 'rect' ? 'rect' : 'round', (v) => upd((x) => (v === 'rect' ? (x.shape = 'rect') : delete x.shape)));
+  shape.disabled = o.locked;
+  box.append(field('Form', shape));
+  const row = h('div.row');
+  const mk = (k, l) => { const i = num(+d[k].toFixed(2), { min: 0.2, max: 30, step: 0.1, onchange: (v) => upd((x) => (v == null ? delete x[k] : (x[k] = clamp(v, 0.2, 30))), k) }); i.disabled = o.locked; return field(l, i); };
+  row.append(mk('w', 'Bredde (m)'), mk('d', 'Dybde (m)'));
+  box.append(row, h('small.hint', { text: 'Lik bredde og dybde gir sirkel eller kvadrat. Størrelsen kan også dras i hjørnene i skissen.' }));
   return box;
 }
 
@@ -403,17 +442,8 @@ function holderListBox(o, upd, spacing, custom) {
   return box;
 }
 
-function pointsBox(o, store) {
-  const box = h('details.box', {}, h('summary', { text: `Hjørnepunkter (${o.points.length})` }));
-  const tbl = h('div.points');
-  o.points.forEach((p, i) => {
-    const mk = (k) => num(+p[k].toFixed(3), { step: 0.05, onchange: (v) => store.mutate((s) => { s.items.find((x) => x.id === o.id).points[i][k] = v ?? p[k]; }) });
-    const xi = mk('x'), yi = mk('y');
-    xi.disabled = yi.disabled = o.locked;
-    tbl.append(h('span', { text: String(i + 1) }), xi, yi, h('button.icon', { type: 'button', title: 'Fjern punkt', text: '✕', disabled: o.locked || o.points.length <= (o.closed ? 3 : 2), onclick: () => store.mutate((s) => s.items.find((x) => x.id === o.id).points.splice(i, 1)) }));
-  });
-  box.append(tbl, h('small.hint', { text: 'Dra de blå punktene i skissen. De små firkantene midt på linjene legger til et nytt punkt. Delete fjerner valgt punkt.' }));
-  return box;
+function pointsBox(o) {
+  return h('small.hint', { text: `${o.points.length} hjørnepunkter. Dra de blå punktene i skissen. De små firkantene midt på linjene legger til et nytt punkt. Delete fjerner valgt punkt.` });
 }
 
 function multiProps(host, store, editor, items) {
@@ -540,19 +570,28 @@ function insertExample(store) {
 
 // ======================= Regelkontroll =======================
 export function renderChecks(host, store, badge) {
-  const res = checkStage(store.stage);
+  // Advarsler og info kan ignoreres når de er vurdert (lagres i stagen). Feil kan ikke ignoreres.
+  const all = checkStage(store.stage), ign = new Set(store.stage.ignored || []);
+  const isIgnored = (r) => r.level !== 'error' && ign.has(checkKey(r));
+  const res = all.filter((r) => !isIgnored(r)), hidden = all.filter(isIgnored);
   const errors = res.filter((r) => r.level === 'error').length, warns = res.filter((r) => r.level === 'warn').length;
+  const setIgnored = (r, on) => store.mutate((s) => {
+    const live = new Set(all.map(checkKey)); // rydd bort nøkler for funn som ikke finnes lenger
+    const keep = (s.ignored || []).filter((k) => live.has(k) && k !== checkKey(r));
+    s.ignored = on ? [...keep, checkKey(r)] : keep;
+  });
   if (badge) { badge.textContent = errors + warns || '✓'; badge.className = 'badge ' + (errors ? 'err' : warns ? 'warn' : 'ok'); }
   host.replaceChildren();
   host.append(h('p.muted', { text: 'Kontroll mot Skytereglement for NROF 2026, del II nivå 3. Kontrollen er en hjelp – stevneleder godkjenner øvelsen (8.2).' }));
-  if (!res.length) { host.append(h('p.ok', { text: 'Ingen avvik funnet.' })); return; }
-  const list = h('ul.checks');
-  for (const r of res) {
+  const item = (r, ignored) => {
     const li = h('li.' + r.level, {}, h('span.lvl', { text: r.level === 'error' ? 'Feil' : r.level === 'warn' ? 'Sjekk' : 'Info' }), h('span.txt', { text: r.text }), h('span.ref', { text: r.ref + (RULE_REFS[r.ref] ? ' ' + RULE_REFS[r.ref] : '') }));
+    if (r.level !== 'error') li.append(h('button.link.ign', { type: 'button', text: ignored ? 'Gjenopprett' : 'Ignorer', title: ignored ? 'Vis funnet som avvik igjen' : 'Vurdert og OK – skjul funnet', onclick: (e) => { e.stopPropagation(); setIgnored(r, !ignored); } }));
     if (r.ids.length) { li.classList.add('clickable'); li.addEventListener('click', () => store.select(r.ids)); }
-    list.append(li);
-  }
-  host.append(list);
+    return li;
+  };
+  if (!res.length) host.append(h('p.ok', { text: hidden.length ? 'Ingen avvik utenom de ignorerte.' : 'Ingen avvik funnet.' }));
+  else host.append(h('ul.checks', {}, ...res.map((r) => item(r, false))));
+  if (hidden.length) host.append(h('details.box.ignored', {}, h('summary', { text: `Ignorerte (${hidden.length})` }), h('ul.checks', {}, ...hidden.map((r) => item(r, true)))));
 }
 
 // ======================= Måloversikt =======================
