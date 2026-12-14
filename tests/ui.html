@@ -106,6 +106,7 @@ try {
     ok(!!site && !!$('dialog[open] #facRange'), 'Lagre som banemal: skyteanlegg og bane/banenummer');
     if (site) { site.value = 'Testanlegg'; site.dispatchEvent(new Event('input')); const rg = $('dialog[open] #facRange'); rg.value = '7'; rg.dispatchEvent(new Event('input')); }
     ok($('dialog[open] #facName')?.value === 'Testanlegg 7', 'navnet lages av skyteanlegg og bane', $('dialog[open] #facName')?.value);
+    ok($('dialog[open] #facTargets')?.checked && /Ta med skivene \([1-9]\d* mål og NS\)/.test($('dialog[open] #facTargets').closest('label').textContent), 'lagre som banemal: «Ta med skivene» er avkrysset når stagen har skiver', $('dialog[open] #facTargets')?.closest('label').textContent);
     site?.closest('form').requestSubmit();
     ok(await wait(() => $('#toast').textContent.includes('banemalbiblioteket')), 'banemalen er lagret', $('#toast').textContent); }
   // En banemal til fra samme stage (som nå bygger på «Testanlegg 7»): standard er ny banemal, ikke erstatt.
@@ -120,7 +121,15 @@ try {
   click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
   ok(await wait(() => [...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 7') && c.textContent.includes('Bane 7'))) && ![...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('innebygd')), 'banemalbiblioteket viser den lagrede banemalen (ikke den innebygde)');
   ok([...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 8')), 'begge banemalene finnes (den første ble ikke overskrevet)');
-  closeModal();
+  { const card = [...$$('dialog[open] .lib-card')].find((c) => c.textContent.includes('Testanlegg 7'));
+    click(btnText(card, 'Bruk i åpen stage'));
+    const rep = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Erstatt' || b.textContent === 'Uten skiver'));
+    if (rep && rep.textContent === 'Erstatt') click(rep);
+    const noBtn = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Uten skiver'));
+    ok(!!noBtn && [...$$('dialog[open] button')].some((b) => b.textContent === 'Med skiver'), 'bruk banemal med skiver: velg «Med skiver» eller «Uten skiver»');
+    if (noBtn) click(noBtn);
+    ok(await wait(() => $('#toast').textContent.includes('«Testanlegg 7» er lagt inn.')), 'uten skiver: bare banen legges inn', $('#toast').textContent);
+    await wait(() => !$('dialog[open]')); }
 
   // Utskrift-forhåndsvisning
   click($('#printBtn'));
@@ -220,7 +229,10 @@ try {
   const facBtn7 = await wait(() => btnText($('dialog[open] .fac-pick') || document.body, 'Testanlegg 7'));
   ok(!!facBtn7, 'banemaler kan hentes i «Ny stage»-dialogen', $('dialog[open] .fac-pick')?.textContent);
   if (facBtn7) click(facBtn7);
+  const nsT = await wait(() => $('dialog[open] #nsTargets'));
+  ok(nsT && !nsT.closest('label').hidden && nsT.checked && /Ta med skivene fra banemalen \(\d+ mål og NS\)/.test(nsT.closest('label').textContent), 'banemal med skiver: «Ta med skivene» vises og er avkrysset', nsT?.closest('label').textContent);
   if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
+  ok(await wait(() => (JSON.parse(w.localStorage.getItem('nrof-banebygger-draft-v1') || 'null')?.stage?.items || []).some((o) => o.layer === 'stage' && /^(full|half|third|quarter)$/.test(o.type))), 'ny stage fikk skivene fra banemalen');
   ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
   ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
