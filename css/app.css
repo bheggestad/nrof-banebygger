@@ -98,7 +98,7 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .plan2d .lbl.sel { fill: #0b5fae; }
 .plan2d .hv, .plan2d .hnum { cursor: grab; } .plan2d .hmid { cursor: copy; } .plan2d .hrot { cursor: alias; }
 .view3d-canvas { display: block; width: 100%; height: 100%; outline: none; }
-.labels3d { position: absolute; inset: 0; pointer-events: none; }
+.labels3d { position: absolute; inset: 0; pointer-events: none; z-index: 1; } /* egen stabel: merkene havner under hjelpetekstene */
 .lbl3d { font: 600 12px system-ui, sans-serif; color: #102a22; background: #ffffffd0; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
 .lbl3d.sel { background: #0b7bd6; color: #fff; }
 .fp-help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: #102a22d0; color: #fff; padding: 6px 12px; border-radius: 6px; z-index: 5; font-size: 12.5px; pointer-events: none; max-width: calc(100% - 20px); text-align: center; }

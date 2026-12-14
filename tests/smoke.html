@@ -243,7 +243,17 @@ try {
       view3d.shooterView();
       const q = S.pose(s, st), dot = Math.cos(view3d.fp.yaw) * (tg.x - q.x) + Math.sin(view3d.fp.yaw) * (tg.y - q.y);
       ok(near(view3d.fp.x, q.x, 0.01) && near(view3d.fp.y, q.y, 0.01) && dot > 0, 'skytterens øye står på startposisjonen og ser mot målene', `${view3d.fp.x.toFixed(2)},${view3d.fp.y.toFixed(2)} / start ${q.x.toFixed(2)},${q.y.toFixed(2)} · ${dot.toFixed(1)}`);
-      view3d.setMode('orbit');
+      // Merker bak en vegg vises ikke i skytterens øye, men i oversikten.
+      editor.placeAt('wall', { x: 15, y: 15 });
+      editor.placeAt('full', { x: 5, y: 5 });
+      const tB = store.stage.items[store.stage.items.length - 1];
+      view3d.shooterView();
+      await new Promise((r) => setTimeout(r, 400));
+      view3d.updateSight(1e9);
+      const lab = (id) => view3d.cache.get(id)?.label;
+      ok(lab(tg.id) && lab(tg.id).visible === false && lab(tB.id)?.visible === true, 'skytterens øye: merket bak veggen skjules, merket med fri sikt vises', `bak vegg ${lab(tg.id)?.visible} · fri sikt ${lab(tB.id)?.visible}`);
+      view3d.setMode('orbit'); view3d.updateSight();
+      ok(lab(tg.id)?.visible === true, 'oversikt: alle merker vises');
       store.load(keep); }
     view3d.setActive(false);
   }

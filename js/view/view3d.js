@@ -17,6 +17,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 const EYE = { stand: 1.7, crouch: 1.05, prone: 0.35 };
 const DRAG_PX = 4;
 
+// Massive flater stopper sikten; nett, gjerder, glass og påmalte tall/bokstaver gjør det ikke.
+function blocksSight(m) {
+  if (!m.isMesh) return false;
+  for (let o = m; o; o = o.parent) if (!o.visible) return false;
+  return [].concat(m.material).some((x) => x && x.visible !== false && !(x.alphaTest > 0) && !(x.transparent && x.opacity < 0.9));
+}
+
 export class View3D {
   constructor(host, store, editor) {
     this.host = host;
@@ -89,6 +96,7 @@ export class View3D {
     scene.add(this.preview);
 
     this.ray = new THREE.Raycaster();
+    this.sightRay = new THREE.Raycaster();
     new ResizeObserver(() => this.#resize()).observe(this.host);
     this.#bind();
     const loop = (t) => { requestAnimationFrame(loop); if (!this.active) return; this.#tick(t); };
@@ -795,8 +803,26 @@ export class View3D {
       this.camera.lookAt(eye.clone().add(dir));
       if (Math.abs(fp.lean) > 0.01) this.camera.rotateZ(-fp.lean * 0.12);
     }
+    if (this.mode === 'shooter' ? t - (this.sightT || 0) > 120 : this.sightT) this.updateSight(t);
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+  }
+
+  /** Skytterens øye: merker som skjules av vegger, voll o.l. vises ikke. I oversikt vises alle merker. */
+  updateSight(t = 1) {
+    const on = this.mode === 'shooter';
+    this.sightT = on ? t : 0;
+    const eye = this.camera.position, dir = new THREE.Vector3(), ray = this.sightRay;
+    for (const [id, c] of this.cache) {
+      if (!c.label) continue;
+      if (!on) { c.label.visible = true; continue; }
+      dir.subVectors(c.label.position, eye);
+      const dist = dir.length();
+      if (dist < 0.1) { c.label.visible = true; continue; }
+      ray.set(eye, dir.divideScalar(dist));
+      ray.far = dist - 0.05;
+      c.label.visible = !ray.intersectObject(this.world, true).some((h) => h.object.userData.id !== id && blocksSight(h.object));
+    }
   }
 
   snapshot(width = 1200, height = 800) {
