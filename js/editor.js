@@ -105,11 +105,8 @@ export class Editor extends EventTarget {
         else if (mp) p = { x: Math.round(mp.x * 1000) / 1000, y: Math.round(mp.y * 1000) / 1000 }; // mellom numrene: rett bak forveggen der den slippes
         const n = q && holder != null ? q : (mp || trackNormalAt(track, p));
         if (n) extra.rot = normAngle(Math.atan2(-n.nx, n.ny) * 180 / Math.PI);
-      } else {
-        // Ellers vendes målet mot startposisjonen hvis den finnes.
-        const st = s.items.find((o) => o.type === 'start');
-        if (st) { const q = pose(s, st); extra.rot = normAngle(Math.atan2(-(q.x - p.x), q.y - p.y) * 180 / Math.PI); }
       }
+      // På bakken: rett (rotasjon 0), ikke på skrå.
     }
     const item = makeItem(s, type, p, extra);
     // Følgeobjekt (f.eks. popperen som utløser en Mikke Mus-svinger): plasseres ved siden av og kobles som utløser.

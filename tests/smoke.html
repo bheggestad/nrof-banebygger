@@ -267,7 +267,7 @@ try {
   const T1b = store.item(T1.id), stp = store.stage.items.find((o) => o.type === 'start');
   editor.placeAt('full', { x: 14, y: 8 });
   const T2 = store.stage.items[store.stage.items.length - 1];
-  ok(checkStage(store.stage).every((r) => r.ref !== '8.10' || !r.ids.includes(T2.id)), 'nytt mål vendes automatisk mot startposisjonen');
+  ok(T2.rot === 0 && checkStage(store.stage).every((r) => r.ref !== '8.10' || !r.ids.includes(T2.id)), 'nytt mål på bakken står rett (rotasjon 0) og vender mot skytteren — rot ' + T2.rot);
 
   // ---------- 5. Skåring ----------
   const tg = [{ key: 'a', scoring: 'paper3', required: 2 }, { key: 'b', scoring: 'self', required: 1 }, { key: 'n', scoring: 'ns' }, { key: 'c', scoring: 'paper2', required: 2 }];
@@ -437,7 +437,21 @@ try {
   const backM = S.normalizeItem(JSON.parse(JSON.stringify(m72)));
   ok(backM.penalty === 15 && backM.note.includes('Simuler'), 'oppgavens tidstillegg og tekst lagres');
   const bh = briefHtml(sD, '<svg></svg>'), sh = scoreSheetHtml(sD);
-  ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('Ikke utf.'), 'brief og skåringsskjema viser oppgaven');
+  ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('ikke utført = 15 s'), 'brief og skåringsskjema viser oppgaven');
+  {
+    const sP = S.newStage({ mode: 'combined' });
+    sP.items.push(S.makeItem(sP, 'full', { x: 5, y: 5 }, { weapon: 'rifle', rifleHits: 2 }), S.makeItem(sP, 'full', { x: 7, y: 5 }, { weapon: 'pistol', pistolHits: 2 }), S.makeItem(sP, 'pop', { x: 9, y: 5 }, { weapon: 'rifle', rifleHits: 1 }), S.makeItem(sP, 'ns', { x: 11, y: 5 })); sP.brief.extra = 'Hendelse';
+    const bd = S.targetBreakdown(sP), full = bd.find((r) => r.type === 'full'), pop = bd.find((r) => r.type === 'pop'), nsr = bd.find((r) => r.ns);
+    ok(full?.count === 2 && full.rifle === 2 && full.pistol === 2 && pop?.count === 1 && pop.rifle === 1 && nsr?.count === 1 && bd[bd.length - 1].ns, 'sammendrag: antall av hver måltype (papp, stål, NS) og minimum skudd per våpen', JSON.stringify(bd));
+    const sh2 = scoreSheetHtml(sP), bh2 = briefHtml(sP, '<svg></svg>');
+    ok(bh2.includes('sumtable') && bh2.includes('Ikke skyt') && bh2.includes('Rifle (min.)') && bh2.includes('Pistol (min.)') && sh2.includes('sumtable'), 'brief og skåringsskjema har sammendraget');
+    ok(!sh2.includes('class="z"') && sh2.includes('Tillegg (s)') && sh2.includes('Prosedyrefeil') && !/>A<|>B<|>C</.test(sh2.split('<tbody>')[0].split('stable')[1] || ''), 'skåringsskjema: bare tid, tillegg og prosedyrefeil (ikke skår per blink)');
+    ok(!bh2.includes('ttable') && briefHtml(sP, '<svg></svg>', { targets: true }).includes('ttable'), 'måloversikten er et tillegg');
+    ok(briefHtml(sP, '<svg></svg>', { land: true }).includes('sheet brief land') && !briefHtml(sP, '<svg></svg>').includes(' land'), 'baneskissen kan skrives ut liggende');
+    const PR = await import('../js/ui/print.js');
+    ok(PR.landscapeFor('auto', 2) && !PR.landscapeFor('auto', 0.8) && PR.landscapeFor('landscape', 0.5) && !PR.landscapeFor('portrait', 3), 'auto velger liggende for brede baner');
+    ok(bh2.includes('Gjennomføring / stagebrief') && !bh2.includes('øvrige opplysninger'), 'briefpunktet heter «Gjennomføring / stagebrief»');
+  }
   sD.items.push(S.makeItem(sD, 'task', { x: 3, y: 3 }));
   ok(checkStage(sD).some((r) => r.text.includes('skriv hva skytteren skal gjøre')), 'kontrollen varsler om oppgave uten beskrivelse');
 

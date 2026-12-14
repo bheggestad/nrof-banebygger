@@ -119,6 +119,13 @@ try {
   const scoreChk = [...$('dialog[open]').querySelectorAll('label.check')].find((l) => l.textContent.includes('Skåringsskjema')).querySelector('input');
   scoreChk.checked = true; scoreChk.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .sheet.score')), 'utskrift: skåringsskjema kan legges til');
+  ok(!$('dialog[open] .print-preview .ttable') && $('dialog[open] .print-preview .sheet.brief .sumtable'), 'utskrift: sammendrag alltid med, måloversikt er tilvalg');
+  const orientSel = $('#printOrient');
+  ok(orientSel && [...orientSel.options].map((o) => o.value).join(',') === 'auto,portrait,landscape' && /^Auto \((stående|liggende)\)$/.test(orientSel.options[0].text), '2D-skisse: auto, stående eller liggende — ' + orientSel?.options[0].text);
+  orientSel.value = 'landscape'; orientSel.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief.land')), 'liggende gir liggende briefside');
+  orientSel.value = 'portrait'; orientSel.dispatchEvent(new w.Event('change'));
+  ok(await wait(() => $('dialog[open] .print-preview .sheet.brief:not(.land)')), 'stående gir stående briefside');
   closeModal();
 
   // 3D

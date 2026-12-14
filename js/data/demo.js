@@ -55,7 +55,7 @@ export function demoStage() {
     signals: 'Start: pip fra timer.\nSlutt: siste skudd.',
     start: 'Stående i startruten, hendene ned langs siden.',
     weapon: 'Rifle ladd og sikret i hendene. Pistol uten magasin på bordet, ett magasin ved siden av og ett i magasinholder.',
-    sequence: 'Rifle før pistol. Rifla sikres og legges i tønna før pistol trekkes.',
+    sequence: 'Stålmålene skytes før pappfigurene bak barrikaden.',
   });
   s.rules.magsRifle = 2; s.rules.magsPistol = 2;
   return s;

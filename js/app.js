@@ -468,8 +468,8 @@ async function importJson() {
 
 async function printFlow() {
   // Smalere «virtuell bredde» gir større symboler og tekst på A4 (minstestørrelsene regnes i piksler).
-  const { svg } = plan.exportSvg(640);
-  openPrint({ stage: store.stage, planSvg: svg, view3d: view3d ? () => view3d.snapshot(1600, 900) : null });
+  const { svg, aspect } = plan.exportSvg(640);
+  openPrint({ stage: store.stage, planSvg: svg, aspect, view3d: view3d ? () => view3d.snapshot(1600, 900) : null });
 }
 
 async function loadDemo(ask = true) {

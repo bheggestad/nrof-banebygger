@@ -247,16 +247,25 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .print-opts { display: grid; gap: 6px; align-content: start; }
 .print-preview { max-height: 78vh; overflow: auto; }
 .print-preview > .sheet { background: #fff; box-shadow: 0 2px 10px #0002; width: 210mm; min-height: 297mm; padding: 10mm; margin: 0 auto 16px; zoom: .62; }
-.print-preview > .sheet.score, .print-preview > .sheet.results-sheet { width: 297mm; min-height: 210mm; }
+.print-preview > .sheet.land, .print-preview > .sheet.results-sheet { width: 297mm; min-height: 210mm; }
 
 /* ---------- Ark (felles for forhåndsvisning og utskrift) ---------- */
 .sheet { font-size: 10.5pt; color: #000; display: flex; flex-direction: column; gap: 4mm; }
 .sheet header h1 { margin: 0; font-size: 18pt; }
 .sheet header p { margin: 1mm 0 0; color: #444; }
-.sheet .minshots { background: #eef3ee; padding: 2mm 3mm; border-radius: 2mm; }
+.sheet .summary { background: #eef3ee; padding: 2mm 3mm; border-radius: 2mm; break-inside: avoid; }
+.sheet .sumtable { border-collapse: collapse; font-size: 9pt; margin-top: 1.5mm; }
+.sheet .sumtable th, .sheet .sumtable td { border: .2mm solid #999; padding: .6mm 2.5mm; text-align: left; background: #fff; }
+.sheet .sumtable td:not(:first-child), .sheet .sumtable th:not(:first-child) { text-align: center; }
+.sheet .sumtable tfoot td { font-weight: 700; }
+.sheet .sumtable tr.ns td { color: #b3261e; }
 .sheet .map { border: 0.3mm solid #999; }
 .sheet .map svg { width: 100%; height: auto; max-height: 125mm; display: block; }
 .sheet.brief .map svg[class] { max-height: 125mm; }
+.sheet.brief.land .map svg[class] { max-height: 112mm; }
+.sheet.brief.map-page .map svg[class] { max-height: 245mm; }
+.sheet.brief.map-page.land .map svg[class] { max-height: 165mm; }
+.sheet.land .bgrid { grid-template-columns: repeat(3, 1fr); }
 .sheet .snap3d { width: 100%; max-height: 90mm; object-fit: contain; border: .3mm solid #999; }
 .sheet .bgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 5mm; }
 .sheet .brow { display: grid; gap: .5mm; border-bottom: .2mm solid #ccc; padding-bottom: 1mm; break-inside: avoid; }
@@ -271,10 +280,9 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet footer { margin-top: auto; font-size: 8pt; color: #666; border-top: .2mm solid #ccc; padding-top: 1mm; }
 .sheet .stable th, .sheet .stable td { border: .25mm solid #555; padding: 0 1mm; height: 8.5mm; text-align: center; }
 .sheet .stable th { height: auto; padding: 1mm; font-size: 8pt; background: #eee; }
-.sheet .stable th.tg small { display: block; font-weight: 400; }
-.sheet .stable th.z { width: 7mm; }
 .sheet .stable td.nm { min-width: 45mm; text-align: left; }
-.sheet .stable td.tm { min-width: 16mm; }
+.sheet .stable td.tm { width: 20mm; }
+.sheet .stable td.sg { width: 22mm; }
 .sheet .key { font-size: 8.5pt; color: #333; }
 .sheet table.results th, .sheet table.results td { border: .2mm solid #999; padding: 1mm 2mm; }
 
@@ -312,7 +320,7 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
   #printRoot .sheet { break-after: page; padding: 0; display: block; }
   #printRoot .sheet > * { margin-bottom: 3mm; }
   #printRoot .sheet:last-child { break-after: auto; }
-  #printRoot .sheet.score, #printRoot .sheet.results-sheet { page: landscape; }
+  #printRoot .sheet.land, #printRoot .sheet.results-sheet { page: landscape; }
   #printRoot .ttable tr, #printRoot .stable tr { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

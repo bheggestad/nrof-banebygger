@@ -322,6 +322,23 @@ export function totals(stage) {
   return { rifle, pistol, optional, total: rifle + pistol + optional, unresolved, counts };
 }
 
+/**
+ * Sammendrag per måltype (papp, stål, NS …): antall blinker og minimum antall skudd per våpen.
+ * No Shoot gir ingen skudd. Sortert som i katalogen.
+ */
+export function targetBreakdown(stage) {
+  const rows = new Map(), order = Object.keys(CATALOG);
+  for (const o of stage.items) {
+    const c = CATALOG[o.type];
+    if (!c?.scoring && !c?.noShoot) continue;
+    const r = rows.get(o.type) || { type: o.type, name: c.name, ns: !!c.noShoot, count: 0, rifle: 0, pistol: 0, optional: 0 };
+    r.count += c.figures || 1;
+    if (c.scoring) { const h = requiredHits(o); r.rifle += h.rifle; r.pistol += h.pistol; r.optional += h.optional; }
+    rows.set(o.type, r);
+  }
+  return [...rows.values()].sort((a, b) => a.ns - b.ns || order.indexOf(a.type) - order.indexOf(b.type));
+}
+
 export function targetSummaryText(stage) {
   const t = totals(stage);
   const parts = Object.entries(t.counts).map(([type, n]) => n + ' × ' + CATALOG[type].name);

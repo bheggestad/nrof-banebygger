@@ -503,7 +503,7 @@ export function renderStagePanel(host, store, ctx) {
   }
   brief.append(field('Rekkefølgekrav', text(s.brief.sequence, (v) => upd((st) => (st.brief.sequence = v), 'bseq'), { area: true, rows: 2, placeholder: 'Oppgaver eller mål som skal skytes i bestemt rekkefølge, f.eks. T1–T3 før T4.' })));
   brief.append(field('Magasinbytte / begrensninger', text(s.brief.magazine, (v) => upd((st) => (st.brief.magazine = v), 'bmag'), { area: true, rows: 2 })));
-  brief.append(field('Gjennomføring / øvrige opplysninger', text(s.brief.extra, (v) => upd((st) => (st.brief.extra = v), 'bext'), { area: true, rows: 4 })));
+  brief.append(field('Gjennomføring / stagebrief', text(s.brief.extra, (v) => upd((st) => (st.brief.extra = v), 'bext'), { area: true, rows: 4, placeholder: 'Beskrivelse av hendelse og brief til gjennomføring av stagen' })));
   brief.append(h('button.link', { type: 'button', text: 'Sett inn eksempelbrief fra reglementet', onclick: () => insertExample(store) }));
   host.append(brief);
 
