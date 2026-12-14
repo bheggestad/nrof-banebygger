@@ -56,7 +56,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     intro.textContent = {
       club: 'Stager som er delt med alle i klubben. Stager i et stevne er skjult til dagen etter stevnet.',
       private: 'Stager bare du ser. Flytt dem til klubbiblioteket når de er klare.',
-      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. Ny stage på en banemal får dem som låste objekter, og selve stagen bygges oppå.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
+      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne banen» lager en ny stage der de ligger låst, og selve stagen bygges oppå. «Legg banen inn i …» bytter banen i stagen du har åpen.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
       archive: 'Arkiverte stager og banemaler. De kan gjenopprettes.',
     }[tab];
   };
@@ -121,19 +121,23 @@ export async function openLibrary(ctx, startTab = 'club') {
       actions);
   };
 
+  // Navnet på stagen som er åpen i byggeren, så knappene sier hvilken vei ting går.
+  const openName = () => { const t = (store?.stage.meta.title || '').trim(); return t ? `«${t.length > 26 ? t.slice(0, 25) + '…' : t}»` : 'den åpne stagen'; };
   const facCard = (f) => {
-    const actions = h('div.actions');
-    const btn = (text, fn, cls = '') => actions.append(h('button' + cls, { type: 'button', text, onclick: fn }));
+    const use = h('div.actions'), admin = h('div.actions.fac-admin');
+    const btn = (box, text, title, fn, cls = '') => box.append(h('button' + cls, { type: 'button', text, title, onclick: fn }));
     const manage = can(user, 'manage_facilities') && !f.builtin;
     if (!f.archived) {
-      if (can(user, 'create_stages') && ctx.newFromFacility) btn('Ny stage på denne banen', () => useForNew(f), '.primary');
-      if (store) btn('Bruk i åpen stage', () => useInStage(f));
+      if (can(user, 'create_stages') && ctx.newFromFacility) btn(use, 'Ny stage med denne banen', 'Lager en ny stage der banen fra banemalen ligger låst. Stagen du har åpen nå, endres ikke.', () => useForNew(f), '.primary');
+      if (store) btn(use, `Legg banen inn i ${openName()}`, 'Legger trekasse, voller og vegger fra banemalen inn i stagen du har åpen. Ligger det en banemal der fra før, byttes den ut. Det du har bygget selv, beholdes.', () => useInStage(f));
       if (manage) {
-        btn('Endre opplysninger', () => editInfo(f));
-        if (store) btn('Erstatt med banen i åpen stage', () => replaceFrom(f));
-        btn('Arkiver', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
+        btn(admin, 'Endre opplysninger', 'Endre navn, skyteanlegg, bane og beskrivelse for banemalen.', () => editInfo(f));
+        if (store) btn(admin, `Overskriv banemalen med ${openName()}`, 'Erstatter innholdet i banemalen med banen i stagen du har åpen. Den gamle versjonen kan ikke hentes tilbake.', () => replaceFrom(f));
+        btn(admin, 'Arkiver', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra Arkiv.', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
       }
-    } else if (manage) btn('Gjenopprett', () => act(() => api.archiveFacility(f.id, false)));
+    } else if (manage) btn(admin, 'Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
+    if (admin.childNodes.length && !f.archived) admin.prepend(h('span.fac-admin-label', { text: 'Endre banemalen:' }));
+    const actions = h('div.fac-actions', {}, use.childNodes.length ? use : null, admin.childNodes.length ? admin : null);
     const where = [f.site_name, f.range_name ? 'Bane ' + f.range_name : ''].filter(Boolean).join(' · ');
     return h('article.lib-card', {},
       h('div', {}, h('h3', { text: f.name }), h('p.facts', { text: 'Banemal' + (where ? ' · ' + where : '') }), f.description ? h('p.desc', { text: f.description }) : null,

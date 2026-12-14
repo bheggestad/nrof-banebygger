@@ -96,7 +96,9 @@ try {
   // Banemalbiblioteket: den innebygde Ulven 11B vises så lenge klubben ikke har egne banemaler.
   click($('#libBtn'));
   click(await wait(() => btnText($('dialog[open] .tabs') || d.body, 'Banemalbibliotek')));
-  const useBtn = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Bruk i åpen stage'));
+  const useBtn = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Legg banen inn i'));
+  { const card = useBtn.closest('.lib-card'), labels = [...card.querySelectorAll('button')].map((b) => b.textContent);
+    ok(labels.some((t) => t === 'Ny stage med denne banen') && !labels.some((t) => /Bruk i åpen stage|Ny stage på denne banen|Erstatt med banen/.test(t)) && !!useBtn.title, 'banemalknappene sier hvilken vei det går, og har forklaring', labels.join(' | ')); }
   ok(!!$('dialog[open] .fac-filter') && !$('dialog[open] .fac-filter').hidden, 'banemalbiblioteket kan filtreres på skyteanlegg og bane');
   click(useBtn);
   ok(await wait(() => $('#toast').textContent.includes('Ulven')), 'Ulven 11B lagt inn', $('#toast').textContent);
@@ -122,7 +124,7 @@ try {
   ok(await wait(() => [...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 7') && c.textContent.includes('Bane 7'))) && ![...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('innebygd')), 'banemalbiblioteket viser den lagrede banemalen (ikke den innebygde)');
   ok([...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 8')), 'begge banemalene finnes (den første ble ikke overskrevet)');
   { const card = [...$$('dialog[open] .lib-card')].find((c) => c.textContent.includes('Testanlegg 7'));
-    click(btnText(card, 'Bruk i åpen stage'));
+    click(btnText(card, 'Legg banen inn i'));
     const rep = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Erstatt' || b.textContent === 'Uten skiver'));
     if (rep && rep.textContent === 'Erstatt') click(rep);
     const noBtn = await wait(() => [...$$('dialog[open] button')].find((b) => b.textContent === 'Uten skiver'));
