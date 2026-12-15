@@ -252,6 +252,9 @@ table.keys th { text-align: left; padding: 2px 8px 2px 0; font-weight: 600; whit
 dialog.modal { border: 0; border-radius: 12px; padding: 0; width: min(560px, 96vw); max-height: 92vh; box-shadow: 0 20px 60px #0005; display: flex; flex-direction: column; }
 dialog.modal:not([open]) { display: none; }
 dialog.modal.wide { width: min(1100px, 96vw); }
+/* Biblioteket: like stort vindu uansett fane og antall stager; bare innholdet ruller. */
+dialog.modal.lib-dialog { height: 92vh; }
+dialog.modal.lib-dialog > .library { flex: 1; min-height: 0; scrollbar-gutter: stable; }
 dialog.modal::backdrop { background: #0d1b1466; }
 dialog.modal > header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #fff; }
 dialog.modal > header h2 { margin: 0; font-size: 17px; }

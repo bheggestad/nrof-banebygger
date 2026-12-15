@@ -50,6 +50,7 @@ export async function openLibrary(ctx, startTab = 'club') {
   const list = h('div.lib-list', {}, h('p.muted', { text: 'Laster …' }));
   const body = h('div.library', {}, h('div.lib-bar', {}, tabs, search, mineLabel), facFilter, intro, list);
   const m = modal('Bibliotek', body, { wide: true });
+  m.el.classList.add('lib-dialog'); // fast størrelse, så vinduet ikke hopper når du bytter fane
 
   const stageRows = (k) => rows.filter((r) => (k === 'archive' ? r.archived : !r.archived && (k === 'private' ? isPrivate(r) : !isPrivate(r))));
   const count = (k) => (k === 'banemal' ? facs.length : stageRows(k).length + (k === 'archive' ? facsArchived.length : 0));
