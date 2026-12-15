@@ -384,10 +384,11 @@ function mickeySwinger(o) {
 // ---------- Oppsett ----------
 function limit(o) {
   const { w, d, h } = dims(o);
-  // Skiltplaten er dobbelt så bred og høy som foten (ca. 56 × 56 cm), så V og H synes godt på avstand.
-  const g = new THREE.Group(), s = Math.min(w, d) * .94 * 2;
-  g.add(box(w * .95, .03, .05, C.woodDark), box(.05, .03, d * .95, C.woodDark, 0, .03, 0));
-  g.add(box(.045, h - .02, .045, C.wood, 0, 0, -.03));
+  // Stort, kvadratisk skilt (bredden w, ca. 1,1 × 1,1 m), så V og H synes godt på avstand. Ramme som fot under stolpen.
+  const g = new THREE.Group(), s = Math.min(w * .98, h * .7);
+  const zf = d / 2 - .045;
+  g.add(box(w * .95, .04, .09, C.woodDark, 0, 0, -zf), box(w * .95, .04, .09, C.woodDark, 0, 0, zf), box(.09, .04, d * .95, C.woodDark, 0, .04, 0));
+  g.add(box(.06, h - .02, .06, C.wood, 0, 0, -.045));
   const red = mat(C.red, { roughness: .6 });
   const front = mat('#ffffff', { map: signTexture(o.type === 'left' ? 'V' : 'H', '#c52d34'), roughness: .6 });
   const sign = shade(new THREE.Mesh(new THREE.BoxGeometry(s, s, .012), [red, red, red, red, front, red]));
