@@ -229,6 +229,11 @@ details.box > summary { cursor: pointer; padding: 4px 0; }
 .checks li.clickable { cursor: pointer; } .checks li.clickable:hover { filter: brightness(.97); }
 .checks .ign { grid-column: 2; justify-self: start; font-size: 12px; padding: 0; }
 details.ignored { margin-top: 10px; } details.ignored li { opacity: .7; }
+.multi-head { display: grid; gap: 2px; margin: 0 0 10px; } .multi-head small { line-height: 1.35; }
+.icon-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.icon-row .icon-btn { padding: 4px; min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; color: #2f4a3c; }
+.icon-row .icon-btn.gap { margin-left: 7px; }
+.icon-row .icon-btn:hover:not(:disabled) { color: #0b4f86; }
 .rotrow { display: flex; gap: 8px; align-items: center; } .rotrow input[type=number] { width: 5.5em; flex: none; } .rotrow input[type=range] { flex: 1; min-width: 0; }
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; margin-bottom: 10px; }
 .tot { background: #f1f6f1; border-radius: 8px; padding: 6px 8px; display: grid; }

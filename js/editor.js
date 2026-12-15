@@ -92,6 +92,14 @@ export class Editor extends EventTarget {
     if (s.items.length >= MAX_ITEMS) { toast('Maks ' + MAX_ITEMS + ' objekter per stage.', 'warn'); return; }
     if (c.single) {
       const existing = s.items.find((o) => o.type === type);
+      if (existing?.locked) {
+        // Fast skilt fra banemalen: flyttes ikke uten at det låses opp.
+        this.store.select([existing.id]);
+        this.reveal?.(existing.id);
+        toast(`${c.name} ${existing.layer === 'facility' ? 'er fast i banemalen og ' : ''}er låst. Lås den opp for å flytte den.`, 'warn', 5000);
+        if (!keep) this.setTool({ kind: 'select' });
+        return;
+      }
       if (existing) {
         this.store.mutate((st) => { const o = st.items.find((x) => x.id === existing.id); o.x = p.x; o.y = p.y; });
         this.store.select([existing.id]);
@@ -174,6 +182,35 @@ export class Editor extends EventTarget {
         else if (!o.parent) { const q = rot(o); o.x = q.x; o.y = q.y; o.rot = normAngle((o.rot || 0) + deg); }
       }
     }, 'rot');
+  }
+
+  /**
+   * Flervalg (glidebryter/tallfelt). group = false: hvert objekt får rotasjonen deg (linjer endres ikke).
+   * group = true: hele utvalget dreies deg grader rundt felles sentrum, regnet fra orig (utvalget før dragningen).
+   * preview = true: forhåndsvisning under dragning (ett angresteg når glidebryteren slippes).
+   */
+  setRotation(orig, deg, group, preview = false) {
+    const s = this.store.stage;
+    const items = orig.filter((o) => !o.locked && !o.parent && (group || !o.points));
+    if (!items.length) return;
+    let rot = null;
+    if (group) {
+      const cs = items.map((o) => center(s, o));
+      const c = { x: cs.reduce((a, p) => a + p.x, 0) / cs.length, y: cs.reduce((a, p) => a + p.y, 0) / cs.length };
+      const a = deg * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      rot = (p) => ({ x: r3(c.x + (p.x - c.x) * cos - (p.y - c.y) * sin), y: r3(c.y + (p.x - c.x) * sin + (p.y - c.y) * cos) });
+    }
+    const fn = (st) => {
+      for (const o0 of items) {
+        const o = st.items.find((x) => x.id === o0.id);
+        if (!o) continue;
+        if (!group) o.rot = normAngle(deg);
+        else if (o0.points) o.points = o0.points.map(rot);
+        else { const q = rot(o0); o.x = q.x; o.y = q.y; o.rot = normAngle((o0.rot || 0) + deg); }
+      }
+    };
+    if (preview) { this.store.beginGesture(); this.store.preview(fn); } else this.store.mutate(fn);
   }
 
   mirrorSelected() {

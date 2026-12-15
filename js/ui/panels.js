@@ -8,7 +8,7 @@ import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.
 import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween, trackBerm, BACK_H } from '../core/track.js';
 import { normAngle, clamp, distToPolyline } from '../core/geometry.js';
 import { h, esc, modal, toast, confirmBox } from './dom.js';
-import { fmtLen } from '../editor.js';
+import { fmtLen, lowerName } from '../editor.js';
 
 const WEAPONS = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['both', 'Rifle og pistol'], ['optional', 'Valgfritt våpen'], ['', 'Ikke valgt']];
 
@@ -575,21 +575,117 @@ function pointsBox(o) {
   return h('small.hint', { text: `${o.points.length} hjørnepunkter. Dra de blå punktene i skissen. De små firkantene midt på linjene legger til et nytt punkt. Delete fjerner valgt punkt.` });
 }
 
-function multiProps(host, store, editor, items) {
-  host.append(h('p', {}, h('strong', { text: items.length + ' objekter valgt' })));
-  const scored = items.filter((o) => isScored(o.type));
-  if (scored.length && store.stage.mode === 'combined') {
-    host.append(field('Sett våpen på alle valgte mål', select([['-', '—'], ...WEAPONS], '-', (v) => { if (v !== '-') store.mutate((s) => { for (const o of scored) s.items.find((x) => x.id === o.id).weapon = v; }); })));
+// ---------- Flere objekter valgt ----------
+// Små ikoner for justering og fordeling (som i PowerPoint). Strek = linjen objektene justeres mot.
+const ALIGN = [
+  ['left', 'Juster venstre', '<path d="M3 2V18" stroke="currentColor" stroke-width="1.6"/><rect x="5" y="4" width="11" height="4" rx="1"/><rect x="5" y="11" width="7" height="4" rx="1"/>'],
+  ['cx', 'Juster midt (vannrett)', '<path d="M10 1V19" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 1.5"/><rect x="3.5" y="4" width="13" height="4" rx="1"/><rect x="6" y="11" width="8" height="4" rx="1"/>'],
+  ['right', 'Juster høyre', '<path d="M17 2V18" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="4" width="11" height="4" rx="1"/><rect x="8" y="11" width="7" height="4" rx="1"/>'],
+  ['top', 'Juster topp', '<path d="M2 3H18" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="5" width="4" height="11" rx="1"/><rect x="11" y="5" width="4" height="7" rx="1"/>'],
+  ['cy', 'Juster midt (loddrett)', '<path d="M1 10H19" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 1.5"/><rect x="4" y="3.5" width="4" height="13" rx="1"/><rect x="11" y="6" width="4" height="8" rx="1"/>'],
+  ['bottom', 'Juster bunn', '<path d="M2 17H18" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="4" width="4" height="11" rx="1"/><rect x="11" y="8" width="4" height="7" rx="1"/>'],
+  ['distX', 'Fordel jevnt vannrett', '<rect x="1.5" y="5" width="3.5" height="10" rx="1"/><rect x="8.25" y="5" width="3.5" height="10" rx="1"/><rect x="15" y="5" width="3.5" height="10" rx="1"/><path d="M5.5 18H8M12 18H14.5" stroke="currentColor" stroke-width="1.4"/>'],
+  ['distY', 'Fordel jevnt loddrett', '<rect x="5" y="1.5" width="10" height="3.5" rx="1"/><rect x="5" y="8.25" width="10" height="3.5" rx="1"/><rect x="5" y="15" width="10" height="3.5" rx="1"/><path d="M18 5.5V8M18 12V14.5" stroke="currentColor" stroke-width="1.4"/>'],
+];
+let multiRotMode = 'each';
+const MIX = '*';
+
+/**
+ * Felles egenskaper for flervalg: en egenskap vises når minst ett av de valgte objektene har den,
+ * og endringen gjelder bare objektene som har den. Viser «— ulike —» når verdiene er forskjellige.
+ */
+function sharedProps(store, items) {
+  const s = store.stage, out = [];
+  const add = (label, applies, options, get, set) => {
+    const its = items.filter(applies);
+    if (!its.length) return;
+    const vals = new Set(its.map(get));
+    const cur = vals.size === 1 ? [...vals][0] : MIX;
+    const opts = cur === MIX ? [[MIX, '— ulike —'], ...options] : options;
+    const sel = select(opts, cur, (v) => { if (v !== MIX) store.mutate((st) => { for (const o of its) { const x = st.items.find((y) => y.id === o.id); if (x) set(x, v); } }); });
+    out.push(field(its.length < items.length ? `${label} (${its.length} av ${items.length})` : label, sel));
+  };
+  const c = (o) => CATALOG[o.type];
+  if (s.mode === 'combined') add('Våpen', (o) => isScored(o.type), WEAPONS, (o) => o.weapon || '', (x, v) => (x.weapon = v));
+  // Treffkrav per våpen (gjelder målene som skytes med det våpenet).
+  const hits = (key, label, ws) => {
+    const its = items.filter((o) => isScored(o.type) && ws.includes(o.weapon));
+    if (!its.length) return;
+    const vals = new Set(its.map((o) => o[key]));
+    const i = num(vals.size === 1 ? [...vals][0] : '', { min: 0, max: 100, step: 1, onchange: (v) => { if (v != null) store.mutate((st) => { for (const o of its) { const x = st.items.find((y) => y.id === o.id); if (x) x[key] = Math.max(0, Math.round(v)); } }); } });
+    if (vals.size > 1) i.placeholder = 'ulike';
+    out.push(field(`${label} (${its.length} mål)`, i));
+  };
+  hits('rifleHits', 'Treff rifle', ['rifle', 'both']);
+  hits('pistolHits', 'Treff pistol', ['pistol', 'both']);
+  hits('optionalHits', 'Treff (valgfritt våpen)', ['optional']);
+  add('Farge på figuren', (o) => !!c(o).colors, [['brown', 'Brun papp'], ['green', 'Grønn']], (o) => (o.color === 'green' ? 'green' : 'brown'), (x, v) => (v === 'green' ? (x.color = 'green') : delete x.color));
+  // Farge, modell og skilt er per objekttype (valgene er forskjellige fra type til type).
+  const types = [...new Set(items.map((o) => o.type))];
+  for (const t of types) {
+    const ct = CATALOG[t];
+    if (ct.tints) {
+      const first = Object.keys(ct.tints)[0];
+      add(`Farge – ${ct.name}`, (o) => o.type === t, Object.entries(ct.tints).map(([k, v]) => [k, v.name]), (o) => Object.keys(ct.tints).find((k) => ct.tints[k] === tintOf(o)) || first, (x, v) => (v === first ? delete x.tint : (x.tint = v)));
+    }
+    if (ct.variants) add(`${ct.variantLabel || 'Modell'} – ${ct.name}`, (o) => o.type === t, Object.entries(ct.variants).map(([k, v]) => [k, v.name]), (o) => variantKey(o), (x, v) => { x.model = v; delete x.w; delete x.d; delete x.h; });
+    if (ct.signs) add(`Tegn på skiltet – ${ct.name}`, (o) => o.type === t, ct.signs.map((sg) => [sg, sg === '!' ? '! Utropstegn' : '? Spørsmålstegn']), (o) => (ct.signs.includes(o.sign) ? o.sign : ct.sign), (x, v) => (v === ct.sign ? delete x.sign : (x.sign = v)));
   }
-  host.append(h('div.actions', {},
-    h('button', { type: 'button', text: 'Juster venstre', onclick: () => editor.align('left') }), h('button', { type: 'button', text: 'Juster midt (x)', onclick: () => editor.align('cx') }), h('button', { type: 'button', text: 'Juster høyre', onclick: () => editor.align('right') }),
-    h('button', { type: 'button', text: 'Juster topp', onclick: () => editor.align('top') }), h('button', { type: 'button', text: 'Juster midt (y)', onclick: () => editor.align('cy') }), h('button', { type: 'button', text: 'Juster bunn', onclick: () => editor.align('bottom') }),
-    h('button', { type: 'button', text: 'Fordel jevnt (x)', onclick: () => editor.align('distX') }), h('button', { type: 'button', text: 'Fordel jevnt (y)', onclick: () => editor.align('distY') })));
-  host.append(h('div.actions', {},
-    h('button', { type: 'button', text: '↻ Roter 15°', onclick: () => editor.rotateSelected(15) }), h('button', { type: 'button', text: '⇋ Speilvend', onclick: () => editor.mirrorSelected() }),
+  add('No Shoot: rødt kryss', (o) => isNoShoot(o.type), [['', 'Uten kryss'], ['1', 'Med rødt kryss']], (o) => (o.cross ? '1' : ''), (x, v) => (v ? (x.cross = true) : delete x.cross));
+  add('Antall i høyden', (o) => !!c(o).stackable, [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (o) => String(o.stack || 1), (x, v) => (x.stack = +v));
+  add('Sperrebånd: farge', (o) => o.type === 'tape', [['red', 'Rød/hvit'], ['yellow', 'Gul/svart']], (o) => o.tapeColor || 'red', (x, v) => (x.tapeColor = v));
+  add('Alpingjerdevegg: farge', (o) => !!c(o).fence, [['orange', 'Oransje'], ['black', 'Sort']], (o) => o.fenceColor || 'orange', (x, v) => (x.fenceColor = v));
+  add('Navn i skissen', (o) => o.type !== 'text' && !c(o).noLabel && !(o.type === 'berm' || c(o).supports), [['', 'Som for typen – se Visning ▾'], ['show', 'Vis alltid'], ['hide', 'Skjul']], (o) => (o.showLabel === true ? 'show' : o.showLabel === false ? 'hide' : ''), (x, v) => { if (v === 'show') x.showLabel = true; else if (v === 'hide') x.showLabel = false; else delete x.showLabel; });
+  return out;
+}
+
+/** Rotasjon for flervalg: hvert objekt for seg (samme vinkel på alle) eller hele utvalget som en gruppe. */
+function multiRotBox(store, editor, items, rerender) {
+  const box = h('fieldset.box', {}, h('legend', { text: 'Rotasjon' }));
+  const free = items.filter((o) => !o.locked && !o.parent);
+  const each = free.filter((o) => !o.points);
+  const group = multiRotMode === 'group';
+  const rots = new Set(each.map((o) => Math.round(normAngle(o.rot || 0))));
+  const start = group ? 0 : rots.size === 1 ? [...rots][0] : 0;
+  const seg = h('div.seg', { role: 'group' }, ...[['each', 'Hver for seg'], ['group', 'Som gruppe']].map(([k, l]) => h('button' + (multiRotMode === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(multiRotMode === k), text: l, onclick: () => { multiRotMode = k; rerender(); } })));
+  const ri = num(start, { min: -180, max: 180, step: 1, onchange: (v) => { if (v == null) return; rs.value = String(Math.round(v)); editor.setRotation(free, v, group); if (group) { ri.value = '0'; rs.value = '0'; } } });
+  const rs = h('input', { type: 'range', min: '-180', max: '180', step: '1', 'aria-label': 'Rotasjon for de valgte (glidebryter)' });
+  rs.value = String(start);
+  if (!group && rots.size > 1) ri.placeholder = 'ulike';
+  if (!group && rots.size > 1) ri.value = '';
+  let orig = null;
+  rs.addEventListener('input', () => {
+    if (!orig) orig = JSON.parse(JSON.stringify(store.selected.filter((o) => !o.locked && !o.parent)));
+    ri.value = rs.value;
+    editor.setRotation(orig, +rs.value, group, true);
+  });
+  rs.addEventListener('change', () => { store.endGesture(true); orig = null; if (group) { rs.value = '0'; ri.value = '0'; } });
+  ri.disabled = rs.disabled = !(group ? free.length : each.length);
+  const rid = ri.id = 'f' + Math.random().toString(36).slice(2, 8);
+  box.append(seg, h('div.field', {}, h('label', { for: rid, text: group ? 'Roter gruppen (°)' : 'Rotasjon for alle (°)' }), h('div.rotrow', {}, ri, rs)),
+    h('small.hint', { text: group ? 'Hele utvalget dreies rundt midten, også linjer. Glidebryteren går tilbake til 0 når du slipper.' : 'Alle de valgte objektene får samme rotasjon (0 = rett mot skytteren). Linjer og låste objekter endres ikke.' }));
+  return box;
+}
+
+function multiProps(host, store, editor, items) {
+  // Oversikt: antall av hver type.
+  const counts = new Map();
+  for (const o of items) counts.set(o.type, (counts.get(o.type) || 0) + 1);
+  const summary = [...counts].map(([t, n]) => `${n} ${lowerName(CATALOG[t].name)}`).join(', ');
+  host.append(h('div.multi-head', {}, h('strong', { text: items.length + ' objekter valgt' }), h('small.muted', { text: summary })));
+  const locked = items.filter((o) => o.locked).length;
+  if (locked) host.append(h('p.notice', { text: `${locked} av dem er låst og flyttes eller roteres ikke.` }));
+  // Justering og fordeling som små ikoner.
+  host.append(h('div.field', {}, h('label', { text: 'Juster og fordel' }), h('div.icon-row', { role: 'group', 'aria-label': 'Juster og fordel' },
+    ...ALIGN.map(([k, l, svg], i) => h('button.icon-btn' + (i === 3 || i === 6 ? '.gap' : ''), { type: 'button', title: l, 'aria-label': l, disabled: (k.startsWith('dist') ? items.length < 3 : false) || null, html: `<svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true">${svg}</svg>`, onclick: () => editor.align(k) })))));
+  host.append(multiRotBox(store, editor, items, () => renderProps(host, store, editor)));
+  const shared = sharedProps(store, items);
+  if (shared.length) host.append(h('fieldset.box', {}, h('legend', { text: 'Felles egenskaper' }), ...shared,
+    h('small.hint', { text: 'Endringen gjelder alle de valgte objektene som har egenskapen.' })));
+  host.append(h('div.actions.sticky-actions', {},
+    h('button', { type: 'button', text: '⇋ Speilvend', onclick: () => editor.mirrorSelected() }),
     h('button', { type: 'button', text: '🔒 Lås/lås opp', onclick: () => editor.toggleLock() }), h('button', { type: 'button', text: '⧉ Dupliser', onclick: () => editor.duplicate() }),
     h('button.danger', { type: 'button', text: '🗑 Slett', onclick: () => editor.deleteSelected() })));
-  host.lastChild.classList.add('sticky-actions');
 }
 
 function shortcutHelp() {

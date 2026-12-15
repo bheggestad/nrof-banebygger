@@ -248,7 +248,9 @@ export function applyFacility(store, fac, opts = {}) {
 /** Samme som applyFacility, men direkte på et stage-objekt (brukes når en ny stage lages på en banemal). */
 export function facilityInto(s, fac, opts = {}) {
   const data = fac.data || {};
-  s.items = s.items.filter((o) => o.layer !== 'facility');
+  // Begrensningsskiltene finnes bare én av: kommer de med banemalen, erstatter de stagens egne.
+  const singles = new Set((data.items || []).filter((o) => CATALOG[o.type]?.single).map((o) => o.type));
+  s.items = s.items.filter((o) => o.layer !== 'facility' && !singles.has(o.type));
   const items = clone(data.items || []).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
   s.items.unshift(...items);
   if (opts.targets && data.targets?.length) addTargets(s, data.targets);
@@ -319,7 +321,7 @@ export async function saveFacilityFlow(ctx) {
       toast(`Banemalen «${row.name}» er lagret i banemalbiblioteket${withTargets.checked && nT ? ` med ${skiver(nT)}` : ''}.`);
     } catch (err) { toast(err.message, 'err', 6000); }
   } },
-  h('p.muted.small', { text: `Tar med alle voller og trekasser, objekter fra banemalen og objekter du har merket (${n} objekt), pluss banens bredde og dybde. Hindringer og annet utstyr tas ikke med.` }),
+  h('p.muted.small', { text: `Tar med alle voller og trekasser, venstre- og høyrebegrensning, objekter fra banemalen og objekter du har merket (${n} objekt), pluss banens bredde og dybde. Hindringer og annet utstyr tas ikke med.` }),
   form.el,
   h('label.check', {}, withTargets, ` Ta med skivene (${nT} mål og NS)${nT ? ' – den som bruker banemalen velger med eller uten skiver' : ' – stagen har ingen skiver'}`),
   h('div.field', {}, h('label', { for: 'facTarget', text: 'Lagre som' }), target),
@@ -328,10 +330,11 @@ export async function saveFacilityFlow(ctx) {
   body.querySelector('input')?.focus();
 }
 
-// Banen: voller, trekasser, objekter fra banemalen og det brukeren har valgt.
+// Banen: voller, trekasser, venstre- og høyrebegrensning (faste på banen), objekter fra banemalen og det brukeren har valgt.
 let SEL = new Set();
+const FIXED_TYPES = ['berm', 'holderTrack', 'left', 'right'];
 function factLayer(s) {
-  return s.items.filter((o) => o.layer === 'facility' || ['berm', 'holderTrack'].includes(o.type) || SEL.has(o.id));
+  return s.items.filter((o) => o.layer === 'facility' || FIXED_TYPES.includes(o.type) || SEL.has(o.id));
 }
 const isTarget = (o) => !!(CATALOG[o.type]?.scoring || CATALOG[o.type]?.noShoot);
 /** Skivene i stagen (mål og NS) som ikke allerede er en del av banen. */

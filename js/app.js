@@ -265,7 +265,10 @@ function placeInView(type) {
   if (viewMode === '3d' && view3d?.active) { const r = view3d.renderer.domElement.getBoundingClientRect(); p = view3d.groundPoint({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); }
   if (!p) p = plan.viewCenter();
   if (editor.snapOn) { const st = s.site.gridStep || 1; p = { x: Math.round(p.x / st) * st, y: Math.round(p.y / st) * st }; }
-  const taken = (q) => s.items.some((o) => !o.points && !o.parent && Math.hypot(o.x - q.x, o.y - q.y) < 1.2);
+  // Ledig plass også for følgeobjektet (popperen til Mikke Mus).
+  const comp = CATALOG[type]?.companion;
+  const near = (q) => s.items.some((o) => !o.points && !o.parent && Math.hypot(o.x - q.x, o.y - q.y) < 1.2);
+  const taken = (q) => near(q) || (comp && near({ x: q.x + comp.x, y: q.y + comp.y }));
   for (let k = 0; k < 60 && taken(p); k++) p = { x: p.x + 1.5, y: p.y + (k % 8 === 7 ? 1.5 : 0) };
   editor.setTool({ kind: 'select' });
   editor.placeAt(type, p);

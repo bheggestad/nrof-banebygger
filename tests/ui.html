@@ -54,6 +54,7 @@ try {
   // Klikk i paletten: objektet legges midt i skissen, ferdig valgt (2B)
   const svg = $('.plan2d'), r = svg.getBoundingClientRect();
   const pal = (name) => $$('.pal').find((b) => b.textContent.trim() === name);
+  const palV = () => $$('.pal').find((b) => b.querySelector('span')?.textContent.replace(/\u00ad/g, '').trim() === 'Venstrebegrensning');
   const st0 = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
   click(pal('Helfigur'));
   ok(await wait(() => $('#side .props-head')), 'klikk i paletten legger inn helfigur, egenskaper vises');
@@ -149,6 +150,8 @@ try {
   ok(!!$('dialog[open] .fac-filter') && !$('dialog[open] .fac-filter').hidden, 'banemalbiblioteket kan filtreres på skyteanlegg og bane');
   closeModal();
   await wait(() => !$('dialog[open]'));
+  // Venstre- og høyrebegrensning er faste på banen og følger med banemalen.
+  if (!st0.stage.items.some((o) => o.type === 'left')) { click(palV()); await sleep(60); }
   // Lagre som banemal (krever banemester/administrator): skyteanlegg og bane er påkrevd.
   click($('#saveFacBtn'));
   { const site = await wait(() => $('dialog[open] #facSite'));
@@ -376,6 +379,54 @@ try {
       ok(![...$$('#side .field > label')].some((l) => /^Navn \/ nummer|^Forklaring/.test(l.textContent)) && !$('#side').textContent.includes('Lukket figur'), 'trekasse: Navn, Forklaring og Lukket figur er skjult'); }
     else ok(true, 'trekasse: (ingen trekasse i denne stagen – testes etter banemal)'); }
 
+  // Flervalg (19J): ikoner for justering, rotasjon for alle eller som gruppe, felles egenskaper
+  { const mode0 = st0.stage.mode;
+    st0.mutate((s) => { s.mode = 'combined'; });
+    st0.clearSelection(); click(pal('Helfigur')); await sleep(40); click(pal('Helfigur')); await sleep(40);
+    const figs = () => st0.stage.items.filter((o) => o.type === 'full' && !o.locked && !o.parent);
+    const barrel = st0.stage.items.find((o) => o.type === 'barrel');
+    const ids = [...figs().map((o) => o.id), barrel.id];
+    st0.select(ids);
+    const icons = await wait(() => $$('#side .icon-row button'));
+    ok(icons?.length === 8 && icons[0].getAttribute('aria-label') === 'Juster venstre' && icons[0].querySelector('svg') && !btnText($('#side'), 'Juster venstre'), 'flervalg: justering og fordeling er små ikoner (med forklaring)', icons?.map((b) => b.title).join(', '));
+    ok($('#side .multi-head')?.textContent.includes(`${figs().length} helfigur`) && $('#side .multi-head').textContent.includes('1 plasttønne'), 'flervalg: viser hva som er valgt', $('#side .multi-head')?.textContent);
+    const shared = (label) => [...$$('#side .field')].find((f) => f.querySelector('label')?.textContent.startsWith(label))?.querySelector('select, input');
+    const fc = shared('Farge på figuren');
+    ok(!!fc && /\(\d+ av \d+\)/.test(fc.closest('.field').textContent), 'felles egenskaper: farge på figurene (gjelder bare figurene)', fc?.closest('.field').querySelector('label').textContent);
+    fc.value = 'green'; fc.dispatchEvent(new w.Event('change')); await sleep(80);
+    ok(figs().every((o) => o.color === 'green') && !st0.stage.items.find((o) => o.id === barrel.id).color, 'alle de valgte figurene ble grønne');
+    const ws = shared('Våpen');
+    ok(!!ws, 'felles egenskaper: våpen (kombinert øvelse)');
+    ws.value = 'pistol'; ws.dispatchEvent(new w.Event('change')); await sleep(100);
+    ok(figs().every((o) => o.weapon === 'pistol'), 'våpen satt til pistol på alle de valgte målene');
+    const ph = await wait(() => shared('Treff pistol'));
+    ok(!!ph, 'treffkrav for pistol vises for de valgte målene');
+    ok(!!shared('Farge – Plasttønne'), 'felles egenskaper: farge på tønna (per objekttype)');
+    // Ulike verdier vises som «— ulike —»
+    st0.mutate((s) => { delete s.items.find((o) => o.id === figs()[0].id).color; });
+    st0.select([...ids]); await sleep(100);
+    ok(shared('Farge på figuren')?.value === '*', 'ulike verdier vises som «— ulike —»', shared('Farge på figuren')?.value);
+    // Rotasjon: hver for seg
+    const rIn = $('#side .rotrow input[type=number]');
+    type(rIn, '30'); await sleep(100);
+    ok(ids.every((id) => Math.round(st0.stage.items.find((o) => o.id === id).rot) === 30), 'rotasjon for alle: hvert objekt får 30°', ids.map((id) => st0.stage.items.find((o) => o.id === id).rot).join(','));
+    // Som gruppe: avstandene beholdes, alle dreies 90° rundt midten
+    click(btnText($('#side'), 'Som gruppe'));
+    const rs = await wait(() => $('#side .rotrow input[type=range]'));
+    const P = () => ids.map((id) => st0.stage.items.find((o) => o.id === id));
+    const a0 = P().map((o) => ({ x: o.x, y: o.y, r: o.rot })), d0 = Math.hypot(a0[0].x - a0[1].x, a0[0].y - a0[1].y);
+    rs.focus(); rs.value = '45'; rs.dispatchEvent(new w.Event('input')); rs.value = '90'; rs.dispatchEvent(new w.Event('input')); rs.dispatchEvent(new w.Event('change')); rs.blur(); await sleep(100);
+    const a1 = P(), d1 = Math.hypot(a1[0].x - a1[1].x, a1[0].y - a1[1].y);
+    ok(Math.abs(d1 - d0) < 0.01 && a1.every((o, i) => Math.round((((o.rot - a0[i].r) % 360) + 540) % 360 - 180) === 90) && rs.value === '0', 'som gruppe: utvalget dreies 90° rundt midten (avstandene beholdes)', `${d0.toFixed(2)} → ${d1.toFixed(2)}, rot ${a1.map((o) => o.rot).join(',')}`);
+    click($('[data-act="undo"]')); await sleep(80);
+    ok(P().every((o, i) => Math.abs(o.x - a0[i].x) < 1e-6 && o.rot === a0[i].r), 'gruppedreiningen angres i ett steg');
+    // Juster venstre (ikon)
+    click(await wait(() => $('#side .icon-row button[aria-label="Juster venstre"]'))); await sleep(80);
+    const xs = P().map((o) => o.x);
+    ok(Math.max(...xs) - Math.min(...xs) < 0.01, 'ikonet «Juster venstre» virker', xs.join(','));
+    st0.mutate((s) => { s.mode = mode0; });
+    st0.clearSelection(); }
+
   // Skjul paletten og sidepanelet (13B)
   { const pw0 = $('#palette').getBoundingClientRect().width, cw0 = $('.center').getBoundingClientRect().width;
     click($('#palToggle')); click($('#sideToggle')); await sleep(120);
@@ -412,6 +463,12 @@ try {
   ok(await wait(() => (JSON.parse(w.localStorage.getItem('nrof-banebygger-draft-v1') || 'null')?.stage?.items || []).some((o) => o.layer === 'stage' && /^(full|half|third|quarter)$/.test(o.type))), 'ny stage fikk skivene fra banemalen');
   ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
   ok($('#side .fac-note')?.textContent.includes('Bygger på banemalen Testanlegg 7') && !btnText($('#side .lane'), 'Ingen voll'), 'Bane-boksen viser banemalen i stedet for banetypene (11B)', $('#side .lane')?.textContent.slice(0, 120));
+  { const L = st0.stage.items.filter((o) => o.type === 'left');
+    ok(L.length === 1 && L[0].layer === 'facility' && L[0].locked, 'venstrebegrensningen følger med banemalen (fast og låst)', JSON.stringify(L.map((o) => [o.layer, o.locked])));
+    const x0 = L[0]?.x;
+    click(palV()); await sleep(80);
+    ok(st0.stage.items.filter((o) => o.type === 'left').length === 1 && st0.stage.items.find((o) => o.type === 'left').x === x0 && $('#toast').textContent.includes('fast i banemalen'), 'fast venstrebegrensning flyttes ikke fra paletten (må låses opp)', $('#toast').textContent);
+    st0.clearSelection(); click($('#sideTabs [data-tab="stage"]')); }
   ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
   (await wait(() => $('dialog[open] form')))?.requestSubmit();

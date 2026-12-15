@@ -209,6 +209,27 @@ export class Plan2D {
       + `<text y="${fs * .35}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#6f5525">ØV</text>`;
   }
 
+  /**
+   * Mikke Mus sett ovenfra (samme oppbygging som 3D-modellen, nominelt 1,45 × 0,58 m): stativ med fire bein,
+   * lagerhus, armene ut til de to røde platene (−x), vektstangen til loddet som hviler på trestolpen (+x, mot popperen).
+   */
+  #mickeyTop(w, d) {
+    const p = this.px(1) * Math.min(1.45 / w, .58 / d), sw = (k) => Math.max(k, 1.4 * p);
+    let s = `<g transform="scale(${w / 1.45} ${d / .58})">`;
+    s += `<path d="M0 0L.58 .26M0 0L-.58 .26M0 0L.58 -.26M0 0L-.58 -.26" stroke="#8c9399" stroke-width="${sw(.045)}" stroke-linecap="round"/>`; // bein
+    for (const [x, y] of [[.58, .26], [-.58, .26], [.58, -.26], [-.58, -.26]]) s += `<rect x="${x - .035}" y="${y - .035}" width=".07" height=".07" fill="#7d8388"/>`;
+    s += `<rect x="-.08" y="-.08" width=".16" height=".16" fill="#b4b9be" stroke="#5f666c" stroke-width="${p}"/>`; // lagerhus
+    s += `<path d="M0 .15L.66 0" stroke="#8c9399" stroke-width="${sw(.032)}" stroke-linecap="round"/>`; // vektstang
+    s += `<rect x=".6" y="-.0225" width=".045" height=".045" fill="#c9a34a" stroke="#7c5f22" stroke-width="${p}"/>`; // trestolpe
+    s += `<rect x=".61" y="-.055" width=".11" height=".11" rx=".02" fill="#eeeeea" stroke="#777" stroke-width="${p}"/><rect x=".7" y="-.05" width=".02" height=".1" fill="#e36a27"/>`; // lodd
+    s += `<path d="M0 .15H-.5" stroke="#8c9399" stroke-width="${sw(.075)}"/><circle cy=".15" r=".085" fill="#b4b9be" stroke="#5f666c" stroke-width="${p}"/>`; // arm og nav
+    for (const [cx, y] of [[-.53, .2], [-.42, .15]]) s += `<rect x="${cx - .15}" y="${y - Math.max(.012, 2.5 * p) / 2}" width=".3" height="${Math.max(.012, 2.5 * p)}" rx="${p}" fill="#d22b30" stroke="#8f1d1d" stroke-width="${.8 * p}"/>`; // platene (på høykant)
+    return s + '</g>';
+  }
+
+  /** Mikke Mus: symbolet (som i paletten) når skissen er zoomet ut, tegningen ovenfra når den er zoomet inn. */
+  #iconZoom(o, w, d) { return o.type === 'mickey' && Math.max(w, d) < this.iconSize() * 2.4; }
+
   #coneTop(w) {
     const k = Math.max(1, this.px(14) / w), W = w * k, r = .055 * k;
     return `<rect x="${-W / 2}" y="${-W / 2}" width="${W}" height="${W}" rx="${W * .08}" fill="#1d1f21"/><rect x="${-W * .35}" y="${-W * .35}" width="${W * .7}" height="${W * .7}" rx="${W * .06}" fill="#303336"/><circle r="${r}" fill="#e4492b" stroke="#f3d21b" stroke-width="${r * .35}"/><circle r="${r * .45}" fill="none" stroke="#9b2c17" stroke-width="${r * .22}"/>`;
@@ -349,6 +370,7 @@ export class Plan2D {
     if (c.topView === 'car') body += this.#carTop(o, w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);
     else if (c.topView === 'grenade') body += this.#grenadeTop(o, w, d);
+    else if (o.type === 'mickey') { if (!this.#iconZoom(o, w, d)) body += this.#mickeyTop(w, d); }
     else if (board) body += this.#figureTop(s, o, board, w, d);
     else if (sil) {
       // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse (også såret soldat ovenfra).
@@ -373,7 +395,7 @@ export class Plan2D {
     const size = this.iconSize();
     if (o.type === 'text') {
       out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
-    } else if (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(sil && w >= size * .7)) {
+    } else if (this.#iconZoom(o, w, d) || (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(sil && w >= size * .7))) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
       const k = (o.parent ? 0.75 : 1) * size / 100;
       // Hele symbolet snur med objektet (rett opp = vender mot skytteren). Tiltet NS vises i tillegg skrått.
@@ -410,7 +432,7 @@ export class Plan2D {
       at = { x: m.x, y: m.y - size * 0.3 };
     } else {
       const ps = pose(s, o), { w, d } = dims(o);
-      const showIcon = !CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5;
+      const showIcon = this.#iconZoom(o, w, d) || (!CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5);
       const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
     }
