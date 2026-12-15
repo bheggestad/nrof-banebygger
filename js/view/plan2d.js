@@ -93,7 +93,13 @@ export class Plan2D {
     out.push(this.#guardLinks(s, sel));
     // Holdernumrene tegnes over målene, som numrene som står malt rett under figurene på trekassen.
     for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
-    for (const o of items) out.push(this.#labelSvg(s, o, sel.has(o.id)));
+    // Navnene: først de som står fast (linjer og navn som er dratt for hånd), så resten – som flyttes
+    // automatisk til en ledig plass når de ville ha overlappet et annet navn eller symbol.
+    const lbl = { placed: [], obstacles: this.#iconBoxes(s, items) };
+    this.autoLbl = new Map();
+    const fixed = (o) => !!(o.points || o.labelDx || o.labelDy || o.parent);
+    for (const o of items) if (fixed(o)) out.push(this.#labelSvg(s, o, sel.has(o.id), lbl));
+    for (const o of items) if (!fixed(o)) out.push(this.#labelSvg(s, o, sel.has(o.id), lbl));
     this.content.innerHTML = out.join('');
     this.#applyView();
   }
@@ -420,11 +426,27 @@ export class Plan2D {
     return s;
   }
 
+  /** Symbolene (ikonene) som navn ikke bør legges oppå: [minX, minY, maxX, maxY, id]. */
+  #iconBoxes(s, items) {
+    const size = this.iconSize(), r = size * 0.42, out = [];
+    for (const o of items) {
+      if (o.points || o.type === 'text') continue;
+      const { w, d } = dims(o);
+      if (!(this.#iconZoom(o, w, d) || (!CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5))) continue;
+      const p = pose(s, o);
+      out.push([p.x - r, p.y - r, p.x + r, p.y + r, o.id]);
+    }
+    return out;
+  }
+
   /** Navnet til et objekt. Kan dras for seg selv (labelDx/labelDy), også når objektet er låst. */
-  #labelSvg(s, o, selected) {
+  #labelSvg(s, o, selected, lbl = null) {
     if (!labelShown(s, o, selected)) return '';
     const size = this.iconSize();
     const fs = Math.max(size * 0.34, this.px(11)) * (s.view?.labelScale || 1);
+    const tw = Math.max(fs, String(o.label || '').length * fs * 0.58);
+    const box = (q) => [q.x - tw / 2 - fs * 0.1, q.y - fs * 0.98, q.x + tw / 2 + fs * 0.1, q.y + fs * 0.32];
+    const hit = (b, list, skip) => list.reduce((a, c) => (skip != null && c[4] === skip ? a : a + Math.max(0, Math.min(b[2], c[2]) - Math.max(b[0], c[0])) * Math.max(0, Math.min(b[3], c[3]) - Math.max(b[1], c[1]))), 0);
     let at;
     if (o.points) {
       // Linjer: midt på linjen, litt over.
@@ -435,8 +457,22 @@ export class Plan2D {
       const showIcon = this.#iconZoom(o, w, d) || (!CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5);
       const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
+      // Ledig plass: under (standard), over, til høyre, til venstre, eller litt lenger ned/opp.
+      if (lbl && !o.parent && !o.labelDx && !o.labelDy) {
+        const half = showIcon ? size * 0.5 : Math.max(w, d) / 2;
+        const cands = [at, { x: ps.x, y: ps.y - half - fs * 0.3 }, { x: ps.x + half + tw / 2 + fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x - half - tw / 2 - fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x, y: at.y + fs * 1.05 }, { x: ps.x, y: ps.y - half - fs * 1.35 }];
+        let best = at, bestCost = Infinity;
+        for (const [i, q] of cands.entries()) {
+          const b = box(q), cost = hit(b, lbl.placed) * 4 + hit(b, lbl.obstacles, o.id) + i * 1e-9;
+          if (cost < bestCost) { best = q; bestCost = cost; }
+          if (cost < 1e-9) break;
+        }
+        if (best !== at) this.autoLbl?.set(o.id, { dx: best.x - at.x, dy: best.y - at.y });
+        at = best;
+      }
     }
     at = { x: at.x + (o.labelDx || 0), y: at.y + (o.labelDy || 0) };
+    lbl?.placed.push(box(at));
     return `<text data-lbl="${esc(o.id)}" class="lbl ${selected ? 'sel' : ''}" x="${at.x}" y="${at.y}" font-size="${fs}" text-anchor="middle" stroke="#fff" stroke-width="${this.px(3)}" paint-order="stroke">${esc(o.label)}</text>`;
   }
 
@@ -632,7 +668,9 @@ export class Plan2D {
       if (o) {
         this.#capture(e);
         this.store.beginGesture();
-        this.g = { kind: 'label', id: lbl, start: this.toWorld(e), dx: o.labelDx || 0, dy: o.labelDy || 0 };
+        // Et navn som er flyttet automatisk, dras videre fra der det står (ikke fra standardplassen).
+        const auto = this.autoLbl?.get(lbl);
+        this.g = { kind: 'label', id: lbl, start: this.toWorld(e), dx: (o.labelDx || 0) + (auto?.dx || 0), dy: (o.labelDy || 0) + (auto?.dy || 0) };
       }
       return;
     }

@@ -299,8 +299,37 @@ try {
     ok(await wait(() => $('#toast').textContent.includes('Lagret: Ola Nordmann')), 'store knapper: resultatet lagres', $('#toast').textContent); }
   click(btnText($('#page-match'), 'Tabell'));
   ok(await wait(() => $('#page-match .score-layout') && w.localStorage.getItem('nrof-score-view') === 'table'), 'tilbake til tabellen (valget huskes)');
+  // Uten nett (1A): resultatet legges i køen på enheten og sendes når nettet er tilbake
+  { const apiObj = (await w.eval('import(new URL("js/data/api.js", document.baseURI).href)')).api;
+    apiObj.saveEntry = async () => { const e = new Error('Failed to fetch'); e.network = true; throw e; };
+    const kari = () => $$('#page-match .comp').find((b) => b.textContent.includes('Kari'));
+    click(await wait(kari));
+    type(await wait(() => $('#page-match .entry input.time')), '31');
+    click(btnText($('#page-match'), 'Lagre og neste'));
+    ok(await wait(() => $('#toast').textContent.includes('Lagret på enheten: Kari')), 'uten nett: resultatet lagres på enheten', $('#toast').textContent);
+    ok(await wait(() => !$('#page-match .outbox-note').hidden && $('#page-match .outbox-note').textContent.includes('1 resultat er lagret på denne enheten') && !$('#page-match .outbox-note').textContent.includes('null')),'uten nett: meldingen viser hvor mange som venter', $('#page-match .outbox-note')?.textContent);
+    ok(kari()?.textContent.includes('⏳') && kari()?.classList.contains('done'), 'uten nett: skytteren er merket ⏳ (ført, ikke sendt)', kari()?.textContent);
+    ok(JSON.parse(w.localStorage.getItem('nrof-outbox-v1') || '[]').length === 1, 'køen ligger i nettleseren');
+    delete apiObj.saveEntry;
+    click(btnText($('#page-match .outbox-note'), 'Send nå'));
+    ok(await wait(() => $('#page-match .outbox-note').hidden && kari()?.textContent.includes('✓') && !kari()?.textContent.includes('⏳')), 'nettet tilbake: køen sendes, ⏳ blir ✓', kari()?.textContent);
+    ok(JSON.parse(w.localStorage.getItem('nrof-outbox-v1') || '[]').length === 0, 'køen er tom etterpå'); }
+  // Vis stagen (2A): brief, skisse og 3D for skytebaneleder
+  { const vb = $('#page-match .score-layout aside .view-stage');
+    ok(!!vb && vb.textContent.includes('Vis stagen'), 'skåringen har «👁 Vis stagen»');
+    if (vb) click(vb);
+    const sv = await wait(() => $('.stage-viewer'));
+    ok(!!sv && $$('.stage-viewer .sv-tab').map((b) => b.textContent).join(',') === 'Brief,Skisse,3D', 'visningen har fanene Brief, Skisse og 3D', $$('.stage-viewer .sv-tab').map((b) => b.textContent).join(','));
+    ok(!!$('.stage-viewer .sv-brief'), 'briefen vises først');
+    click($('.stage-viewer .sv-tab[data-tab="map"]'));
+    ok(await wait(() => $('.stage-viewer .sv-map svg')?.querySelectorAll('*').length > 20), 'skissen vises (SVG)');
+    click($('.stage-viewer .sv-tab[data-tab="3d"]'));
+    ok(await wait(() => $('.stage-viewer .sv-3d canvas'), 8000), '3D vises');
+    click($('.stage-viewer .sv-close'));
+    ok(await wait(() => !$('.stage-viewer') && !d.body.classList.contains('sv-open')), 'visningen lukkes'); }
   click(btnText($('#page-match'), 'Resultater'));
   ok(await wait(() => $('#page-match table.results')?.textContent.includes('Ola')), 'resultatliste viser skytter');
+  ok(['Skriv ut lista', 'Sammenlagt og alle klasser', 'Skåringsskjemaer', 'CSV'].every((t) => btnText($('#page-match'), t)), 'resultater: utskrift av lista, alle klasser, skåringsskjemaer og CSV (3B)');
   click($('#builderBtn'));
   ok(await wait(() => !$('#page-editor').hidden), 'tilbake til byggeren');
 
@@ -328,6 +357,13 @@ try {
     ls.value = 'show'; ls.dispatchEvent(new w.Event('change'));
     st0.clearSelection(); await sleep(80);
     ok(!!lbl(barrel) && st.items.find((o) => o.id === barrel.id).showLabel === true, '«Vis alltid» viser tønnas navn også når den ikke er valgt');
+    // Navn som ville ha kollidert, flyttes til en ledig plass (4A)
+    { const ids = []; st0.mutate((s2) => { for (let i = 0; i < 3; i++) { const o = { ...structuredClone(fig), id: 'kol' + i, x: fig.x + 0.15 * i, y: fig.y - 3, label: 'Kollisjon ' + i, labelDx: 0, labelDy: 0 }; s2.items.push(o); ids.push(o.id); } }, 'test');
+      await sleep(80);
+      const bb = ids.map((id) => $(`.plan2d text.lbl[data-lbl="${id}"]`)?.getBBox());
+      const over = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      ok(bb.every(Boolean) && !over(bb[0], bb[1]) && !over(bb[0], bb[2]) && !over(bb[1], bb[2]), 'navn som ville ha overlappet, flyttes fra hverandre (4A)', JSON.stringify(bb.map((b) => b && [b.x, b.y].map((v) => v.toFixed(2)))));
+      st0.mutate((s2) => { s2.items = s2.items.filter((o) => !ids.includes(o.id)); }, 'test'); await sleep(50); }
     // Visning ▾: Ingen / per type
     click($('#viewMenu > button'));
     const vm = await wait(() => $('#viewMenu.open .view-menu select'));

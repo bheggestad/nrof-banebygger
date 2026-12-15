@@ -13,6 +13,7 @@ import { scoreEntry, results } from '../core/scoring.js';
 import { uid } from '../core/geometry.js';
 import { scoreSheetHtml, doPrint } from './print.js';
 import { isMember, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
+import { outbox, isNetworkError, withTimeout } from '../data/outbox.js';
 
 // Klasse settes på stevnedagen, når man ser hvilke våpen skytteren har med. Tom til da.
 const CLASSES = ['T1', 'T2', 'Åpen'];
@@ -59,6 +60,7 @@ export async function syncStageToMatch(api, matchId, row, stage, slotId = null) 
 /** ctx (valgfritt): { buildStage(match, øvelse, nr), openStage(id) } – kobler stevnesiden til byggeren. */
 export async function renderMatches(host, api, ctx = {}) {
   const user = api.user;
+  outbox.start(api);
   host.replaceChildren(h('p.muted.pad', { text: 'Laster stevner …' }));
   let rows;
   try { [rows] = await Promise.all([api.listMatches(), api.memberNames?.()]); } catch (e) { host.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
@@ -83,6 +85,17 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   let m, entries, members = [], lib = [], facs = [];
   try { [m, entries, members, lib, facs] = await Promise.all([api.getMatch(id), api.entries(id), api.members().catch(() => []), api.listStages().catch(() => []), listBanemaler(api).catch(() => [])]); } catch (e) { toast(e.message, 'err'); return; }
   m.stages ||= []; m.competitors ||= []; m.organizers ||= [];
+  // Resultater som ligger i køen på enheten (ikke sendt ennå), vises som ført.
+  const keyOf = (e) => e.stage_id + '|' + e.competitor_id;
+  const mergePending = () => {
+    for (const p of outbox.forMatch(m.id)) {
+      entries = entries.filter((e) => keyOf(e) !== keyOf(p));
+      entries.push({ id: 'local-' + keyOf(p), ...p, pending: true });
+    }
+  };
+  mergePending();
+  /** ✓ = ført, ⏳ = ført, men ikke sendt ennå (ligger på enheten). */
+  const markOf = (stageId, cid) => { const e = entries.find((x) => x.stage_id === stageId && x.competitor_id === cid); return !e ? '' : e.pending ? ' ⏳' : ' ✓'; };
   const mine = m.created_by === user.id;
   // Bare arrangørene kan endre stevnet. Etter stevnet kan resten av klubben se det.
   const mayRun = can(user, 'run_matches') && isMember(m, user.id);
@@ -92,11 +105,40 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   const page = h('div.page-inner');
   host.replaceChildren(page);
 
+  // Melding om resultater som venter på nett. Oppdateres for seg selv (skåringen tegnes ikke på nytt).
+  const banner = h('div.outbox-note', { role: 'status', hidden: true });
+  const updBanner = () => {
+    const q = outbox.forMatch(m.id), bad = q.filter((x) => x.error);
+    banner.hidden = !q.length;
+    if (!q.length) { banner.replaceChildren(); return; }
+    const n = q.length === 1 ? '1 resultat' : q.length + ' resultater';
+    banner.replaceChildren(
+      h('span', { text: `⏳ ${n} er lagret på denne enheten og sendes automatisk når nettet er tilbake. De ligger trygt her så lenge du bruker samme nettleser.` }),
+      ...(bad.length ? [h('span.err', { text: ` ${bad.length} ble avvist av serveren: ${bad[0].error}` })] : []),
+      h('button', { type: 'button', text: outbox.isFlushing() ? 'Sender …' : 'Send nå', disabled: outbox.isFlushing(), onclick: async () => {
+        const sent = await outbox.flush(api);
+        if (outbox.count(m.id)) toast(sent.length ? `Sendt ${sent.length}. ${outbox.count(m.id)} venter fortsatt.` : 'Fortsatt ikke kontakt med serveren. Resultatene ligger trygt på enheten.', 'warn', 5000);
+        else toast('Alle resultatene er sendt.', 'ok');
+      } }));
+  };
+  const offOutbox = outbox.onChange(async () => {
+    if (!page.isConnected) { offOutbox(); return; }
+    updBanner();
+    // Når køen er sendt: hent de lagrede radene (med ekte id-er) i bakgrunnen. Skjemaet som er åpent, røres ikke.
+    const waiting = new Set(outbox.forMatch(m.id).map(keyOf));
+    if (!outbox.isFlushing() && entries.some((e) => e.pending && !waiting.has(keyOf(e)))) {
+      try { entries = await api.entries(m.id); mergePending(); } catch { /* prøves igjen neste gang */ }
+      // ⏳ → ✓ i skytterlista uten å tegne skjemaet på nytt.
+      for (const el of page.querySelectorAll('[data-mark]')) { const [s, c] = el.dataset.mark.split('|'); el.textContent = el.textContent.replace(/ [⏳✓]$/u, '') + markOf(s, c); }
+    }
+  });
+
   const saveMatch = async () => { try { const out = await api.saveMatch(m); m.updated_at = out.updated_at; } catch (e) { toast(e.message, 'err', 6000); } };
 
   const render = () => {
     page.replaceChildren(
       h('div.page-head', {}, h('button.link', { type: 'button', text: '← Alle stevner', onclick: () => renderMatches(host, api, ctx) }), h('h2', { text: m.name }), h('span.muted', { text: m.match_date || '' })),
+      banner,
       h('div.tabs', {}, ...[['setup', 'Oppsett'], ['score', 'Skåring'], ['results', 'Resultater']].map(([k, l]) => h('button.tab' + (tab === k ? '.on' : ''), { type: 'button', text: l, onclick: () => { tab = k; render(); } }))),
       tab === 'setup' ? setup() : tab === 'score' ? scoring() : resultsView());
   };
@@ -106,6 +148,9 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   const orderAt = (i) => stageOrder(m.competitors, i, m.stages.length, !!m.sameOrder);
   const named = (list) => list.filter((c) => String(c.name || '').trim());
   const stageName = (s, i) => s.title || `Øvelse ${i + 1}`;
+  /** Brief, skisse og 3D for skytebaneleder (fullskjerm, også på mobil). Bruker stevnets kopi av stagen. */
+  const viewStage = async (s) => { const i = m.stages.indexOf(s); const { openStageViewer } = await import('./stageview.js'); openStageViewer(s.stage, { title: `${i + 1}. ${stageName(s, i)}` }); };
+  const viewBtn = (s, text = '👁 Vis stagen') => (isPlanned(s) || !s.stage ? null : h('button.view-stage', { type: 'button', text, title: 'Brief, 2D-skisse og 3D – også på mobil og nettbrett', onclick: () => viewStage(s) }));
   /** Skåringsskjema for øvelse nr. i, med skytterne i øvelsens rekkefølge. */
   const sheetFor = (s, i) => {
     const extra = s.rso ? ['Skytebaneleder: ' + s.rso] : [];
@@ -161,6 +206,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       }
       const acts = h('div.actions.tight', {},
         planned && mayRun && can(user, 'create_stages') && ctx.buildStage ? h('button.primary', { type: 'button', text: '✏ Tegn i byggeren', title: 'Åpner «Ny stage» med navn, type og banemal fra øvelsen. Når du lagrer, kobles stagen til øvelsen.', onclick: () => ctx.buildStage(m, s, i + 1) }) : null,
+        viewBtn(s, '👁 Vis'),
         !planned && src && ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(src.id) }) : null,
         !planned && mayRun && src && src.revision > (s.sourceRevision || 0) ? h('button', { type: 'button', text: `Oppdater til versjon ${src.revision}`, title: 'Stagen er endret etter at den ble lagt inn i stevnet.', onclick: async () => {
           if (scored && !(await confirmBox('Det er ført skåring på denne øvelsen. Oppdatere kopien likevel? Målene kan ha endret seg.', 'Oppdater'))) return;
@@ -376,26 +422,33 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     if (scoreView() === 'big') return h('div', {}, viewSwitch(), bigScoring(stage, order, done));
     const ss = stageSelect(stage);
     const comps = h('div.comp-list', {}, ...order.map((c) => h('button.comp' + (state.compId === c.id ? '.on' : '') + (done.has(c.id) ? '.done' : ''), { type: 'button', onclick: () => { state.compId = c.id; render(); } },
-      h('span', { text: c.name || '(uten navn)' }), h('small', { text: [c.cls, c.squad].filter(Boolean).join(' · ') + (done.has(c.id) ? ' ✓' : '') }))));
+      h('span', { text: c.name || '(uten navn)' }), h('small', { 'data-mark': stage.id + '|' + c.id, text: [c.cls, c.squad].filter(Boolean).join(' · ') + markOf(stage.id, c.id) }))));
     const comp = m.competitors.find((c) => c.id === state.compId);
     return h('div', {}, viewSwitch(), h('div.score-layout', {},
-      h('aside', {}, h('div.field', {}, h('label', { text: 'Øvelse' }), ss), comps),
+      h('aside', {}, h('div.field', {}, h('label', { text: 'Øvelse' }), ss), viewBtn(stage), comps),
       comp ? entryForm(stage, comp, order) : h('p.muted.pad', { text: 'Velg en skytter.' })));
   };
 
   /** Lagrer resultatet og går til neste skytter i øvelsens rekkefølge. */
   const saveEntry = async (stage, comp, data, order) => {
     if (!data.dnf && !data.dq && !(data.time > 0)) { toast('Skriv inn tiden (eller merk som brutt/DQ).', 'warn'); return; }
-    try {
-      const saved = await api.saveEntry({ match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data });
-      entries = entries.filter((e) => e.id !== saved.id && !(e.stage_id === stage.id && e.competitor_id === comp.id));
-      entries.push(saved);
-      toast(`Lagret: ${comp.name}.`);
-      const i = order.findIndex((c) => c.id === comp.id);
-      state.compId = order[i + 1]?.id || null;
-      render();
-      if (scoreView() === 'big') host.scrollTo?.(0, 0);
-    } catch (e) { toast(e.message, 'err', 6000); }
+    // Uten nett (eller når serveren ikke svarer): resultatet legges i køen på enheten og sendes senere.
+    const row = { match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data: clone(data) };
+    let saved = null;
+    if (navigator.onLine !== false) {
+      try { saved = await withTimeout(api.saveEntry(row), 12000); }
+      catch (e) { if (!isNetworkError(e)) { toast(e.message, 'err', 6000); return; } }
+    }
+    if (saved) outbox.remove(row); // et eldre resultat i køen skal ikke overskrive dette
+    else { outbox.add(row); saved = { id: 'local-' + keyOf(row), ...row, pending: true }; }
+    entries = entries.filter((e) => e.id !== saved.id && !(e.stage_id === stage.id && e.competitor_id === comp.id));
+    entries.push(saved);
+    if (saved.pending) toast(`Lagret på enheten: ${comp.name}. Sendes når nettet er tilbake (${outbox.count(m.id)} venter).`, 'warn', 5000);
+    else toast(`Lagret: ${comp.name}.`);
+    const i = order.findIndex((c) => c.id === comp.id);
+    state.compId = order[i + 1]?.id || null;
+    render();
+    if (scoreView() === 'big') host.scrollTo?.(0, 0);
   };
 
   // ---------- Skåring med store knapper (mobil og nettbrett) ----------
@@ -403,11 +456,11 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     if (!order.some((c) => c.id === state.compId)) state.compId = (order.find((c) => !done.has(c.id)) || order[0])?.id || null;
     const idx = order.findIndex((c) => c.id === state.compId), comp = order[idx];
     const go = (d) => { const c = order[idx + d]; if (c) { state.compId = c.id; render(); } };
-    const pick = h('select.sb-pick', { 'aria-label': 'Skytter' }, ...order.map((c, i) => h('option', { value: c.id, text: `${i + 1}. ${c.name}${done.has(c.id) ? '  ✓' : ''}` })));
+    const pick = h('select.sb-pick', { 'aria-label': 'Skytter' }, ...order.map((c, i) => h('option', { value: c.id, 'data-mark': stage.id + '|' + c.id, text: `${i + 1}. ${c.name}${markOf(stage.id, c.id)}` })));
     pick.value = comp?.id || '';
     pick.addEventListener('change', () => { state.compId = pick.value; render(); });
     return h('div.sb', {},
-      h('div.field', {}, h('label', { text: 'Øvelse' }), stageSelect(stage)),
+      h('div.field', {}, h('label', { text: 'Øvelse' }), h('div.sb-stage', {}, stageSelect(stage), viewBtn(stage))),
       h('div.sb-nav', {},
         h('button.sb-arrow', { type: 'button', text: '◀', title: 'Forrige skytter', 'aria-label': 'Forrige skytter', disabled: idx <= 0, onclick: () => go(-1) }),
         pick,
@@ -557,7 +610,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       out,
       mayRun ? h('div.actions', {},
         h('button.primary', { type: 'button', text: 'Lagre og neste', onclick: () => saveEntry(stage, comp, data, order) }),
-        prev ? h('button.danger', { type: 'button', text: 'Slett resultat', onclick: async () => { if (await confirmBox('Slette resultatet?', 'Slett')) { try { await api.deleteEntry(prev.id); entries = entries.filter((e) => e.id !== prev.id); render(); } catch (e) { toast(e.message, 'err'); } } } }) : null) : null);
+        prev ? h('button.danger', { type: 'button', text: 'Slett resultat', onclick: async () => { if (await confirmBox('Slette resultatet?', 'Slett')) { try { if (prev.pending) outbox.remove(prev); else await api.deleteEntry(prev.id); entries = entries.filter((e) => e.id !== prev.id); render(); } catch (e) { toast(e.message, 'err'); } } } }) : null) : null);
   };
 
   // ---------- Resultater ----------
@@ -569,6 +622,19 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     const wrap = h('div');
     const csel = h('select', {}, ...classes.map((c) => h('option', { value: c, text: c })));
     const table = h('div');
+    // Plassering innenfor lista som vises (sammenlagt eller én klasse). «Brutt» regnes alltid mot hele feltet.
+    const tableFor = (cls) => {
+      const comps = cls === 'Alle' ? people : people.filter((c) => (c.cls || 'Uten klasse') === cls);
+      const res = results(stg, comps, ents);
+      const rowsHtml = res.map((r, i) => `<tr><td>${r.dq ? 'DQ' : r.complete ? i + 1 : '–'}</td><td>${esc(r.competitor.name)}</td><td>${esc(r.competitor.cls || '')}</td>${m.stages.map((s) => `<td>${r.per[s.id] == null ? '' : r.per[s.id].toFixed(2)}</td>`).join('')}<td><strong>${r.complete ? r.total.toFixed(2) : ''}</strong></td></tr>`).join('');
+      return { res, rowsHtml };
+    };
+    const head = `<tr><th>Pl.</th><th>Navn</th><th>Klasse</th>${m.stages.map((s, i) => `<th title="${esc(stageName(s, i))}">Ø${i + 1}</th>`).join('')}<th>Total</th></tr>`;
+    const sheet = (title, rowsHtml) => `<article class="sheet results-sheet"><header><h1>${esc(title)} – ${esc(m.name)}</h1><p>${esc(dmy(m.match_date) || m.match_date || '')}</p></header><table class="data results">${head}${rowsHtml}</table><p class="key">${m.stages.map((s, i) => `Ø${i + 1}: ${esc(stageName(s, i))}`).join(' · ')}</p><p class="key">Totaltid = tid + tidstillegg. Kortest totaltid vinner (6.3). Likhet avgjøres på tyngste øvelse (6.4). Brutt øvelse = dårligste tid på øvelsen + 5 s (6.2).</p></article>`;
+    const printAll = () => {
+      const cls = [...CLASSES, ...new Set(people.map((c) => c.cls || 'Uten klasse'))].filter((c, i, a) => a.indexOf(c) === i && people.some((p) => (p.cls || 'Uten klasse') === c));
+      doPrint(sheet('Resultater sammenlagt', tableFor('Alle').rowsHtml) + cls.map((c) => sheet('Resultater ' + c, tableFor(c).rowsHtml)).join(''));
+    };
     const draw = () => {
       const comps = csel.value === 'Alle' ? people : people.filter((c) => (c.cls || 'Uten klasse') === csel.value);
       const res = results(stg, comps, ents);
@@ -581,7 +647,9 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     draw();
     wrap.append(h('div.row', {}, h('div.field', {}, h('label', { text: 'Klasse' }), csel),
       h('div.actions', {},
-        h('button', { type: 'button', text: '🖨 Skriv ut', onclick: () => { const { head, rowsHtml } = draw(); doPrint(`<article class="sheet results-sheet"><header><h1>Resultater – ${esc(m.name)}</h1><p>${esc(m.match_date || '')} · ${esc(csel.value)}</p></header><table class="data results">${head}${rowsHtml}</table><p class="key">${m.stages.map((s, i) => `Ø${i + 1}: ${esc(stageName(s, i))}`).join(' · ')}</p><p class="key">Totaltid = tid + tidstillegg. Kortest totaltid vinner (6.3). Likhet avgjøres på tyngste øvelse (6.4).</p></article>`); } }),
+        h('button', { type: 'button', text: '🖨 Skriv ut lista', title: 'Lista som vises (sammenlagt eller valgt klasse)', onclick: () => { draw(); doPrint(sheet(csel.value === 'Alle' ? 'Resultater sammenlagt' : 'Resultater ' + csel.value, tableFor(csel.value).rowsHtml)); } }),
+        h('button', { type: 'button', text: '🖨 Sammenlagt og alle klasser', title: 'Én side sammenlagt og én side per klasse (T1, T2, Åpen), med plassering i klassen', onclick: printAll }),
+        h('button', { type: 'button', text: '🖨 Skåringsskjemaer', title: 'Ett skåringsskjema per øvelse, med skytterne i øvelsens rekkefølge', onclick: () => doPrint(m.stages.map(sheetFor).join('')) }),
         h('button', { type: 'button', text: '⬇ CSV', onclick: () => {
           const { res } = draw();
           const lines = [['Plass', 'Navn', 'Klasse', ...m.stages.map(stageName), 'Total'].join(';'), ...res.map((r, i) => [r.complete && !r.dq ? i + 1 : '', r.competitor.name, r.competitor.cls || '', ...m.stages.map((s) => (r.per[s.id] == null ? '' : r.per[s.id].toFixed(2).replace('.', ','))), r.complete ? r.total.toFixed(2).replace('.', ',') : ''].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';'))];
@@ -593,4 +661,5 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   };
 
   render();
+  updBanner();
 }

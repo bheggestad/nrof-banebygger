@@ -1,5 +1,6 @@
 // Appskall: innlogging, sider, verktøylinje, paneler, lagring og hurtigtaster.
 import { store } from './core/store.js';
+import { outbox } from './data/outbox.js';
 import { newStage, normalizeStage, serialize, FORMAT, LABEL_MODES, typeLabelOn, labelByDefault } from './core/stage.js';
 import { CATALOG, CATEGORIES } from './core/catalog.js';
 import { stageThumb } from './core/thumb.js';
@@ -49,6 +50,7 @@ function showApp() {
   $('#gate').hidden = true;
   $('#app').hidden = false;
   if (!started) { started = true; startEditor(); }
+  outbox.start(api); // resultater fra skåring uten nett sendes så snart det er kontakt
   updateUserUi();
 }
 
@@ -632,6 +634,15 @@ async function loadDemo(ask = true) {
 
 function showHelp() {
   const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
+    <h3>Kom i gang – fem steg</h3>
+    <ol class="steps">
+      <li><strong>Hent banemal:</strong> <em>📂 Hent ▾ → 🏗 Ny stage fra banemal</em>. Banen kommer med berm, trekasse og venstre-/høyrebegrensning ferdig på plass. (Ingen mal ennå? Bruk <em>＋ Ny stage</em>.)</li>
+      <li><strong>Legg inn mål:</strong> dra pappfigurer, stål og poppere fra paletten til venstre inn i skissen. Velg et mål for å stille farge, våpen og høyde i <em>Egenskaper</em> til høyre.</li>
+      <li><strong>Skriv briefen:</strong> i fanen <em>Stage / brief</em> fyller du inn navn, startposisjon, prosedyre og skuddantall. <em>Kontroll</em>-fanen sier fra om noe bryter med reglementet.</li>
+      <li><strong>Lagre:</strong> <em>💾 Lagre</em> (Ctrl+S). Første gang velger du om stagen skal ligge i klubbiblioteket eller i ditt private bibliotek.</li>
+      <li><strong>Skriv ut:</strong> <em>🖨 Skriv ut</em> gir A4-brief med skisse og skåringsskjema.</li>
+    </ol>
+    <h3>Litt mer om skissen</h3>
     <ol>
       <li><strong>＋ Ny</strong>: gi stagen navn, velg rifle/pistol/kombinert, størrelse og banetype (rett, L, hestesko) – eller start på en banemal. Alt kan endres under <em>Stage-fanen → Bane</em>.</li>
       <li><strong>Dra inn</strong> mål, NS, skilt og hindringer fra paletten. Mål som slippes på trekassen, settes i nærmeste blinkholder. NS sluppet på en pappfigur stiftes foran den – tilt, kryss og høyde stilles til høyre.</li>

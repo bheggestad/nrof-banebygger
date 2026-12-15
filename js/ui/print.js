@@ -29,7 +29,7 @@ const footer = (text = 'NROF Banebygger · Skytereglement 2026 del II nivå 3') 
 const isTask = (o) => o.type === 'transport' || o.type === 'ammo' || !!CATALOG[o.type]?.taskPoint;
 
 /** Forklaringer til skissen: notater, hva som utløser bevegelige mål, pålagte åpninger. */
-function legendHtml(stage) {
+export function legendHtml(stage) {
   const notes = stage.items.filter((o) => o.note && !isTask(o)).map((o) => `${o.label}: ${o.note}`);
   const moving = stage.items.filter((o) => CATALOG[o.type]?.moving && o.link).map((o) => `${o.label} utløses av ${stage.items.find((x) => x.id === o.link)?.label || '?'}`);
   const barr = stage.items.filter((o) => o.type === 'barricade' && o.openings?.length).map((o) => `${o.label}: pålagte åpninger ${o.openings.join(', ')}`);
