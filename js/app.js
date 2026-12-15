@@ -1,8 +1,10 @@
 // Appskall: innlogging, sider, verktøylinje, paneler, lagring og hurtigtaster.
 import { store } from './core/store.js';
-import { newStage, normalizeStage, serialize, FORMAT } from './core/stage.js';
+import { newStage, normalizeStage, serialize, FORMAT, LABEL_MODES, typeLabelOn, labelByDefault } from './core/stage.js';
+import { CATALOG, CATEGORIES } from './core/catalog.js';
+import { stageThumb } from './core/thumb.js';
 import { isLegacy, importLegacy } from './core/legacy.js';
-import { Editor } from './editor.js';
+import { Editor, lowerName } from './editor.js';
 import { Plan2D } from './view/plan2d.js';
 import { api } from './data/api.js';
 import { can } from './data/perms.js';
@@ -52,9 +54,10 @@ function showApp() {
 
 function updateUserUi() {
   const u = api.user;
-  $('#userBtn').textContent = '👤 ' + (u.full_name || u.email || 'Konto');
+  $('#userMenuBtn').textContent = '👤 ' + (u.full_name || u.email || 'Konto') + ' ▾';
   $('#adminBtn').hidden = !can(u, 'manage_users') && !can(u, 'invite_members');
-  $('#adminBtn').textContent = can(u, 'manage_users') ? '⚙ Admin' : '⚙ Medlemmer';
+  $('#adminBtn').textContent = can(u, 'manage_users') ? '⚙ Admin – medlemmer og tilganger …' : '⚙ Medlemmer …';
+  $('#logoutBtn').hidden = $('#logoutSep').hidden = api.mode !== 'supabase';
   const fac = $('#saveFacBtn');
   fac.disabled = !can(u, 'manage_facilities');
   fac.title = fac.disabled ? 'Krever rollen banemester eller administrator' : 'Lagre voller, trekasser og andre faste ting i banemalbiblioteket';
@@ -69,15 +72,18 @@ function startEditor() {
   plan = new Plan2D($('#v2d'), store, editor);
   editor.views = [plan];
   editor.onView3dMode = (m) => { $('#fpHelp').hidden = m !== 'shooter'; $$('[data-3d="shooter"]').forEach((b) => b.classList.toggle('on', m === 'shooter')); $$('[data-3d="labels"]').forEach((b) => b.classList.toggle('on', !!view3d?.labelsOn)); };
-  buildPalette($('#palette'), editor);
+  editor.reveal = (id) => plan.reveal(id);
+  buildPalette($('#palette'), editor, { place: placeInView });
   bindToolbar();
   bindMenus();
   bindKeys();
+  bindPanels();
 
   store.addEventListener('change', (e) => { if (!e.detail?.preview) scheduleSide(); updateTitle(); saveDraft(); });
   store.addEventListener('select', () => { if (store.selection.size && rightTab !== 'props') setRightTab('props'); else renderSide(); });
   store.addEventListener('saved', updateTitle);
-  editor.addEventListener('tool', updateToolUi);
+  editor.addEventListener('tool', () => { updateToolUi(); updateDrawBar(); });
+  editor.addEventListener('draw', updateDrawBar);
 
   // Gjenopprett utkast fra forrige økt.
   const draft = readDraft();
@@ -156,6 +162,7 @@ function updateTitle() {
   $('#docState').textContent = store.dirty ? '● ikke lagret' : d?.id ? 'lagret' : '';
   $('#docState').className = store.dirty ? 'dirty' : 'clean';
   $('#readOnly').hidden = !isReadOnly();
+  $('#saveInfo').textContent = !d?.id ? 'Ikke lagret i biblioteket ennå.' : (store.dirty ? '● Endringer er ikke lagret · ' : 'Lagret · ') + 'versjon ' + (d.revision || 1) + (isReadOnly() ? ' · kun visning – «Lagre» lager en kopi' : '');
   document.title = (store.dirty ? '● ' : '') + name + ' – ' + CONFIG.appName;
 }
 function isReadOnly() { const d = store.doc; return !!(d?.id && !can(api.user, 'edit', withMatchFlag(d))); }
@@ -202,9 +209,6 @@ function bindToolbar() {
     // I delt visning zoomer begge; i ren 3D bare 3D.
     zoomIn: () => { if (viewMode !== '3d') plan.zoom(1.25); if (view3d?.active) view3d.zoom(1.25); },
     zoomOut: () => { if (viewMode !== '3d') plan.zoom(0.8); if (view3d?.active) view3d.zoom(0.8); },
-    rotL: () => editor.rotateSelected(-15),
-    rotR: () => editor.rotateSelected(15),
-    del: () => editor.deleteSelected(),
   };
   $$('[data-act]').forEach((b) => b.addEventListener('click', () => act[b.dataset.act]?.()));
   const v3 = {
@@ -233,15 +237,116 @@ function updateToolUi() {
   const t = editor.tool.kind;
   $$('[data-act="select"]').forEach((b) => b.classList.toggle('on', t === 'select'));
   $$('[data-act="measure"]').forEach((b) => b.classList.toggle('on', t === 'measure'));
-  $$('[data-act="snap"]').forEach((b) => { b.classList.toggle('on', editor.snapOn); b.title = 'Snapping ' + (editor.snapOn ? 'på' : 'av') + ' (S). Hold Alt for å slå av midlertidig.'; });
+  $$('[data-act="snap"]').forEach((b) => { b.classList.toggle('on', editor.snapOn); b.textContent = '🧲 Snapping: ' + (editor.snapOn ? 'på' : 'av'); b.title = 'Snapping ' + (editor.snapOn ? 'på' : 'av') + ' (S). Hold Alt for å slå av midlertidig.'; });
   $('#views').dataset.tool = t;
+}
+
+/** Knapperad øverst i skissen mens en linje eller et område tegnes. */
+function updateDrawBar() {
+  const t = editor.tool, bar = $('#drawBar');
+  if (t.kind !== 'draw') { bar.hidden = true; bar.replaceChildren(); return; }
+  const c = CATALOG[t.type], n = t.points.length, min = t.closed ? 3 : 2;
+  bar.hidden = false;
+  bar.replaceChildren(
+    h('b', { text: `Tegner ${c.name} · ${n} ${n === 1 ? 'punkt' : 'punkter'}` }),
+    h('button.primary', { type: 'button', text: '✓ Fullfør', title: 'Fullfør (Enter eller dobbeltklikk)', disabled: n < min, onclick: () => editor.finishDrawing() }),
+    h('button', { type: 'button', text: '↶ Fjern siste punkt', title: 'Backspace', disabled: !n, onclick: () => editor.undoPoint() }),
+    h('button', { type: 'button', text: '✕ Avbryt', title: 'Esc', onclick: () => editor.cancelDraw() }),
+    h('span.muted', { text: n < min ? `Klikk i skissen for hvert hjørne (minst ${min}).` : 'Enter/dobbeltklikk fullfører · Backspace · Esc' }));
+}
+
+/**
+ * Klikk i paletten: objektet legges midt i det du ser, ferdig valgt, så du kan dra det på plass (som i den gamle).
+ * Står det allerede noe der, legges det nye litt til siden.
+ */
+function placeInView(type) {
+  const s = store.stage;
+  let p = null;
+  if (viewMode === '3d' && view3d?.active) { const r = view3d.renderer.domElement.getBoundingClientRect(); p = view3d.groundPoint({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); }
+  if (!p) p = plan.viewCenter();
+  if (editor.snapOn) { const st = s.site.gridStep || 1; p = { x: Math.round(p.x / st) * st, y: Math.round(p.y / st) * st }; }
+  const taken = (q) => s.items.some((o) => !o.points && !o.parent && Math.hypot(o.x - q.x, o.y - q.y) < 1.2);
+  for (let k = 0; k < 60 && taken(p); k++) p = { x: p.x + 1.5, y: p.y + (k % 8 === 7 ? 1.5 : 0) };
+  editor.setTool({ kind: 'select' });
+  editor.placeAt(type, p);
+  if (store.primary?.type === type) editor.statusText(`${CATALOG[type].name} er lagt midt i skissen. Dra det dit det skal stå.`);
+}
+
+// ---------- Visning ▾ (rutenett, navn i skissen, symbol- og tekststørrelse) ----------
+function renderViewMenu() {
+  const host = $('#viewMenu .menu-list'), s = store.stage;
+  const upd = (fn, key) => store.mutate(fn, key);
+  const grid = h('input', { type: 'checkbox', checked: s.site.showGrid });
+  grid.addEventListener('change', () => upd((st) => (st.site.showGrid = grid.checked)));
+  const step = h('input', { type: 'number', min: '0.25', max: '50', step: '0.25', value: s.site.gridStep, 'aria-label': 'Rutenett (m)' });
+  step.addEventListener('change', () => { const v = parseFloat(step.value.replace(',', '.')); if (Number.isFinite(v)) upd((st) => (st.site.gridStep = Math.max(0.25, Math.min(50, v)))); });
+  const mode = h('select', { 'aria-label': 'Navn i skissen' }, ...LABEL_MODES.map(([v, l]) => h('option', { value: v, text: l })));
+  mode.value = s.view.labels || 'auto';
+  // Nytt hovedvalg: valgene per type nullstilles (objektenes egne valg beholdes).
+  mode.addEventListener('change', () => { upd((st) => { if (mode.value === 'auto') delete st.view.labels; else st.view.labels = mode.value; delete st.view.labelTypes; }); renderTypeList(); });
+  const slider = (key, min, max, label) => {
+    const out = h('output', { text: Math.round(s.view[key] * 100) + ' %' });
+    const r = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: s.view[key], 'aria-label': label });
+    r.addEventListener('input', () => { out.textContent = Math.round(+r.value * 100) + ' %'; upd((st) => (st.view[key] = +r.value), 'view-' + key); });
+    return h('div.vm-field', {}, h('span', { text: label }), h('div.range-row', {}, r, out));
+  };
+  // Per objekttype: bare typene som finnes i stagen.
+  const types = h('div.vm-types');
+  const renderTypeList = () => {
+    const st = store.stage, present = new Set(st.items.filter((o) => o.label && o.type !== 'text').map((o) => o.type));
+    types.replaceChildren();
+    for (const [cat, title] of CATEGORIES) {
+      const ts = [...present].filter((t) => CATALOG[t]?.cat === cat);
+      if (!ts.length) continue;
+      types.append(h('div.vm-cat', { text: title }));
+      for (const t of ts) {
+        const cb = h('input', { type: 'checkbox', checked: typeLabelOn(st, t) });
+        cb.addEventListener('change', () => upd((x) => {
+          x.view.labelTypes ||= {};
+          // Lik standarden for hovedvalget: ingen egen overstyring.
+          const def = (x.view.labels || 'auto') === 'all' ? !(t === 'berm' || CATALOG[t]?.supports) : (x.view.labels || 'auto') === 'none' ? false : labelByDefault(t);
+          if (cb.checked === def) delete x.view.labelTypes[t]; else x.view.labelTypes[t] = cb.checked;
+          if (!Object.keys(x.view.labelTypes).length) delete x.view.labelTypes;
+        }));
+        types.append(h('label.check', {}, cb, ' ' + CATALOG[t].name));
+      }
+    }
+    if (!types.childElementCount) types.append(h('p.muted.small', { text: 'Ingen objekter med navn i stagen ennå.' }));
+  };
+  renderTypeList();
+  host.replaceChildren(
+    h('div.vm-row', {}, h('label.check', {}, grid, ' Rutenett'), h('label.vm-step', {}, step, ' m')),
+    h('div.vm-field', {}, h('span', { text: 'Navn i skissen' }), mode),
+    h('details.vm-details', {}, h('summary', { text: 'Velg per objekttype' }), types),
+    slider('symbolScale', 0.4, 3, 'Symbolstørrelse'),
+    slider('labelScale', 0.4, 3, 'Tekststørrelse'),
+    h('p.muted.small', { text: 'Gjelder også utskriften og lagres med stagen. Navnet til et enkelt objekt kan skjules eller vises i egenskapene, og dras i skissen for å flyttes.' }));
+}
+
+// ---------- Skjul paletten / sidepanelet (mer plass til skissen) ----------
+function bindPanels() {
+  const ed = $('#page-editor');
+  const apply = () => {
+    const hp = localStorage.getItem('nrof-hide-pal') === '1', hs = localStorage.getItem('nrof-hide-side') === '1';
+    ed.classList.toggle('hide-pal', hp); ed.classList.toggle('hide-side', hs);
+    const pt = $('#palToggle'), st = $('#sideToggle');
+    pt.textContent = hp ? '⟩' : '⟨'; pt.title = hp ? 'Vis paletten' : 'Skjul paletten'; pt.setAttribute('aria-label', pt.title);
+    st.textContent = hs ? '⟨' : '⟩'; st.title = hs ? 'Vis sidepanelet' : 'Skjul sidepanelet'; st.setAttribute('aria-label', st.title);
+  };
+  const flip = (k) => { localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); apply(); };
+  $('#palToggle').addEventListener('click', () => flip('nrof-hide-pal'));
+  $('#sideToggle').addEventListener('click', () => flip('nrof-hide-side'));
+  apply();
 }
 
 // ---------- Menyer ----------
 function bindMenus() {
   const on = (id, fn) => $(id).addEventListener('click', (e) => { closeMenus(); fn(e); });
   on('#newBtn', () => newStageFlow());
+  on('#newFacBtn', () => openLibrary(libCtx(), 'banemal'));
   on('#libBtn', () => openLibrary(libCtx()));
+  on('#libPrivBtn', () => openLibrary(libCtx(), 'private'));
+  on('#libArchBtn', () => openLibrary(libCtx(), 'archive'));
   on('#saveBtn', () => save());
   on('#saveAsBtn', () => saveAs());
   on('#saveFacBtn', () => saveFacilityFlow({ api, store }));
@@ -250,11 +355,20 @@ function bindMenus() {
   on('#printBtn', printFlow);
   on('#userBtn', () => openAccount(api));
   on('#adminBtn', async () => { const { openAdmin } = await import('./ui/admin.js'); openAdmin(api); });
+  on('#logoutBtn', () => api.signOut().then(() => location.reload()));
   on('#matchBtn', () => showPage('match'));
   on('#builderBtn', () => showPage('editor'));
   on('#helpBtn', showHelp);
-  $$('.menu > button').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); const m = b.parentElement; const open = !m.classList.contains('open'); closeMenus(); m.classList.toggle('open', open); }));
+  $$('.menu > button').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const m = b.parentElement, open = !m.classList.contains('open');
+    closeMenus();
+    if (open && m.id === 'viewMenu') renderViewMenu();
+    if (open && m.id === 'lagreMenu') updateTitle();
+    m.classList.toggle('open', open);
+  }));
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.menu.open')) closeMenus(); });
 }
 function closeMenus() { $$('.menu.open').forEach((m) => m.classList.remove('open')); }
 
@@ -263,6 +377,9 @@ async function showPage(p) {
   $('#page-match').hidden = p !== 'match';
   $('#builderBtn').classList.toggle('on', p === 'editor');
   $('#matchBtn').classList.toggle('on', p === 'match');
+  // Byggerens knapper (Hent, Lagre, Skriv ut og stagenavnet) vises ikke på Stevne-siden.
+  document.body.classList.toggle('on-match', p === 'match');
+  closeMenus();
   if (p === 'match') { const { renderMatches } = await import('./ui/match.js'); renderMatches($('#page-match'), api, matchCtx); }
   else { plan.render(); if (viewMode !== '2d') view3d?.setActive(true); loadMatches().then(() => rightTab === 'stage' && renderSide()); }
   if (p === 'match') view3d?.setActive(false);
@@ -406,7 +523,7 @@ async function save() {
   saving = true;
   try {
     const slot = d.match_slot || null;
-    const row = await api.saveStage({ id: d.id, baseRevision: d.revision, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility });
+    const row = await api.saveStage({ thumb: stageThumb(store.stage), id: d.id, baseRevision: d.revision, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility });
     store.markSaved(docOf(row));
     saveDraft();
     toast('Lagret (versjon ' + row.revision + ').' + (await syncMatch(row, slot)), 'ok', 5000);
@@ -434,7 +551,7 @@ async function saveAs(fromConflict = false) {
     if (!t) return;
     store.mutate((s) => (s.meta.title = t), 'title');
     try {
-      const row = await api.saveStage({ stage: serialize(store.stage), facilityId: validFacilityId(), matchId: inMatch, visibility: inMatch ? 'club' : where });
+      const row = await api.saveStage({ thumb: stageThumb(store.stage), stage: serialize(store.stage), facilityId: validFacilityId(), matchId: inMatch, visibility: inMatch ? 'club' : where });
       store.markSaved(docOf(row));
       saveDraft();
       m.close();

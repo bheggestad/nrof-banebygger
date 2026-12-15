@@ -1,8 +1,8 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
 import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, variantOf, fillOf } from '../core/catalog.js';
-import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes } from '../core/stage.js';
-import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds, closestOnSegment } from '../core/geometry.js';
+import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes, labelShown } from '../core/stage.js';
+import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds, closestOnSegment, pointAlong } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
 import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, fencePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
@@ -93,7 +93,7 @@ export class Plan2D {
     out.push(this.#guardLinks(s, sel));
     // Holdernumrene tegnes over målene, som numrene som står malt rett under figurene på trekassen.
     for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
-    for (const o of items) if (!o.points || o.type === 'transport') out.push(this.#labelSvg(s, o, sel.has(o.id)));
+    for (const o of items) out.push(this.#labelSvg(s, o, sel.has(o.id)));
     this.content.innerHTML = out.join('');
     this.#applyView();
   }
@@ -398,21 +398,35 @@ export class Plan2D {
     return s;
   }
 
+  /** Navnet til et objekt. Kan dras for seg selv (labelDx/labelDy), også når objektet er låst. */
   #labelSvg(s, o, selected) {
-    if (o.type === 'text' || (o.layer === 'facility' && o.type === 'berm')) return '';
+    if (!labelShown(s, o, selected)) return '';
     const size = this.iconSize();
     const fs = Math.max(size * 0.34, this.px(11)) * (s.view?.labelScale || 1);
     let at;
-    if (o.points) { const a = o.points[0]; at = { x: a.x, y: a.y - size * 0.45 }; if (o.type === 'transport') return ''; }
-    else {
+    if (o.points) {
+      // Linjer: midt på linjen, litt over.
+      const m = pointAlong(o.points, polylineLength(o.points, false) / 2);
+      at = { x: m.x, y: m.y - size * 0.3 };
+    } else {
       const ps = pose(s, o), { w, d } = dims(o);
       const showIcon = !CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5;
       const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
-      at = { x: at.x + (o.labelDx || 0), y: at.y + (o.labelDy || 0) };
     }
-    if (!o.label) return '';
+    at = { x: at.x + (o.labelDx || 0), y: at.y + (o.labelDy || 0) };
     return `<text data-lbl="${esc(o.id)}" class="lbl ${selected ? 'sel' : ''}" x="${at.x}" y="${at.y}" font-size="${fs}" text-anchor="middle" stroke="#fff" stroke-width="${this.px(3)}" paint-order="stroke">${esc(o.label)}</text>`;
+  }
+
+  /** Midten av det synlige området i skissen (banekoordinater). */
+  viewCenter() { return { x: this.view.cx, y: this.view.cy }; }
+  /** Viser objektet: flytter skissen dit hvis det ligger utenfor det som vises nå. */
+  reveal(id) {
+    const s = this.store.stage, o = this.store.item(id);
+    if (!o) return;
+    const c = center(s, o), { w, h } = this.size, m = 40 / this.view.scale;
+    const o0 = this.#origin(), x1 = o0.x + w / this.view.scale, y1 = o0.y + h / this.view.scale;
+    if (c.x < o0.x + m || c.x > x1 - m || c.y < o0.y + m || c.y > y1 - m) { this.view.cx = c.x; this.view.cy = c.y; this.render(); }
   }
 
   /** Utvalg, håndtak, snapmarkør, tegning og måling. Tegnes uten å bygge resten på nytt. */
@@ -592,7 +606,8 @@ export class Plan2D {
     if (lbl) {
       const o = this.store.item(lbl);
       this.store.select([lbl]);
-      if (o && !o.locked && !o.points) {
+      // Navnet kan flyttes for seg selv, også på låste objekter og linjer (objektet blir stående).
+      if (o) {
         this.#capture(e);
         this.store.beginGesture();
         this.g = { kind: 'label', id: lbl, start: this.toWorld(e), dx: o.labelDx || 0, dy: o.labelDy || 0 };

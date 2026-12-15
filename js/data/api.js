@@ -4,14 +4,17 @@ import { totals } from '../core/stage.js';
 import { effectivePerms } from './perms.js';
 import { canSeeStage } from '../core/matchaccess.js';
 
-export function summaryOf(stage) {
+export function summaryOf(stage, thumb = null) {
   const t = totals(stage);
-  return {
+  const out = {
     stageNo: stage.meta.stageNo || '', facility: stage.meta.facility || stage.facility?.name || '', range: stage.meta.range || '',
     description: (stage.meta.description || '').slice(0, 400), mode: stage.mode,
     minRifle: t.rifle, minPistol: t.pistol, minOptional: t.optional, minTotal: t.total, unresolved: t.unresolved.length,
     targets: Object.values(t.counts).reduce((a, b) => a + b, 0),
   };
+  // Miniskisse til biblioteket: bare tall (tegnes av appen), aldri SVG-kode fra databasen.
+  if (thumb) out.thumb = thumb;
+  return out;
 }
 
 /** Stager i et stevne følger stevnets regler og er aldri private. */
@@ -88,8 +91,8 @@ class SupabaseApi {
     return data;
   }
   async getStage(id) { const { data, error } = await this.sb.from('stages').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
-  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility }) {
-    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null };
+  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility, thumb }) {
+    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage, thumb), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null };
     if (!id) {
       const { data, error } = await this.sb.from('stages').insert({ ...row, visibility: visibilityOf(visibility, matchId), created_by: this.user.id, updated_by: this.user.id }).select().single();
       if (error) throw friendly(error);
@@ -182,9 +185,9 @@ class LocalApi {
     return this.#table(db, 'stages').filter((r) => canSeeStage(r, matches, this.user.id) && (r.visibility !== 'private' || r.created_by === this.user.id)).map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
   async getStage(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); if (!r) throw new Error('Finner ikke stagen.'); return r; }
-  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility }) {
+  async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility, thumb }) {
     const db = this.#db(), rows = this.#table(db, 'stages'), now = new Date().toISOString();
-    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null, updated_by: this.user.id, updated_at: now };
+    const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage, thumb), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null, updated_by: this.user.id, updated_at: now };
     let out;
     if (!id) { out = { id: this.#id(), ...row, visibility: visibilityOf(visibility, matchId), created_by: this.user.id, created_at: now, revision: 1, archived: false }; rows.push(out); }
     else {

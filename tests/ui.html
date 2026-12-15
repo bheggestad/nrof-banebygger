@@ -36,18 +36,35 @@ try {
   ok($('.brand').textContent.includes('Ulveklubbens banebygger'), 'øverst til venstre står «Ulveklubbens banebygger»');
   ok($$('.pal').length > 40, 'paletten har objekter: ' + $$('.pal').length);
 
-  // Plasser mål fra paletten
+  // Toppmenyen: «Hent» og «Lagre» som menyer, Skriv ut, Hjelp og brukermenyen med Admin (1B)
+  ok($('#hentMenu')?.textContent.includes('Hent') && $('#lagreMenu')?.textContent.includes('Lagre') && $('#userMenu #adminBtn') && !$('.menus > #adminBtn'), 'toppmenyen: Hent ▾, Lagre ▾, Skriv ut, Hjelp og brukermenyen med Admin');
+  ok([...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | ') === '＋ Ny stage … | 🏗 Ny stage fra banemal … | 📚 Fra klubbiblioteket … | 🔒 Fra mitt private bibliotek … | 🗄 Arkiv … | 📄 Importer fil (json) …', 'Hent-menyen', [...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | '));
+  ok([...$$('#lagreMenu .menu-list button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' | ') === 'Lagre Ctrl+S | Lagre som ny stage … | Lagre som banemal … | Eksporter fil (json)', 'Lagre-menyen', [...$$('#lagreMenu .menu-list button')].map((b) => b.textContent).join(' | '));
+  click($('#hentMenu > button'));
+  ok($('#hentMenu').classList.contains('open') && !$('#lagreMenu').classList.contains('open'), 'Hent-menyen åpnes');
+  click($('#lagreMenu > button'));
+  ok(!$('#hentMenu').classList.contains('open') && $('#lagreMenu').classList.contains('open') && /lagret/i.test($('#saveInfo').textContent), 'Lagre-menyen åpnes og viser lagringsstatus', $('#saveInfo').textContent);
+  click(d.body);
+  ok(!$('.menu.open'), 'klikk utenfor lukker menyen');
+  // Verktøylinja med tekst; ⟲ ⟳ 🗑 er fjernet (10C)
+  ok(!$('[data-act="rotL"]') && !$('[data-act="rotR"]') && !$('[data-act="del"]') && $('[data-act="undo"]').textContent.includes('Angre') && $('[data-act="measure"]').textContent.includes('Målebånd') && /Snapping: (på|av)/.test($('[data-act="snap"]').textContent), 'verktøylinja har tekst, og ⟲ ⟳ 🗑 er fjernet');
+  ok($('[data-3d="labels"]').textContent.includes('Navn') && $('[data-3d="shot"]').textContent.includes('Bilde'), '3D-knappene 🏷 og 📷 har tekst');
+  ok($$('.pal span').some((s) => s.textContent === 'Venstre­begrensning'), 'palettnavn deles riktig («Venstre-begrensning»)');
+
+  // Klikk i paletten: objektet legges midt i skissen, ferdig valgt (2B)
   const svg = $('.plan2d'), r = svg.getBoundingClientRect();
   const pal = (name) => $$('.pal').find((b) => b.textContent.trim() === name);
+  const st0 = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
   click(pal('Helfigur'));
-  ptr(svg, 'pointerdown', r.left + r.width / 2, r.top + r.height / 2); ptr(svg, 'pointerup', r.left + r.width / 2, r.top + r.height / 2);
-  ok(await wait(() => $('#side .props-head')), 'plassert helfigur, egenskaper vises');
+  ok(await wait(() => $('#side .props-head')), 'klikk i paletten legger inn helfigur, egenskaper vises');
+  ok(st0.primary?.type === 'full' && st0.stage.items.length === 1, 'helfiguren er lagt inn og valgt');
   ok($('#side').textContent.includes('Våpen og treffkrav'), 'egenskaper viser treffkrav');
-
-  // Annen oppgave: plasser fra paletten, egenskaper viser tidstillegg
+  ok($('#side .sticky-actions') && getComputedStyle($('#side .sticky-actions')).position === 'sticky', 'knappene for valgt objekt står fast nederst (3C)');
+  ok([...$$('#side details.box > summary')].some((s) => s.textContent.includes('høyde over bakken')) && ![...$$('#side fieldset')].some((f) => f.textContent.includes('Høyde over bakken')), '«Høyde over bakken» ligger under «Fysiske mål» (16)');
+  // Annen oppgave: klikk i paletten, egenskaper viser tidstillegg. Legges ved siden av helfiguren.
   { const b = $$('.pal').find((x) => x.querySelector('span')?.textContent === 'Annen oppgave'); b.closest('details').open = true; click(b); }
-  ptr(svg, 'pointerdown', r.left + 220, r.top + 220); ptr(svg, 'pointerup', r.left + 220, r.top + 220);
-  ok(await wait(() => $('#side .props-head')?.textContent.includes('Annen oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'oppgave plassert fra paletten, med tidstillegg');
+  ok(await wait(() => $('#side .props-head')?.textContent.includes('Annen oppgave') && $('#side').textContent.includes('Tidstillegg hvis ikke utført')), 'oppgave lagt inn fra paletten, med tidstillegg');
+  { const [a, b] = st0.stage.items; ok(Math.hypot(a.x - b.x, a.y - b.y) >= 0.5, 'nytt objekt legges ikke oppå et som står midt i skissen', `${a.x},${a.y} / ${b.x},${b.y}`); }
   // Dra fra paletten inn i skissen med pekerhendelser (ikke nettleserens dra-og-slipp, som kan være sperret)
   { const st = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
     const n0 = st.stage.items.length, b = pal('Helfigur'), br = b.getBoundingClientRect();
@@ -70,11 +87,16 @@ try {
 
   ok(['M72', 'Drone', 'Rifle', 'Pistol'].every((n) => $$('.pal').some((b) => b.querySelector('span')?.textContent === n && b.closest('details').open)), 'M72, drone, rifle og pistol finnes i paletten (gruppen er åpen)');
 
-  // Tegn AO
+  // Tegn AO: knapperad øverst i skissen mens du tegner (7B)
   click(pal('AO (operasjonsområde)') || $$('.pal').find((b) => b.textContent.includes('AO')));
-  for (const [x, y] of [[300, 600], [500, 600], [500, 700]]) { ptr(svg, 'pointerdown', r.left + x, r.top + y); ptr(svg, 'pointerup', r.left + x, r.top + y); }
-  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  ok(await wait(() => $('#status').textContent.includes('lagt inn')), 'AO tegnet med klikk + Enter', $('#status').textContent);
+  ok(await wait(() => !$('#drawBar').hidden && $('#drawBar').textContent.includes('0 punkter')), 'knapperaden vises når du begynner å tegne', $('#drawBar').textContent);
+  for (const [x, y] of [[300, 600], [500, 600], [500, 700], [300, 700]]) { ptr(svg, 'pointerdown', r.left + x, r.top + y); ptr(svg, 'pointerup', r.left + x, r.top + y); }
+  ok($('#drawBar').textContent.includes('Tegner AO') && $('#drawBar').textContent.includes('4 punkter') && !btnText($('#drawBar'), 'Fullfør').disabled, 'knapperaden: «Tegner AO – 4 punkter» med Fullfør', $('#drawBar').textContent);
+  ok($('#status').textContent.startsWith('Tegner AO'), 'statuslinja skriver «AO» med store bokstaver', $('#status').textContent.slice(0, 40));
+  click(btnText($('#drawBar'), 'Fjern siste punkt'));
+  ok($('#drawBar').textContent.includes('3 punkter'), '«Fjern siste punkt» virker', $('#drawBar').textContent);
+  click(btnText($('#drawBar'), 'Fullfør'));
+  ok(await wait(() => $('#status').textContent.includes('lagt inn') && $('#drawBar').hidden), 'AO tegnet og fullført med knappen, knapperaden er borte', $('#status').textContent);
 
   // Angre / gjør om via tastatur
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
@@ -106,6 +128,11 @@ try {
   // Bibliotek
   click($('#libBtn'));
   ok(await wait(() => $$('dialog[open] .lib-card').length >= 1), 'biblioteket viser lagret stage');
+  ok(!!$('dialog[open] .lib-card .lib-thumb svg polygon'), 'bibliotekkortet har en miniskisse av stagen (9C)');
+  ok(['Øvelsestype', 'Skyteanlegg', 'Bane', 'Sortering'].every((t) => [...$$('dialog[open] .fac-filter .lib-f span')].some((s) => s.textContent === t && !s.closest('[hidden]'))), 'biblioteket kan filtreres på øvelsestype, skyteanlegg og bane, og sorteres');
+  { const ms = $('dialog[open] select[aria-label="Øvelsestype"]'); ms.value = 'pistol'; ms.dispatchEvent(new w.Event('change'));
+    ok(await wait(() => !$('dialog[open] .lib-card') && $('dialog[open] .lib-list').textContent.includes('Ingen treff')), 'filter på øvelsestype (pistol) skjuler riflestagen');
+    ms.value = ''; ms.dispatchEvent(new w.Event('change')); await wait(() => $('dialog[open] .lib-card')); }
   { const card = $$('dialog[open] .lib-card')[0]; const b = btnText(card, 'Bytt eier');
     ok(!!b, 'administrator har «Bytt eier» på stagene i klubbiblioteket');
     if (b) { click(b); const sel = await wait(() => $$('dialog[open]').pop()?.querySelector('#ownerSel')); ok(!!sel && sel.options.length >= 1 && sel.value, '«Bytt eier» viser medlemmene, med nåværende eier valgt', sel?.options[0]?.text); click($$('dialog[open]').pop().querySelector('header button')); } }
@@ -113,8 +140,6 @@ try {
   click(btnText($('dialog[open]'), 'Dupliser'));
   ok(await wait(() => $('#docTitle').textContent.includes('(kopi)')), 'dupliser åpner kopi');
 
-  // Fil-menyen
-  ok([...$$('.menu-list button')].map((b) => b.textContent).join(' | ') === 'Lagre som ny stage i klubbibliotek … | Lagre som banemal … | Eksporter fil (json) | Importer fil (json) …', 'Fil-menyen har de fire valgene', [...$$('.menu-list button')].map((b) => b.textContent).join(' | '));
   ok(!d.body.textContent.match(/anleggsmal/i), 'ordet «anleggsmal» brukes ikke');
   // Banemalbiblioteket: den innebygde Ulven 11B vises så lenge klubben ikke har egne banemaler.
   click($('#libBtn'));
@@ -200,6 +225,7 @@ try {
 
   // Stevne
   click($('#matchBtn'));
+  ok(await wait(() => getComputedStyle($('#hentMenu')).display === 'none' && getComputedStyle($('#lagreMenu')).display === 'none' && getComputedStyle($('#printBtn')).display === 'none' && getComputedStyle($('.doc')).visibility === 'hidden') && getComputedStyle($('#userMenu')).display !== 'none', 'Stevne-siden viser ikke byggerens knapper (14B)');
   click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));
   ok(await wait(() => $('#page-match .match-setup')), 'nytt stevne – oppsett');
   click(btnText($('#page-match'), 'fra biblioteket'));
@@ -251,6 +277,25 @@ try {
   ok($('#page-match .score-sum').textContent.includes('25.50') || $('#page-match .score-sum').textContent.includes('25,50'), 'totaltid beregnes', $('#page-match .score-sum').textContent);
   click(btnText($('#page-match'), 'Lagre og neste'));
   ok(await wait(() => $('#page-match .comp.done')), 'resultat lagret');
+  // Skåring med store knapper (mobil/nettbrett) – samme data som tabellen (21C)
+  click(btnText($('#page-match'), 'Store knapper'));
+  ok(await wait(() => $('#page-match .sb-entry')), 'skåring med store knapper vises');
+  { const sel = $('#page-match .sb-pick');
+    ok(!!sel && $$('#page-match .sb-arrow').length === 2, 'store knapper: forrige/neste skytter og liste over skytterne');
+    sel.value = [...sel.options].find((o) => o.text.includes('Ola')).value; sel.dispatchEvent(new w.Event('change'));
+    await wait(() => $('#page-match .sb-head h3')?.textContent === 'Ola Nordmann');
+    ok($('#page-match .sb-time')?.value === '25,5', 'store knapper: viser resultatet som er ført i tabellen', $('#page-match .sb-time')?.value);
+    const plus = $('#page-match .sb-t .stepper button[aria-label$="A pluss én"]');
+    const outA = plus?.parentElement.querySelector('output'), a0 = +outA?.textContent;
+    click(plus);
+    ok(+outA?.textContent === a0 + 1, 'store knapper: + legger til et A-treff', a0 + ' → ' + outA?.textContent);
+    const t = $('#page-match .sb-time'); type(t, '30');
+    ok(/30\.00/.test($('#page-match .sb-sum').textContent), 'store knapper: tid og totaltid regnes ut', $('#page-match .sb-sum').textContent);
+    ok(getComputedStyle($('#page-match .sb-bottom')).position === 'sticky' && btnText($('#page-match .sb-bottom'), 'Lagre og neste'), 'store knapper: sum og «Lagre og neste» står fast nederst');
+    click(btnText($('#page-match .sb-bottom'), 'Lagre og neste'));
+    ok(await wait(() => $('#toast').textContent.includes('Lagret: Ola Nordmann')), 'store knapper: resultatet lagres', $('#toast').textContent); }
+  click(btnText($('#page-match'), 'Tabell'));
+  ok(await wait(() => $('#page-match .score-layout') && w.localStorage.getItem('nrof-score-view') === 'table'), 'tilbake til tabellen (valget huskes)');
   click(btnText($('#page-match'), 'Resultater'));
   ok(await wait(() => $('#page-match table.results')?.textContent.includes('Ola')), 'resultatliste viser skytter');
   click($('#builderBtn'));
@@ -258,16 +303,87 @@ try {
 
   // Bil: velg modell i egenskapene
   click(pal('Bil'));
-  ptr(svg, 'pointerdown', r.left + 640, r.top + 300); ptr(svg, 'pointerup', r.left + 640, r.top + 300);
   const modelSel = await wait(() => [...$$('#side select')].find((x) => [...x.options].some((o) => o.value === 'volvo240')));
   ok(!!modelSel && modelSel.value === 'amarok', 'bil har modellvalg (Amarok som standard)');
   if (modelSel) { modelSel.value = 'gwagen'; modelSel.dispatchEvent(new w.Event('change', { bubbles: true })); }
   ok(await wait(() => $('#side .props-head').innerHTML.includes('#8c9a58') && $('.plan2d').innerHTML.includes('#6a744b')), 'G-Wagen valgt: ikon og 2D-tegning med kalesje');
   // Tønne: hvit eller blå
   click(pal('Plasttønne (200 l)'));
-  ptr(svg, 'pointerdown', r.left + 760, r.top + 300); ptr(svg, 'pointerup', r.left + 760, r.top + 300);
   click(await wait(() => btnText($('#side'), 'Hvit')));
   ok(await wait(() => $('#side .props-head').innerHTML.includes('#f1f2ee')), 'tønna kan gjøres hvit');
+
+  // Navn i skissen (6C + egne ønsker): standard bare mål, NS og skilt; per type og per objekt; flytt navnet
+  { const st = st0.stage, barrel = st0.primary, fig = st.items.find((o) => o.type === 'full');
+    const lbl = (o) => $(`.plan2d text.lbl[data-lbl="${o.id}"]`);
+    st0.clearSelection(); await sleep(80);
+    ok(!lbl(barrel) && !!lbl(fig), 'standard: navn på mål, ikke på tønna', `tønne ${!!lbl(barrel)} · figur ${!!lbl(fig)}`);
+    st0.select([barrel.id]); await sleep(80);
+    ok(!!lbl(barrel), 'tønna viser navnet når den er valgt');
+    // Per objekt: vis alltid
+    const ls = await wait(() => [...$$('#side .field')].find((f) => f.querySelector('label')?.textContent === 'Navn i skissen')?.querySelector('select'));
+    ok(!!ls && ls.options[0].text.includes('skjult'), 'egenskapene: «Navn i skissen» (som for typen / vis alltid / skjul)', ls?.options[0].text);
+    ls.value = 'show'; ls.dispatchEvent(new w.Event('change'));
+    st0.clearSelection(); await sleep(80);
+    ok(!!lbl(barrel) && st.items.find((o) => o.id === barrel.id).showLabel === true, '«Vis alltid» viser tønnas navn også når den ikke er valgt');
+    // Visning ▾: Ingen / per type
+    click($('#viewMenu > button'));
+    const vm = await wait(() => $('#viewMenu.open .view-menu select'));
+    ok(!!vm && [...vm.options].map((o) => o.text).join(',') === 'Mål, NS og skilt,Alle objekter,Ingen', 'Visning ▾: navn i skissen (mål, NS og skilt / alle / ingen)');
+    ok(!!$('#viewMenu .view-menu input[type=range][aria-label="Tekststørrelse"]') && !!$('#viewMenu .view-menu input[type=range][aria-label="Symbolstørrelse"]') && $('#viewMenu .view-menu').textContent.includes('Rutenett'), 'Visning ▾: rutenett, symbol- og tekststørrelse');
+    vm.value = 'none'; vm.dispatchEvent(new w.Event('change')); await sleep(80);
+    ok(!lbl(fig) && !!lbl(barrel), '«Ingen» skjuler navnene, men objektets eget «vis alltid» gjelder');
+    vm.value = 'auto'; vm.dispatchEvent(new w.Event('change')); await sleep(80);
+    const cb = [...$$('#viewMenu .vm-types label')].find((l) => l.textContent.trim() === 'Helfigur')?.querySelector('input');
+    ok(!!cb && cb.checked, 'per objekttype: helfigur er på');
+    cb.checked = false; cb.dispatchEvent(new w.Event('change')); await sleep(80);
+    ok(!lbl(fig) && st0.stage.view.labelTypes?.full === false, 'per objekttype: navnene på helfigurene kan skrus av');
+    cb.checked = true; cb.dispatchEvent(new w.Event('change')); await sleep(80);
+    ok(!!lbl(fig) && !st0.stage.view.labelTypes, 'og på igjen (ingen overstyring igjen)');
+    const ts = $('#viewMenu input[aria-label="Tekststørrelse"]'); ts.value = '1.5'; ts.dispatchEvent(new w.Event('input')); await sleep(80);
+    ok(st0.stage.view.labelScale === 1.5, 'tekststørrelsen kan justeres i Visning ▾');
+    click(d.body);
+    // Flytt navnet uavhengig av objektet – også når objektet er låst
+    st0.select([fig.id]); await sleep(60);
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'l', bubbles: true })); await sleep(60);
+    const f0 = st0.stage.items.find((o) => o.id === fig.id), x0 = f0.x, t = lbl(fig), tr = t.getBoundingClientRect();
+    ptr(t, 'pointerdown', tr.left + tr.width / 2, tr.top + tr.height / 2);
+    ptr(svg, 'pointermove', tr.left + tr.width / 2 + 40, tr.top + tr.height / 2 + 30); ptr(svg, 'pointerup', tr.left + tr.width / 2 + 40, tr.top + tr.height / 2 + 30);
+    const f1 = st0.stage.items.find((o) => o.id === fig.id);
+    ok(f1.locked && f1.x === x0 && f1.labelDx > 0.1 && f1.labelDy > 0.1, 'navnet kan dras for seg selv, også på et låst objekt (objektet står stille)', `låst ${f1.locked} x ${x0}→${f1.x} navn ${f1.labelDx},${f1.labelDy}`);
+    ok(!!(await wait(() => btnText($('#side'), 'Flytt navnet tilbake'))), '«Flytt navnet tilbake» finnes etter at navnet er flyttet');
+    click(btnText($('#side'), 'Flytt navnet tilbake')); await sleep(60);
+    ok(!st0.stage.items.find((o) => o.id === fig.id).labelDx, 'navnet er flyttet tilbake');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'l', bubbles: true })); await sleep(60); }
+
+  // Objektliste i Egenskaper når ingenting er valgt (5B)
+  st0.clearSelection();
+  click($('#sideTabs [data-tab="props"]'));
+  { const row = await wait(() => $$('#side .obj-row').find((b) => b.textContent.includes('Plasttønne')));
+    ok(!!row && $$('#side .obj-list h4').length >= 2, 'objektlista vises når ingenting er valgt, gruppert', $$('#side .obj-list h4').map((x) => x.textContent).join(', '));
+    click(row);
+    ok(await wait(() => st0.primary?.type === 'barrel' || st0.primary?.type?.includes('barrel') || $('#side .props-head')?.textContent.includes('Plasttønne')), 'klikk i objektlista velger objektet'); }
+
+  // Visning er flyttet ut av Stage-fanen, og magasinteksten står i Magasiner-boksen (12B, 17)
+  click($('#sideTabs [data-tab="stage"]'));
+  { await wait(() => $('#side fieldset'));
+    const mag = [...$$('#side fieldset')].find((f) => f.querySelector('legend')?.textContent.startsWith('Magasiner'));
+    ok(!!mag && mag.textContent.includes('Magasinbytte / begrensninger') && ![...$$('#side fieldset')].find((f) => f.querySelector('legend')?.textContent.startsWith('Beskrivelse'))?.textContent.includes('Magasinbytte'), '«Magasinbytte / begrensninger» står i Magasiner-boksen');
+    ok(![...$$('#side summary')].some((s) => s.textContent === 'Visning'), 'Visning er ikke lenger nederst i Stage-fanen'); }
+
+  // Trekasse: uten Navn, Forklaring og Lukket figur (15)
+  { const tr = st0.stage.items.find((o) => o.type === 'holderTrack') || null;
+    if (tr) { st0.select([tr.id]); await wait(() => $('#side .props-head'));
+      ok(![...$$('#side .field > label')].some((l) => /^Navn \/ nummer|^Forklaring/.test(l.textContent)) && !$('#side').textContent.includes('Lukket figur'), 'trekasse: Navn, Forklaring og Lukket figur er skjult'); }
+    else ok(true, 'trekasse: (ingen trekasse i denne stagen – testes etter banemal)'); }
+
+  // Skjul paletten og sidepanelet (13B)
+  { const pw0 = $('#palette').getBoundingClientRect().width, cw0 = $('.center').getBoundingClientRect().width;
+    click($('#palToggle')); click($('#sideToggle')); await sleep(120);
+    const cw1 = $('.center').getBoundingClientRect().width;
+    ok(getComputedStyle($('#palette')).display === 'none' && getComputedStyle($('.side')).display === 'none' && cw1 > cw0 + pw0, 'paletten og sidepanelet kan skjules, skissen blir bredere', `${Math.round(cw0)} → ${Math.round(cw1)}`);
+    ok(w.localStorage.getItem('nrof-hide-pal') === '1' && $('#palToggle').title === 'Vis paletten', 'valget huskes');
+    click($('#palToggle')); click($('#sideToggle')); await sleep(120);
+    ok(getComputedStyle($('#palette')).display !== 'none' && getComputedStyle($('.side')).display !== 'none', 'og vises igjen'); }
 
   // Stevne med tilgang og egen (skjult) stage
   click($('#matchBtn'));
@@ -295,6 +411,7 @@ try {
   if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
   ok(await wait(() => (JSON.parse(w.localStorage.getItem('nrof-banebygger-draft-v1') || 'null')?.stage?.items || []).some((o) => o.layer === 'stage' && /^(full|half|third|quarter)$/.test(o.type))), 'ny stage fikk skivene fra banemalen');
   ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
+  ok($('#side .fac-note')?.textContent.includes('Bygger på banemalen Testanlegg 7') && !btnText($('#side .lane'), 'Ingen voll'), 'Bane-boksen viser banemalen i stedet for banetypene (11B)', $('#side .lane')?.textContent.slice(0, 120));
   ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
   (await wait(() => $('dialog[open] form')))?.requestSubmit();

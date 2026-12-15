@@ -78,6 +78,16 @@ export function polylineLength(pts, closed = false) {
   return s;
 }
 
+/** Punktet som ligger s meter langs polylinjen fra første punkt. */
+export function pointAlong(pts, s) {
+  for (let i = 1; i < pts.length; i++) {
+    const L = dist(pts[i - 1], pts[i]);
+    if (s <= L || i === pts.length - 1) return lerp(pts[i - 1], pts[i], L ? clamp(s / L, 0, 1) : 0);
+    s -= L;
+  }
+  return { ...pts[0] };
+}
+
 export function polygonArea(pts) {
   let a = 0;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j].x + pts[i].x) * (pts[j].y - pts[i].y);

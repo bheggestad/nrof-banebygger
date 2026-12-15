@@ -79,6 +79,48 @@ export function autoLabel(stage, type) {
   return c.name + ' ' + count((o) => o.type === type);
 }
 
+// ---------- Navn i skissen ----------
+// Hvilke navn som vises bestemmes i tre nivåer: objektet selv (vis/skjul), objekttypen (Visning → per type),
+// og valget for hele stagen: 'auto' (mål, NS, start og skilt), 'all' (alle objekter) eller 'none' (ingen).
+export const LABEL_MODES = [['auto', 'Mål, NS og skilt'], ['all', 'Alle objekter'], ['none', 'Ingen']];
+const SIGN_TYPES = new Set(['start', 'left', 'right']);
+/** Typer som har navn i skissen som standard: mål, NS, oppgaver, startposisjon og begrensningsskilt. */
+export function labelByDefault(type) {
+  const c = CATALOG[type];
+  return !!c && !!(c.scoring || c.noShoot || c.taskPoint || SIGN_TYPES.has(type));
+}
+/** Trekasse og voll er terreng – de får aldri navn med mindre det velges uttrykkelig. */
+const isTerrain = (type) => type === 'berm' || !!CATALOG[type]?.supports;
+/** Vises navnet for denne objekttypen (før objektets eget valg)? */
+export function typeLabelOn(stage, type) {
+  const t = stage.view?.labelTypes?.[type];
+  if (typeof t === 'boolean') return t;
+  const m = stage.view?.labels || 'auto';
+  if (m === 'none') return false;
+  if (m === 'all') return !isTerrain(type);
+  return labelByDefault(type);
+}
+/** Navn brukeren har skrevet selv (ikke det automatiske «Plasttønne (200 l) 3»). */
+export function hasOwnName(o) {
+  const c = CATALOG[o.type];
+  if (!o.label || !c || labelByDefault(o.type)) return false;
+  const esc = c.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return !new RegExp('^' + esc + '( \\d+)?$').test(o.label);
+}
+/** Skal navnet til objektet vises i skissen? selected: objektet er valgt. */
+export function labelShown(stage, o, selected = false) {
+  if (!o.label || o.type === 'text') return false;
+  if (o.showLabel === true) return true;
+  if (o.showLabel === false) return false;
+  const t = stage.view?.labelTypes?.[o.type];
+  if (typeof t === 'boolean') return t;
+  const m = stage.view?.labels || 'auto';
+  if (m === 'none') return false;
+  if (typeLabelOn(stage, o.type)) return true;
+  // Andre objekter: navnet vises når objektet er valgt, eller når det har fått et eget navn.
+  return m === 'auto' && !isTerrain(o.type) && (selected || hasOwnName(o));
+}
+
 // ---------- Posisjon og geometri ----------
 
 /** Faktisk plassering (håndterer NS-overlegg som følger målet sitt). */
@@ -399,6 +441,11 @@ export function normalizeStage(raw) {
   for (const k of Object.keys(s.brief)) s.brief[k] = str(raw.brief?.[k], 3000);
   s.rules = { forcedMagChange: !!raw.rules?.forcedMagChange, allMagsCarried: !!raw.rules?.allMagsCarried, magsRifle: raw.rules?.magsRifle == null ? null : num(raw.rules.magsRifle, 0, 20, null), magsPistol: raw.rules?.magsPistol == null ? null : num(raw.rules.magsPistol, 0, 20, null) };
   s.view = { symbolScale: num(raw.view?.symbolScale, 0.2, 4, 1), labelScale: num(raw.view?.labelScale, 0.4, 3, 1) };
+  if (['all', 'none'].includes(raw.view?.labels)) s.view.labels = raw.view.labels;
+  if (raw.view?.labelTypes && typeof raw.view.labelTypes === 'object') {
+    const lt = Object.fromEntries(Object.entries(raw.view.labelTypes).filter(([k, v]) => CATALOG[k] && typeof v === 'boolean').slice(0, 200));
+    if (Object.keys(lt).length) s.view.labelTypes = lt;
+  }
   s.ignored = Array.isArray(raw.ignored) ? [...new Set(raw.ignored.filter((k) => typeof k === 'string').map((k) => k.slice(0, 600)))].slice(0, 300) : [];
   const ids = new Set();
   for (const r of (Array.isArray(raw.items) ? raw.items : []).slice(0, MAX_ITEMS)) {
@@ -427,6 +474,9 @@ export function normalizeItem(r) {
   const c = CATALOG[r.type];
   const o = { id: /^[\w-]{1,80}$/.test(r.id) ? r.id : uid(), type: r.type, label: str(r.label, 60), note: str(r.note, 300), locked: !!r.locked, layer: r.layer === 'facility' ? 'facility' : 'stage' };
   if (r.gen === 'site') o.gen = 'site';
+  if (typeof r.showLabel === 'boolean') o.showLabel = r.showLabel;
+  // Navnet kan flyttes uavhengig av objektet (også for linjer).
+  for (const k of ['labelDx', 'labelDy']) if (r[k]) o[k] = num(r[k], -100, 100, 0);
   for (const k of ['w', 'd', 'h', 'z', 'top']) if (r[k] != null && Number.isFinite(Number(r[k]))) o[k] = num(r[k], 0, 200, undefined);
   if (c.kind === 'line') {
     const pts = (Array.isArray(r.points) ? r.points : []).slice(0, 400).map((p) => ({ x: num(p?.x, -2000, 2000, 0), y: num(p?.y, -2000, 2000, 0) }));

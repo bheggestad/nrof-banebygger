@@ -34,7 +34,7 @@ export class Editor extends EventTarget {
     this.setTool({ kind: 'draw', type, points: [], closed: !!c.mustClose });
     this.drawStatus();
   }
-  startPlace(type) { this.store.clearSelection(); this.setTool({ kind: 'place', type }); this.statusText(`Klikk i skissen for å plassere ${CATALOG[type].name.toLowerCase()}. Shift: plasser flere. Esc: avbryt.`); }
+  startPlace(type) { this.store.clearSelection(); this.setTool({ kind: 'place', type }); this.statusText(`Klikk i skissen for å plassere ${lowerName(CATALOG[type].name)}. Shift: plasser flere. Esc: avbryt.`); }
   startMeasure() { this.setTool({ kind: 'measure', a: null, b: null }); this.statusText('Målebånd: klikk startpunkt og sluttpunkt. Snapping hjelper deg treffe hjørner og kanter.'); }
 
   finishDrawing() {
@@ -58,7 +58,21 @@ export class Editor extends EventTarget {
     const t = this.tool;
     if (t.kind !== 'draw') return;
     const c = CATALOG[t.type];
-    this.statusText(`Tegner ${c.name.toLowerCase()}: ${t.points.length} punkt. Klikk for hvert hjørne, dobbeltklikk eller Enter for å fullføre. Shift: 45°-trinn. Backspace: angre punkt. Esc: avbryt.`);
+    this.statusText(`Tegner ${lowerName(c.name)}: ${t.points.length} punkt. Klikk for hvert hjørne, dobbeltklikk eller Enter for å fullføre. Shift: 45°-trinn. Backspace: angre punkt. Esc: avbryt.`);
+    this.dispatchEvent(new CustomEvent('draw'));
+  }
+  /** Fjern siste punkt i linjen som tegnes. */
+  undoPoint() {
+    const t = this.tool;
+    if (t.kind !== 'draw' || !t.points.length) return;
+    t.points.pop();
+    this.drawStatus();
+    this.emitTool();
+  }
+  cancelDraw() {
+    if (this.tool.kind !== 'draw') return;
+    this.setTool({ kind: 'select' });
+    this.statusText('Tegning avbrutt.');
   }
   measureStatus() {
     const t = this.tool;
@@ -238,10 +252,10 @@ export class Editor extends EventTarget {
     const t = this.tool;
     const k = e.key;
     const mod = e.ctrlKey || e.metaKey;
-    if (k === 'Escape') { if (t.kind === 'draw' && t.points.length) { this.setTool({ kind: 'select' }); this.statusText('Tegning avbrutt.'); return true; } if (this.cancelTool()) return true; this.store.clearSelection(); return true; }
+    if (k === 'Escape') { if (t.kind === 'draw' && t.points.length) { this.cancelDraw(); return true; } if (this.cancelTool()) return true; this.store.clearSelection(); return true; }
     if (t.kind === 'draw') {
       if (k === 'Enter') { this.finishDrawing(); return true; }
-      if (k === 'Backspace') { t.points.pop(); this.drawStatus(); this.emitTool(); return true; }
+      if (k === 'Backspace') { this.undoPoint(); return true; }
     }
     if (mod && k.toLowerCase() === 'z') { e.shiftKey ? this.store.redo() : this.store.undo(); return true; }
     if (mod && k.toLowerCase() === 'y') { this.store.redo(); return true; }
@@ -263,6 +277,11 @@ export class Editor extends EventTarget {
     if (arrows[k] && plan) return plan.nudge(...arrows[k]);
     return false;
   }
+}
+
+/** Navn midt i en setning: «helfigur», men forkortelser som «AO» og «NS» beholdes. */
+export function lowerName(name) {
+  return /^[A-ZÆØÅ]{2,}\b/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 }
 
 export function fmtLen(item) {

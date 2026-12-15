@@ -31,23 +31,42 @@
       </nav>
       <div class="doc"><span id="docTitle">Ny stage</span> <span id="docState"></span> <span id="readOnly" class="badge" hidden title="Du kan ikke endre originalen. Lagre som ny for en egen kopi.">Kun visning</span></div>
       <div class="menus">
-        <button id="newBtn" type="button" title="Ny stage">＋ Ny</button>
-        <button id="libBtn" type="button" title="Klubbibliotek, privat bibliotek og banemalbibliotek">📚 Bibliotek</button>
-        <button id="saveBtn" type="button" class="primary" title="Lagre (Ctrl+S)">💾 Lagre</button>
-        <div class="menu">
-          <button type="button" aria-haspopup="true">Fil ▾</button>
+        <div class="menu builder-only" id="hentMenu">
+          <button type="button" aria-haspopup="true" title="Ny stage, biblioteket eller fil">📂 Hent ▾</button>
           <div class="menu-list" role="menu">
-            <button id="saveAsBtn" type="button" role="menuitem">Lagre som ny stage i klubbibliotek …</button>
+            <button id="newBtn" type="button" role="menuitem">＋ Ny stage …</button>
+            <button id="newFacBtn" type="button" role="menuitem">🏗 Ny stage fra banemal …</button>
+            <hr>
+            <button id="libBtn" type="button" role="menuitem">📚 Fra klubbiblioteket …</button>
+            <button id="libPrivBtn" type="button" role="menuitem">🔒 Fra mitt private bibliotek …</button>
+            <button id="libArchBtn" type="button" role="menuitem">🗄 Arkiv …</button>
+            <hr>
+            <button id="importBtn" type="button" role="menuitem">📄 Importer fil (json) …</button>
+          </div>
+        </div>
+        <div class="menu builder-only" id="lagreMenu">
+          <button type="button" class="primary" aria-haspopup="true" title="Lagre, lagre som ny, banemal eller fil">💾 Lagre ▾</button>
+          <div class="menu-list" role="menu">
+            <button id="saveBtn" type="button" role="menuitem"><span>Lagre</span> <kbd>Ctrl+S</kbd></button>
+            <button id="saveAsBtn" type="button" role="menuitem">Lagre som ny stage …</button>
+            <hr>
             <button id="saveFacBtn" type="button" role="menuitem">Lagre som banemal …</button>
             <hr>
             <button id="exportBtn" type="button" role="menuitem">Eksporter fil (json)</button>
-            <button id="importBtn" type="button" role="menuitem">Importer fil (json) …</button>
+            <small id="saveInfo" class="menu-note"></small>
           </div>
         </div>
-        <button id="printBtn" type="button" title="A4-brief og skåringsskjema (Ctrl+P)">🖨 Skriv ut</button>
-        <button id="helpBtn" type="button" title="Hjelp">?</button>
-        <button id="adminBtn" type="button" hidden>⚙ Admin</button>
-        <button id="userBtn" type="button">👤</button>
+        <button id="printBtn" class="builder-only" type="button" title="A4-brief og skåringsskjema (Ctrl+P)">🖨 Skriv ut</button>
+        <button id="helpBtn" type="button" title="Hjelp og hurtigtaster">? Hjelp</button>
+        <div class="menu" id="userMenu">
+          <button id="userMenuBtn" type="button" aria-haspopup="true">👤 ▾</button>
+          <div class="menu-list" role="menu">
+            <button id="userBtn" type="button" role="menuitem">Min konto …</button>
+            <button id="adminBtn" type="button" role="menuitem" hidden>⚙ Admin …</button>
+            <hr id="logoutSep">
+            <button id="logoutBtn" type="button" role="menuitem">Logg ut</button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -63,31 +82,35 @@
           </div>
           <div class="seg">
             <button type="button" data-act="select" title="Velg og flytt (V)">↖ Velg</button>
-            <button type="button" data-act="measure" title="Målebånd (D)">📏 Mål</button>
-            <button type="button" data-act="snap" title="Snapping (S)">🧲 Snap</button>
+            <button type="button" data-act="measure" title="Mål avstander i skissen (D)">📏 Målebånd</button>
+            <button type="button" data-act="snap" title="Snapping (S)">🧲 Snapping: på</button>
           </div>
           <div class="seg">
-            <button type="button" data-act="undo" title="Angre (Ctrl+Z)">↶</button>
-            <button type="button" data-act="redo" title="Gjør om (Ctrl+Y)">↷</button>
-            <button type="button" data-act="rotL" title="Roter −15° (Shift+R)">⟲</button>
-            <button type="button" data-act="rotR" title="Roter +15° (R)">⟳</button>
-            <button type="button" data-act="del" title="Slett (Delete)">🗑</button>
+            <button type="button" data-act="undo" title="Angre (Ctrl+Z)">↶ Angre</button>
+            <button type="button" data-act="redo" title="Gjør om (Ctrl+Y)">↷ Gjør om</button>
           </div>
           <div class="seg">
             <button type="button" data-act="zoomOut" title="Zoom ut">−</button>
-            <button type="button" data-act="fit" title="Vis alt">⤢</button>
+            <button type="button" data-act="fit" title="Vis hele banen">⤢ Vis hele</button>
             <button type="button" data-act="zoomIn" title="Zoom inn">+</button>
+          </div>
+          <div class="menu" id="viewMenu">
+            <button type="button" aria-haspopup="true" title="Rutenett, navn i skissen, symbol- og tekststørrelse">👁 Visning ▾</button>
+            <div class="menu-list view-menu" role="dialog" aria-label="Visning"></div>
           </div>
         </div>
         <div id="views" class="views" data-mode="2d">
+          <button type="button" id="palToggle" class="edge-toggle left" title="Skjul paletten" aria-label="Skjul paletten">⟨</button>
+          <button type="button" id="sideToggle" class="edge-toggle right" title="Skjul sidepanelet" aria-label="Skjul sidepanelet">⟩</button>
+          <div id="drawBar" class="draw-bar" hidden></div>
           <div id="v2d" class="view v2d"></div>
           <div id="v3d" class="view v3d">
             <div class="seg v3d-bar" role="group" aria-label="3D-kamera">
               <button type="button" data-3d="orbit" title="Oversikt over hele stagen">🛰 Oversikt</button>
               <button type="button" data-3d="top" title="Rett ovenfra">⬇ Ovenfra</button>
               <button type="button" data-3d="shooter" title="Gå rundt som skytter (WASD, mellomrom hopper)">👁 Skytterens øye</button>
-              <button type="button" data-3d="labels" title="Vis/skjul navn i 3D">🏷</button>
-              <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷</button>
+              <button type="button" data-3d="labels" title="Vis/skjul navn i 3D (hvilke navn: Visning ▾)">🏷 Navn</button>
+              <button type="button" data-3d="shot" title="Lagre 3D-bilde (PNG)">📷 Bilde</button>
               <button type="button" data-3d="ghost" title="Gjør vegger, dører, barrikader, tønner, biler o.l. delvis gjennomsiktige (av/på)">🧱 Gjennomsiktig</button>
               <label class="ghost-pct off" title="Hvor gjennomsiktige veggene skal være"><input type="range" id="ghostPct" min="10" max="95" step="5" value="60" aria-label="Gjennomsiktighet i prosent"><span id="ghostPctText">60 %</span></label>
             </div>

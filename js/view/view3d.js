@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CATALOG, dims, figureBoard } from '../core/catalog.js';
-import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes, terrainAt } from '../core/stage.js';
+import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes, terrainAt, labelShown } from '../core/stage.js';
 import { buildObject, buildLine, gravelTexture } from './models3d.js';
 import { DEG, dist, bounds, toWorld, normAngle } from '../core/geometry.js';
 
@@ -152,7 +152,7 @@ export class View3D {
     const terrainKey = JSON.stringify(s.items.filter((o) => CATALOG[o.type]?.supports && o.points).map((o) => [o.points, o.d, o.h, o.trench, o.backH, o.flip, o.bermMode, o.bermShelf, o.bermH, o.bermTop]));
     for (const o of s.items) {
       seen.add(o.id);
-      const { x, y, rot, labelDx, labelDy, label, note, locked, ...rest } = o;
+      const { x, y, rot, labelDx, labelDy, label, note, locked, showLabel, ...rest } = o;
       const parent = o.parent ? s.items.find((p) => p.id === o.parent) : null;
       const ctx = {};
       // I trekassen: staken går helt ned (i holderen bak kassen, til grøftebunnen).
@@ -205,8 +205,8 @@ export class View3D {
   }
 
   #label(c, o) {
-    const cat = CATALOG[o.type];
-    const want = this.labelsOn && o.label && !o.points && o.layer !== 'facility' && (cat.scoring || cat.noShoot || cat.taskPoint || ['start', 'left', 'right', 'text'].includes(o.type));
+    // Samme regler som i 2D (Visning → Navn i skissen, per type og per objekt). Tekstskilt har alltid teksten sin.
+    const want = this.labelsOn && o.label && !o.points && (o.type === 'text' || labelShown(this.store.stage, o, this.store.selection.has(o.id)));
     if (!want) { if (c.label) { c.label.removeFromParent(); c.label = null; } return; }
     if (!c.label) {
       const div = document.createElement('div');
