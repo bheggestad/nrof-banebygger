@@ -178,8 +178,8 @@ export const CATALOG = {
 
   // --- Sikkerhet og oppsett ---
   start: T({ name: 'Startposisjon', cat: 'oppsett', w: .6, d: .6, h: .03, facing: true, iconRotates: true, defaultRot: 180, icon: icon.start, fill: '#d6efe3' }),
-  left: T({ name: 'Venstrebegrensning', cat: 'oppsett', w: 1.1, d: .45, h: 1.7, single: true, facing: true, icon: icon.left, fill: '#c52d34' }),
-  right: T({ name: 'Høyrebegrensning', cat: 'oppsett', w: 1.1, d: .45, h: 1.7, single: true, facing: true, icon: icon.right, fill: '#c52d34' }),
+  left: T({ name: 'Venstrebegrensning', cat: 'oppsett', w: .9, d: .45, h: 1.7, single: true, facing: true, icon: icon.left, fill: '#c52d34' }),
+  right: T({ name: 'Høyrebegrensning', cat: 'oppsett', w: .9, d: .45, h: 1.7, single: true, facing: true, icon: icon.right, fill: '#c52d34' }),
   cone: T({ name: 'Kjegle / stolpe', cat: 'oppsett', w: .38, d: .38, h: 1.0, centerOnly: true, topView: 'cone', noLabel: true, icon: icon.cone, fill: '#1d1f21', tip: 'Brukes som hjørne- og knekkpunkt for sperrebånd. Båndet snapper til midten av kjeglen.' }),
 
   // --- Dekning og hindre ---

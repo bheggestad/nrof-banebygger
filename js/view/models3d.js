@@ -384,8 +384,8 @@ function mickeySwinger(o) {
 // ---------- Oppsett ----------
 function limit(o) {
   const { w, d, h } = dims(o);
-  // Stort, kvadratisk skilt (bredden w, ca. 1,1 × 1,1 m), så V og H synes godt på avstand. Ramme som fot under stolpen.
-  const g = new THREE.Group(), s = Math.min(w * .98, h * .7);
+  // Stort, kvadratisk skilt (bredden w, 0,9 × 0,9 m), så V og H synes godt på avstand. Ramme som fot under stolpen.
+  const g = new THREE.Group(), s = Math.min(w, h * .7);
   const zf = d / 2 - .045;
   g.add(box(w * .95, .04, .09, C.woodDark, 0, 0, -zf), box(w * .95, .04, .09, C.woodDark, 0, 0, zf), box(.09, .04, d * .95, C.woodDark, 0, .04, 0));
   g.add(box(.06, h - .02, .06, C.wood, 0, 0, -.045));
