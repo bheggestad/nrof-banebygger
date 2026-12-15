@@ -28,12 +28,37 @@ let myMatches = []; // stevner brukeren kan se (for kobling stage ↔ stevne)
 // ======================= Oppstart =======================
 async function boot() {
   document.title = CONFIG.appName;
+  rememberDeepLink();
+  window.addEventListener('hashchange', () => { if (api.user?.active && !$('#app').hidden) openDeepLink(); else rememberDeepLink(); });
+  registerOffline();
   try { await api.init(); } catch (e) { console.error(e); toast('Kunne ikke koble til serveren: ' + e.message, 'err', 10000); }
   api.onAuth((event) => {
     if (event === 'PASSWORD_RECOVERY') { showApp(); openAccount(api, { forceNewPassword: true }); return; }
     if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') route();
   });
   route();
+}
+
+// ---------- Uten nett (4A) ----------
+// Service workeren (sw.js) lagrer appens filer på enheten, så den kan åpnes uten nett etter første gang.
+function registerOffline() {
+  const upd = () => { const b = $('#netBadge'); if (b) b.hidden = navigator.onLine !== false && !api.offline; };
+  window.addEventListener('online', () => setTimeout(upd, 1500)); window.addEventListener('offline', upd);
+  setInterval(upd, 10000); setTimeout(upd, 1500);
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  if (/[?&]test=1\b/.test(location.search) && !/[?&]sw=1\b/.test(location.search)) return; // testene kjører uten
+  navigator.serviceWorker.register('sw.js').then(() => warmCache()).catch((e) => console.warn('Service worker:', e));
+}
+/** Henter det appen allerede har lastet (og delene som lastes senere, som 3D) én gang via service workeren, så alt ligger lagret. */
+async function warmCache() {
+  if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+  await new Promise((r) => setTimeout(r, 3000));
+  if (navigator.onLine === false) return;
+  const own = (u) => u.startsWith(location.origin) && !u.includes('/tests/');
+  const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]).filter((u) => own(u) || u.startsWith('https://cdn.jsdelivr.net/')));
+  for (const u of urls) { try { await fetch(u, { cache: 'no-cache' }); } catch { /* prøves neste gang */ } }
+  for (const p of ['./view/view3d.js', './ui/stageview.js', './ui/match.js', './ui/print.js', './ui/library.js', './core/xlsx.js']) { try { await import(p); } catch { /* ignorer */ } }
+  window.dispatchEvent(new Event('nrof-offline-ready'));
 }
 
 let started = false;
@@ -52,6 +77,7 @@ function showApp() {
   if (!started) { started = true; startEditor(); }
   outbox.start(api); // resultater fra skåring uten nett sendes så snart det er kontakt
   updateUserUi();
+  openDeepLink(); // QR-kode/lenke til en stage
 }
 
 function updateUserUi() {
@@ -620,7 +646,35 @@ async function importJson() {
 async function printFlow() {
   // Smalere «virtuell bredde» gir større symboler og tekst på A4 (minstestørrelsene regnes i piksler).
   const { svg, aspect } = plan.exportSvg(640);
-  openPrint({ stage: store.stage, planSvg: svg, aspect, view3d: view3d ? (w = 1600, hgt = 1000) => view3d.snapshot(w, hgt) : null });
+  // QR-kode: lenke som åpner stagen (brief, 2D og 3D) på mobilen etter innlogging. Bare for lagrede stager.
+  const id = store.doc?.id;
+  const qrUrl = id ? location.origin + location.pathname + '#vis=' + id : null;
+  const qrNote = !qrUrl ? '' : [store.dirty ? 'QR-koden viser sist lagrede versjon – lagre først hvis du har endret noe.' : '',
+    store.doc?.match_id ? 'Stagen hører til et stevne: til dagen etter stevnet kan bare arrangørene åpne den.' : store.doc?.visibility === 'private' ? 'Stagen ligger i ditt private bibliotek: bare du kan åpne den.' : ''].filter(Boolean).join(' ');
+  openPrint({ stage: store.stage, planSvg: svg, aspect, view3d: view3d ? (w = 1600, hgt = 1000) => view3d.snapshot(w, hgt) : null, qrUrl, qrNote });
+}
+
+// ---------- Lenke til en stage (QR-koden på briefen): …#vis=<id> ----------
+const VIS_KEY = 'nrof-vis';
+/** Huskes over innloggingen (lenken i e-posten fører tilbake uten #vis). */
+function rememberDeepLink() {
+  const m = /[#&]vis=([\w-]+)/.exec(location.hash);
+  if (m) localStorage.setItem(VIS_KEY, JSON.stringify({ id: m[1], t: Date.now() }));
+}
+async function openDeepLink() {
+  rememberDeepLink();
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(VIS_KEY) || 'null'); } catch { /* ignorer */ }
+  localStorage.removeItem(VIS_KEY);
+  if (/[#&]vis=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+  if (!p?.id || Date.now() - p.t > 3600e3) return;
+  try {
+    const row = await api.getStage(p.id);
+    const { openStageViewer } = await import('./ui/stageview.js');
+    openStageViewer(normalizeStage(row.data), { title: row.title });
+  } catch {
+    toast('Fant ikke stagen, eller du har ikke tilgang til den. Stager i et stevne er skjult for andre enn arrangørene til dagen etter stevnet.', 'warn', 9000);
+  }
 }
 
 async function loadDemo(ask = true) {

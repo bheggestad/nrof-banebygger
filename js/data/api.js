@@ -22,6 +22,26 @@ const visibilityOf = (v, matchId) => (v === 'private' && !matchId ? 'private' : 
 
 class Conflict extends Error { constructor(m) { super(m); this.code = 'CONFLICT'; } }
 
+// Lager på enheten, så stevner (og innloggingen) kan åpnes uten nett når de har vært åpnet med nett før.
+const CACHE = 'nrof-cache-v1:', USER_CACHE = 'nrof-user-v1', KEEP_MATCHES = 6;
+const cacheGet = (k) => { try { return JSON.parse(localStorage.getItem(CACHE + k) || 'null'); } catch { return null; } };
+function cacheSet(k, v) {
+  try { localStorage.setItem(CACHE + k, JSON.stringify(v)); }
+  catch { // fullt: fjern stevnene som er lagret og prøv én gang til
+    try { for (const key of Object.keys(localStorage).filter((x) => x.startsWith(CACHE + 'match:') || x.startsWith(CACHE + 'entries:'))) localStorage.removeItem(key); localStorage.setItem(CACHE + k, JSON.stringify(v)); } catch { /* gi opp */ }
+  }
+}
+/** Husker de siste stevnene som er åpnet (de eldste fjernes). */
+function rememberMatch(id) {
+  const ids = [id, ...(cacheGet('recent') || []).filter((x) => x !== id)];
+  for (const old of ids.slice(KEEP_MATCHES)) { localStorage.removeItem(CACHE + 'match:' + old); localStorage.removeItem(CACHE + 'entries:' + old); }
+  cacheSet('recent', ids.slice(0, KEEP_MATCHES));
+}
+const offlineErr = (e) => !!e?.network || (typeof navigator !== 'undefined' && navigator.onLine === false);
+const NET = /Failed to fetch|NetworkError|Load failed|fetch failed/i;
+/** Stevnets innstillinger (kolonnen settings) som egne felt. local: brukes når databasen mangler kolonnen. */
+const withSettings = (row, local = null) => ({ ...row, sameOrder: local ? !!local.sameOrder : !!row?.settings?.sameOrder });
+
 // ======================= Supabase =======================
 class SupabaseApi {
   constructor() { this.mode = 'supabase'; this.user = null; this.names = new Map(); this.listeners = new Set(); }
@@ -38,8 +58,27 @@ class SupabaseApi {
         for (const f of this.listeners) f(event);
       }, 0);
     });
-    const { data } = await this.sb.auth.getSession();
-    await this.#loadProfile(data.session);
+    let session = null;
+    try {
+      const { data, error } = await this.sb.auth.getSession();
+      session = data?.session || null;
+      // Utløpt innlogging som ikke kunne fornyes fordi serveren ikke svarer (ikke det samme som utlogget).
+      if (error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || NET.test(error.message || ''))) this.netFailed = true;
+    } catch { this.netFailed = true; }
+    await this.#loadProfile(session);
+    // Uten nett kan innloggingen ikke fornyes. Har denne enheten vært innlogget før, slipper du inn med det som er lagret.
+    if (!this.user) this.#offlineUser();
+    window.addEventListener('online', () => { if (this.offline) this.sb.auth.getSession().then(({ data }) => (data.session ? this.#loadProfile(data.session) : null)).catch(() => {}); });
+  }
+  #offlineUser() {
+    if (navigator.onLine !== false && !this.netFailed) return;
+    try {
+      const cached = JSON.parse(localStorage.getItem(USER_CACHE) || 'null');
+      const ref = new URL(CONFIG.supabaseUrl).hostname.split('.')[0];
+      const stored = JSON.parse(localStorage.getItem(`sb-${ref}-auth-token`) || 'null');
+      const sid = stored?.user?.id || stored?.currentSession?.user?.id;
+      if (cached && sid && cached.id === sid) { this.user = { ...cached, can: effectivePerms(cached) }; this.offline = true; }
+    } catch { /* ingen lagret innlogging */ }
   }
   onAuth(f) { this.listeners.add(f); }
 
@@ -47,6 +86,8 @@ class SupabaseApi {
     if (!session?.user) { this.user = null; return; }
     const { data, error } = await this.sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
     if (error) console.warn(error);
+    if (error && NET.test(error.message || '')) { this.user = null; this.netFailed = true; this.#offlineUser(); if (this.user) return; }
+    if (data) { try { localStorage.setItem(USER_CACHE, JSON.stringify(data)); } catch { /* ignorer */ } this.offline = false; }
     this.user = data ? { ...data, email: data.email || session.user.email } : { id: session.user.id, email: session.user.email, role: 'viewer', active: false, perms: {} };
     this.user.can = effectivePerms(this.user);
   }
@@ -63,7 +104,11 @@ class SupabaseApi {
   async passwordLogin(email, password) { const { error } = await this.sb.auth.signInWithPassword({ email, password }); if (error) throw friendly(error); }
   async setPassword(password) { const { error } = await this.sb.auth.updateUser({ password }); if (error) throw friendly(error); this.recovery = false; }
   async resetPassword(email) { const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (error) throw friendly(error); }
-  async signOut() { await this.sb.auth.signOut(); this.user = null; }
+  async signOut() {
+    await this.sb.auth.signOut(); this.user = null;
+    localStorage.removeItem(USER_CACHE);
+    for (const k of Object.keys(localStorage).filter((x) => x.startsWith(CACHE))) localStorage.removeItem(k);
+  }
   async updateMyName(full_name) { const { error } = await this.sb.from('profiles').update({ full_name }).eq('id', this.user.id); if (error) throw friendly(error); this.user.full_name = full_name; }
   /** Lokalavdeling velges selv ved første innlogging (etterpå kan bare administrator endre den). */
   async updateMyBranch(branch) { const { error } = await this.sb.from('profiles').update({ branch }).eq('id', this.user.id); if (error) throw friendly(error); this.user.branch = branch; }
@@ -141,21 +186,71 @@ class SupabaseApi {
   async invite(email) { const { error } = await this.sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }); if (error) throw friendly(error); }
 
   // --- Stevner og skåring ---
-  async listMatches() { const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by, organizers').order('match_date', { ascending: false }); if (error) throw friendly(error); return data; }
-  async getMatch(id) { const { data, error } = await this.sb.from('matches').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
-  async saveMatch(m) {
+  async listMatches() {
+    const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by, organizers').order('match_date', { ascending: false });
+    if (error) { const e = friendly(error), c = offlineErr(e) && cacheGet('matches'); if (c) return c; throw e; }
+    cacheSet('matches', data);
+    return data;
+  }
+  async getMatch(id) {
+    const { data, error } = await this.sb.from('matches').select('*').eq('id', id).single();
+    if (error) { const e = friendly(error), c = offlineErr(e) && cacheGet('match:' + id); if (c) return { ...withSettings(c), fromCache: true }; throw e; }
+    cacheSet('match:' + id, data); rememberMatch(id);
+    return withSettings(data);
+  }
+  /** Lagrer stevnet. baseUpdatedAt: lagres bare hvis ingen andre har lagret siden (ellers Conflict – se core/matchmerge.js). */
+  async saveMatch(m, baseUpdatedAt = null) {
     const row = { name: m.name, match_date: m.match_date || null, stages: m.stages, competitors: m.competitors, archived: !!m.archived };
+    // Innstillinger (samme rekkefølge på alle øvelser). Kolonnen kommer med supabase/oppdatering-2026-12-stevne-innstillinger.sql.
+    if (!this.noSettings) row.settings = { sameOrder: !!m.sameOrder };
     // Hvem som har tilgang, endres bare av den som opprettet stevnet (håndheves også i databasen).
     if (!m.id || m.created_by === this.user.id) row.organizers = (m.organizers || []).filter((x) => x && x !== this.user.id);
-    if (!m.id) { const { data, error } = await this.sb.from('matches').insert({ ...row, created_by: this.user.id }).select().single(); if (error) throw friendly(error); return data; }
-    const { data, error } = await this.sb.from('matches').update(row).eq('id', m.id).select().single(); if (error) throw friendly(error); return data;
+    const run = async () => {
+      if (!m.id) return this.sb.from('matches').insert({ ...row, created_by: this.user.id }).select();
+      let q = this.sb.from('matches').update(row).eq('id', m.id);
+      if (baseUpdatedAt) q = q.eq('updated_at', baseUpdatedAt);
+      return q.select();
+    };
+    let { data, error } = await run();
+    if (error && row.settings && /settings/.test(error.message || '') && /column|schema cache/i.test(error.message || '')) {
+      // Databasen har ikke kolonnen ennå: lagre resten (innstillingen lagres bare på denne enheten til da).
+      this.noSettings = true; delete row.settings; ({ data, error } = await run());
+    }
+    if (error) throw friendly(error);
+    if (!data.length) throw new Conflict('Stevnet er endret av noen andre.');
+    cacheSet('match:' + data[0].id, data[0]);
+    return withSettings(data[0], this.noSettings ? m : null);
   }
-  async entries(matchId) { const { data, error } = await this.sb.from('match_entries').select('*').eq('match_id', matchId); if (error) throw friendly(error); return data; }
+  async entries(matchId) {
+    const { data, error } = await this.sb.from('match_entries').select('*').eq('match_id', matchId);
+    if (error) { const e = friendly(error), c = offlineErr(e) && cacheGet('entries:' + matchId); if (c) return c; throw e; }
+    cacheSet('entries:' + matchId, data);
+    return data;
+  }
   async saveEntry(e) {
     const { data, error } = await this.sb.from('match_entries').upsert({ match_id: e.match_id, competitor_id: e.competitor_id, stage_id: e.stage_id, data: e.data, entered_by: this.user.id }, { onConflict: 'match_id,competitor_id,stage_id' }).select().single();
     if (error) throw friendly(error); return data;
   }
   async deleteEntry(id) { const { error } = await this.sb.from('match_entries').delete().eq('id', id); if (error) throw friendly(error); }
+
+  // --- Sikkerhetskopi (administrator): alle tabellene administrator kan se, hentet 1000 rader om gangen ---
+  async backup() {
+    const KEYS = { allowed_emails: ['email'], stage_revisions: ['stage_id', 'revision'] };
+    const all = async (t) => {
+      const out = [];
+      for (let i = 0; ; i += 1000) {
+        let q = this.sb.from(t).select('*');
+        for (const k of KEYS[t] || ['id']) q = q.order(k); // fast rekkefølge, så sidene ikke overlapper
+        const { data, error } = await q.range(i, i + 999);
+        if (error) throw friendly(error);
+        out.push(...data);
+        if (data.length < 1000) return out;
+      }
+    };
+    const names = ['stages', 'stage_revisions', 'facilities', 'matches', 'match_entries', 'profiles', 'allowed_emails'];
+    const rows = await Promise.all(names.map((t) => all(t).catch((e) => (t === 'allowed_emails' ? [] : Promise.reject(e)))));
+    return { app: CONFIG.appName || 'Ulveklubbens banebygger', format: 'nrof-backup-1', created_at: new Date().toISOString(), tables: Object.fromEntries(names.map((t, i) => [t, rows[i]])) };
+  }
 }
 
 // ======================= Lokal =======================
@@ -235,9 +330,12 @@ class LocalApi {
 
   async listMatches() { return this.#table(this.#db(), 'matches').map(({ stages, competitors, ...r }) => r); }
   async getMatch(id) { return this.#table(this.#db(), 'matches').find((m) => m.id === id); }
-  async saveMatch(m) {
-    const db = this.#db(), rows = this.#table(db, 'matches'), now = new Date().toISOString();
+  async saveMatch(m, baseUpdatedAt = null) {
+    const db = this.#db(), rows = this.#table(db, 'matches');
     let out = m.id && rows.find((r) => r.id === m.id);
+    if (out && baseUpdatedAt && out.updated_at !== baseUpdatedAt) throw new Conflict('Stevnet er endret av noen andre.');
+    let now = new Date().toISOString();
+    if (out && out.updated_at >= now) now = new Date(Date.parse(out.updated_at) + 1).toISOString(); // nytt tidsstempel for hver lagring
     const organizers = (m.organizers || []).filter((x) => x && x !== this.user.id);
     if (!out) { out = { ...m, organizers, id: this.#id(), created_by: this.user.id, updated_at: now }; rows.push(out); }
     else Object.assign(out, m, { created_by: out.created_by, organizers: out.created_by === this.user.id ? organizers : out.organizers || [], updated_at: now });
@@ -254,6 +352,7 @@ class LocalApi {
     return out;
   }
   async deleteEntry(id) { const db = this.#db(); db.entries = this.#table(db, 'entries').filter((e) => e.id !== id); this.#save(db); }
+  async backup() { return { app: CONFIG.appName || 'Ulveklubbens banebygger', format: 'nrof-backup-1', created_at: new Date().toISOString(), tables: this.#db() }; }
 }
 
 function friendly(err) {

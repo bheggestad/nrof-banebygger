@@ -61,8 +61,8 @@ export function briefHtml(stage, planSvg, opts = {}) {
     return `<tr><td>${esc(o.label)}</td><td>${esc(c.name)}${o.parent ? ' (overlegg)' : ''}</td><td>${esc(hits)}</td></tr>`;
   }).join('');
   const issues = checkStage(stage).filter((r) => r.level === 'error');
-  return `<article class="sheet brief">
-    <header><h1>${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, ['NROF nivå 3']))}</p></header>
+  return `<article class="sheet brief${opts.qr ? ' has-qr' : ''}">
+    <header><h1>${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, ['NROF nivå 3']))}</p>${opts.qr ? `<div class="qr">${opts.qr}<span>Skann: 2D og 3D på mobil</span></div>` : ''}</header>
     ${summaryHtml(stage)}
     ${planSvg ? `<div class="map">${planSvg}</div>` : ''}
     ${opts.view3d ? `<img class="snap3d" src="${opts.view3d}" alt="3D-visning av stagen">` : ''}
@@ -130,8 +130,11 @@ export function fitBrief(root) {
  * Rekkefølge: briefside (stående) → 2D-skisse → 3D-bilde → skåringsskjema.
  * view3d(w, h): lager 3D-bilde (bare når 3D-visningen er lastet).
  */
-export function openPrint({ stage, planSvg, aspect = 1, view3d }) {
-  const opts = { map: 'page', orient: 'auto', img3d: 'none', orient3d: 'auto', targets: false, score: false, scoreOrient: 'portrait' };
+export function openPrint({ stage, planSvg, aspect = 1, view3d, qrUrl = null, qrNote = '' }) {
+  const opts = { map: 'page', orient: 'auto', img3d: 'none', orient3d: 'auto', targets: false, score: false, scoreOrient: 'portrait', qr: !!qrUrl };
+  // QR-kode til stagen (lenke som åpner visningen med brief, 2D og 3D på mobil). Lastes når den trengs.
+  let qrSvg = null;
+  if (qrUrl) qrCode(qrUrl).then((s) => { qrSvg = s; render(); }).catch(() => {});
   const shots = {};
   const shot = (land) => (shots[land] ??= view3d?.(land ? 1600 : 1200, land ? 1000 : 1500) || null);
   const preview = h('div.print-preview');
@@ -152,7 +155,7 @@ export function openPrint({ stage, planSvg, aspect = 1, view3d }) {
     orientField.hidden = opts.map !== 'page';
     orient3dField.hidden = opts.img3d !== 'page';
     scoreField.hidden = !opts.score;
-    let html = briefHtml(stage, opts.map === 'brief' ? planSvg : null, { targets: opts.targets, view3d: opts.img3d === 'brief' ? shot(true) : null });
+    let html = briefHtml(stage, opts.map === 'brief' ? planSvg : null, { targets: opts.targets, view3d: opts.img3d === 'brief' ? shot(true) : null, qr: opts.qr ? qrSvg : null });
     if (opts.map === 'page') html += mapPageHtml(stage, planSvg, { land: landscapeFor(opts.orient, aspect) });
     if (opts.img3d === 'page') { const land = opts.orient3d !== 'portrait'; html += view3dPageHtml(stage, shot(land), { land }); }
     if (opts.score) html += scoreSheetHtml(stage, [], { land: opts.scoreOrient === 'landscape' });
@@ -165,6 +168,8 @@ export function openPrint({ stage, planSvg, aspect = 1, view3d }) {
       view3d ? field('print3d', '3D-bilde', img3dSel) : h('p.muted.small', { text: '3D-bilde: åpne 3D eller delt visning først, så kan det tas med.' }),
       view3d ? orient3dField : null,
       chk('targets', 'Måloversikt (tillegg)'),
+      qrUrl ? chk('qr', 'QR-kode til stagen (skann med mobil)') : h('p.muted.small', { text: 'QR-kode: lagre stagen først, så kan den skannes og åpnes på mobil.' }),
+      qrUrl && qrNote ? h('p.muted.small', { text: qrNote }) : null,
       chk('score', 'Skåringsskjema (til slutt)'), scoreField,
       h('button.primary', { type: 'button', text: '🖨 Skriv ut / lagre PDF', onclick: () => { fitBrief(preview); doPrint(preview.innerHTML); } })),
     preview);
@@ -180,4 +185,20 @@ export function doPrint(html) {
   const done = () => { document.body.classList.remove('printing'); root.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   setTimeout(() => window.print(), 50);
+}
+
+/**
+ * QR-kode som SVG (svart på hvitt, med marg). Biblioteket (qrcode-generator) hentes fra CDN første gang
+ * og lagres av service workeren som resten av appen.
+ */
+export async function qrCode(text) {
+  const mod = await import('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm');
+  const qrcode = mod.default || mod.qrcode || mod;
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount(), m = 4;
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }

@@ -14,6 +14,7 @@ import { uid } from '../core/geometry.js';
 import { scoreSheetHtml, doPrint } from './print.js';
 import { isMember, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
 import { outbox, isNetworkError, withTimeout } from '../data/outbox.js';
+import { matchFields, merge3 } from '../core/matchmerge.js';
 
 // Klasse settes på stevnedagen, når man ser hvilke våpen skytteren har med. Tom til da.
 const CLASSES = ['T1', 'T2', 'Åpen'];
@@ -39,6 +40,13 @@ function stageEntry(row, stage) {
  * Returnerer 'added' | 'linked' | 'updated' | 'scored'.
  */
 export async function syncStageToMatch(api, matchId, row, stage, slotId = null) {
+  // Lagres bare hvis ingen andre har lagret stevnet i mellomtiden – ellers hentes det på nytt og vi prøver igjen.
+  for (let tries = 0; ; tries++) {
+    try { return await syncOnce(api, matchId, row, stage, slotId); }
+    catch (e) { if (e.code !== 'CONFLICT' || tries >= 3) throw e; }
+  }
+}
+async function syncOnce(api, matchId, row, stage, slotId) {
   const m = await api.getMatch(matchId);
   if (!m) return null;
   m.stages ||= [];
@@ -53,7 +61,7 @@ export async function syncStageToMatch(api, matchId, row, stage, slotId = null) 
     for (const k of ['planned', 'facilityId', 'facilityName', 'mode', 'rules']) delete s[k];
     Object.assign(s, stageEntry(row, stage));
   }
-  await api.saveMatch(m);
+  await api.saveMatch(m, m.updated_at);
   return link >= 0 ? 'linked' : i < 0 ? 'added' : 'updated';
 }
 
@@ -108,18 +116,38 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   // Melding om resultater som venter på nett. Oppdateres for seg selv (skåringen tegnes ikke på nytt).
   const banner = h('div.outbox-note', { role: 'status', hidden: true });
   const updBanner = () => {
-    const q = outbox.forMatch(m.id), bad = q.filter((x) => x.error);
-    banner.hidden = !q.length;
-    if (!q.length) { banner.replaceChildren(); return; }
-    const n = q.length === 1 ? '1 resultat' : q.length + ' resultater';
+    const q = outbox.forMatch(m.id), bad = q.filter((x) => x.error), pm = outbox.pendingMatch(m.id);
+    banner.hidden = !q.length && !pm;
+    if (banner.hidden) { banner.replaceChildren(); return; }
+    const parts = [q.length === 1 ? '1 resultat' : q.length ? q.length + ' resultater' : '', pm ? 'endringer i stevnet (f.eks. klasse)' : ''].filter(Boolean);
     banner.replaceChildren(
-      h('span', { text: `⏳ ${n} er lagret på denne enheten og sendes automatisk når nettet er tilbake. De ligger trygt her så lenge du bruker samme nettleser.` }),
+      h('span', { text: `⏳ ${parts.join(' og ')} er lagret på denne enheten og sendes automatisk når nettet er tilbake. Det ligger trygt her så lenge du bruker samme nettleser.` }),
       ...(bad.length ? [h('span.err', { text: ` ${bad.length} ble avvist av serveren: ${bad[0].error}` })] : []),
+      ...(pm?.error ? [h('span.err', { text: ' Endringene i stevnet ble avvist: ' + pm.error })] : []),
       h('button', { type: 'button', text: outbox.isFlushing() ? 'Sender …' : 'Send nå', disabled: outbox.isFlushing(), onclick: async () => {
         const sent = await outbox.flush(api);
-        if (outbox.count(m.id)) toast(sent.length ? `Sendt ${sent.length}. ${outbox.count(m.id)} venter fortsatt.` : 'Fortsatt ikke kontakt med serveren. Resultatene ligger trygt på enheten.', 'warn', 5000);
-        else toast('Alle resultatene er sendt.', 'ok');
+        if (outbox.count(m.id) || outbox.pendingMatch(m.id)) toast(sent.length ? `Sendt ${sent.length}. ${outbox.count(m.id)} venter fortsatt.` : 'Fortsatt ikke kontakt med serveren. Det ligger trygt på enheten.', 'warn', 5000);
+        else toast('Alt er sendt.', 'ok');
       } }));
+  };
+  /** Oppdaterer ✓/⏳ og klasse i skytterlista uten å tegne skjemaet på nytt. */
+  const refreshMarks = () => {
+    for (const el of page.querySelectorAll('[data-mark]')) {
+      const [s, cid] = el.dataset.mark.split('|');
+      if (el.tagName === 'SMALL') {
+        const c = m.competitors.find((x) => x.id === cid);
+        el.textContent = [c?.cls, c?.squad].filter(Boolean).join(' · ') + markOf(s, cid);
+        el.closest('.comp')?.classList.toggle('done', entries.some((e) => e.stage_id === s && e.competitor_id === cid));
+      } else el.textContent = el.textContent.replace(/ [⏳✓]$/u, '') + markOf(s, cid);
+    }
+  };
+  /** Tegner siden på nytt med det som er nytt – men ikke midt i noe brukeren skriver eller fører. */
+  const softRender = () => {
+    if (!page.isConnected) return;
+    const a = document.activeElement;
+    const busy = a && page.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+    if (tab === 'results' || (tab === 'setup' && !busy)) render();
+    else refreshMarks();
   };
   const offOutbox = outbox.onChange(async () => {
     if (!page.isConnected) { offOutbox(); return; }
@@ -128,12 +156,87 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     const waiting = new Set(outbox.forMatch(m.id).map(keyOf));
     if (!outbox.isFlushing() && entries.some((e) => e.pending && !waiting.has(keyOf(e)))) {
       try { entries = await api.entries(m.id); mergePending(); } catch { /* prøves igjen neste gang */ }
-      // ⏳ → ✓ i skytterlista uten å tegne skjemaet på nytt.
-      for (const el of page.querySelectorAll('[data-mark]')) { const [s, c] = el.dataset.mark.split('|'); el.textContent = el.textContent.replace(/ [⏳✓]$/u, '') + markOf(s, c); }
+      refreshMarks();
     }
   });
 
-  const saveMatch = async () => { try { const out = await api.saveMatch(m); m.updated_at = out.updated_at; } catch (e) { toast(e.message, 'err', 6000); } };
+  // ---------- Lagring når flere endrer samtidig ----------
+  // base = stevnet slik det var på serveren sist vi hentet eller lagret. Lagres bare hvis ingen andre har lagret
+  // siden; ellers hentes deres versjon, våre endringer legges oppå (per skytter og øvelse), og vi prøver igjen.
+  let base = matchFields(m), baseAt = m.updated_at;
+  /** Tar inn serverens versjon med våre ulagrede endringer oppå. Skytter- og øvelsesobjektene beholdes (skjemaer som er åpne, virker fortsatt). */
+  const adopt = (remote) => {
+    const merged = merge3(base, m, remote);
+    for (const k of ['stages', 'competitors']) {
+      const old = new Map((m[k] || []).map((x) => [x.id, x]));
+      m[k] = merged[k].map((x) => { const o = old.get(x.id); if (!o) return x; for (const key of Object.keys(o)) if (!(key in x)) delete o[key]; return Object.assign(o, x); });
+    }
+    for (const k of ['name', 'match_date', 'archived', 'sameOrder', 'organizers']) m[k] = merged[k];
+    m.updated_at = remote.updated_at;
+    base = matchFields(remote); baseAt = remote.updated_at;
+  };
+  // Endringer som ble liggende på enheten sist (uten nett), legges oppå det vi nettopp hentet.
+  { const p = outbox.pendingMatch(m.id);
+    if (p) { const fetched = { ...matchFields(m), updated_at: m.updated_at }; Object.assign(m, clone(p.local)); base = p.base; adopt(fetched); } }
+  let saving = null, saveAgain = false;
+  const saveMatch = async () => {
+    if (saving) { saveAgain = true; return saving; }
+    let gotRemote = false;
+    saving = (async () => {
+      for (let i = 0; i < 4; i++) {
+        try {
+          const out = await withTimeout(api.saveMatch(m, baseAt), 12000);
+          base = matchFields(out); baseAt = out.updated_at; m.updated_at = out.updated_at;
+          if (outbox.pendingMatch(m.id)) outbox.dropMatch(m.id);
+          return true;
+        } catch (e) {
+          if (e.code === 'CONFLICT') {
+            let remote;
+            try { remote = await withTimeout(api.getMatch(m.id), 12000); } catch (e2) { e = e2; }
+            if (remote && !remote.fromCache) { adopt(remote); gotRemote = true; continue; }
+          }
+          if (isNetworkError(e) || e.code === 'CONFLICT') {
+            outbox.queueMatch(m.id, base, matchFields(m));
+            toast('Endringen er lagret på enheten og sendes når nettet er tilbake.', 'warn', 5000);
+            return false;
+          }
+          toast(e.message, 'err', 6000);
+          return false;
+        }
+      }
+      toast('Kunne ikke lagre stevnet. Prøv igjen.', 'err', 6000);
+      return false;
+    })().finally(() => {
+      saving = null;
+      if (gotRemote) { toast('Stevnet var endret på en annen enhet. Endringene er slått sammen.', 'ok', 4000); softRender(); }
+      if (saveAgain) { saveAgain = false; saveMatch(); }
+    });
+    return saving;
+  };
+  if (outbox.pendingMatch(m.id) && !m.fromCache) saveMatch();
+
+  // ---------- Oppdatering fra andre enheter (3A) ----------
+  // Hvert 30. sekund (og når skjermen vekkes eller nettet kommer tilbake): hent stevnet og resultatene på nytt.
+  const sig = (list) => list.filter((e) => !e.pending).map((e) => keyOf(e) + JSON.stringify(e.data)).sort().join('\n');
+  let polling = false;
+  const poll = async () => {
+    if (!page.isConnected) { stopPoll(); return; }
+    if (polling || saving || document.hidden || navigator.onLine === false) return;
+    polling = true;
+    try {
+      const [remote, ents] = await Promise.all([withTimeout(api.getMatch(m.id), 12000), withTimeout(api.entries(m.id), 12000)]);
+      if (remote.fromCache) return;
+      let changed = false;
+      if (remote.updated_at !== baseAt && !saving) { adopt(remote); changed = true; }
+      if (sig(ents) !== sig(entries)) { entries = ents; mergePending(); changed = true; }
+      if (changed) softRender();
+    } catch { /* prøves igjen neste gang */ } finally { polling = false; }
+  };
+  const timer = setInterval(poll, 30000);
+  const onVis = () => { if (!document.hidden) poll(); };
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('online', poll);
+  function stopPoll() { clearInterval(timer); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', poll); }
 
   const render = () => {
     page.replaceChildren(

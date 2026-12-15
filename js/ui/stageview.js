@@ -33,13 +33,13 @@ export function openStageViewer(stage0, { title = '', tab = 'brief' } = {}) {
   const tabBar = h('div.sv-tabs', { role: 'tablist' }, ...tabs.map(([k, l]) => h('button.sv-tab', { type: 'button', role: 'tab', 'data-tab': k, text: l, onclick: () => show(k) })));
   const close = () => {
     if (view3d) { view3d.setActive(false); try { view3d.renderer?.dispose(); view3d.renderer?.forceContextLoss?.(); } catch { /* ignorer */ } }
+    if (el.open) el.close();
     el.remove();
-    document.removeEventListener('keydown', onKey);
     document.body.classList.remove('sv-open');
     open = null;
   };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  const el = h('div.stage-viewer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Stagen: ' + (title || stage.meta.title || '') },
+  // Egen modal <dialog>, så visningen også legger seg over andre dialoger (f.eks. biblioteket). Esc lukker.
+  const el = h('dialog.stage-viewer', { 'aria-label': 'Stagen: ' + (title || stage.meta.title || '') },
     h('div.sv-head', {}, h('strong', { text: title || stage.meta.title || 'Stage' }), h('button.sv-close', { type: 'button', text: '✕ Lukk', 'aria-label': 'Lukk visningen', onclick: close })),
     tabBar, body);
 
@@ -124,9 +124,10 @@ export function openStageViewer(stage0, { title = '', tab = 'brief' } = {}) {
     if (k === '3d' && view3d) view3d.setActive(true);
   }
 
+  el.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   document.body.append(el);
+  el.showModal();
   document.body.classList.add('sv-open');
-  document.addEventListener('keydown', onKey);
   show(tab);
   open = { close, el, show, get tab() { return cur; } };
   return open;

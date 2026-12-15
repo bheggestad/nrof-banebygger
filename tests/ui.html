@@ -314,6 +314,23 @@ try {
     click(btnText($('#page-match .outbox-note'), 'Send nå'));
     ok(await wait(() => $('#page-match .outbox-note').hidden && kari()?.textContent.includes('✓') && !kari()?.textContent.includes('⏳')), 'nettet tilbake: køen sendes, ⏳ blir ✓', kari()?.textContent);
     ok(JSON.parse(w.localStorage.getItem('nrof-outbox-v1') || '[]').length === 0, 'køen er tom etterpå'); }
+  // Flere enheter samtidig (1A): klasse satt på en annen enhet går ikke tapt når vi setter klasse her
+  { const DBK = 'nrof-banebygger-db-v1';
+    const other = (fn) => { const db = JSON.parse(w.localStorage.getItem(DBK)); const mt = db.matches.find((x) => (x.competitors || []).some((c) => c.name === 'Per Hansen')); fn(mt, db); mt.updated_at = new Date(Date.now() + 50).toISOString(); w.localStorage.setItem(DBK, JSON.stringify(db)); return mt; };
+    const mt = other((mt) => { mt.competitors.find((c) => c.name === 'Per Hansen').cls = 'T2'; });
+    const kari = () => $$('#page-match .comp').find((b) => b.textContent.includes('Kari'));
+    click(await wait(kari));
+    const cs = await wait(() => $('#page-match .entry select[aria-label="Klasse"]'));
+    cs.value = 'T1'; cs.dispatchEvent(new w.Event('change', { bubbles: true }));
+    ok(await wait(() => $('#toast').textContent.includes('slått sammen')), 'stevnet endret på en annen enhet: endringene slås sammen', $('#toast').textContent);
+    const saved = JSON.parse(w.localStorage.getItem(DBK)).matches.find((x) => x.id === mt.id);
+    ok(saved.competitors.find((c) => c.name === 'Kari Nordmann')?.cls === 'T1' && saved.competitors.find((c) => c.name === 'Per Hansen')?.cls === 'T2', 'begge klassene er lagret (Kari T1 her, Per T2 på den andre enheten)', saved.competitors.map((c) => c.name + ':' + (c.cls || '-')).join(', '));
+    // 3A: resultat og klasse ført på en annen enhet dukker opp uten å laste siden på nytt
+    other((m2, db) => { const per = m2.competitors.find((c) => c.name === 'Per Hansen'), ola = db.entries.find((e) => e.match_id === m2.id && e.stage_id === m2.stages[0].id);
+      per.squad = 'Lag 9'; db.entries.push({ ...JSON.parse(JSON.stringify(ola)), id: 'annen-enhet', competitor_id: per.id, updated_at: new Date().toISOString() }); });
+    d.dispatchEvent(new w.Event('visibilitychange'));
+    const per = () => $$('#page-match .comp').find((b) => b.textContent.includes('Per Hansen'));
+    ok(await wait(() => per()?.textContent.includes('✓') && per()?.textContent.includes('Lag 9') && per()?.classList.contains('done')), 'resultat og lag fra en annen enhet vises av seg selv (3A)', per()?.textContent); }
   // Vis stagen (2A): brief, skisse og 3D for skytebaneleder
   { const vb = $('#page-match .score-layout aside .view-stage');
     ok(!!vb && vb.textContent.includes('Vis stagen'), 'skåringen har «👁 Vis stagen»');
@@ -517,6 +534,43 @@ try {
   ok($$('#page-match .stage-row').length === 1 && !$('#page-match .stage-row.planned'), 'stagen er koblet til øvelsen (ikke lagt til som ny)');
   click($('#builderBtn'));
   await wait(() => !$('#page-editor').hidden);
+
+  // 5A: QR-kode på briefen (lagret stage) og lenken #vis=<id> åpner visningen
+  { const st = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
+    click($('#printBtn'));
+    const qrChk = await wait(() => [...$$('dialog[open] label.check')].find((l) => l.textContent.includes('QR-kode til stagen')));
+    ok(!!qrChk && qrChk.querySelector('input').checked, 'utskrift: «QR-kode til stagen» er valgt for en lagret stage');
+    const qr = await wait(() => $('dialog[open] .sheet.brief .qr svg path'), 12000);
+    ok(!!qr && qr.getAttribute('d').length > 500 && $('dialog[open] .sheet.brief .qr').textContent.includes('Skann'), 'briefen har QR-kode øverst til høyre');
+    ok($('dialog[open]').textContent.includes('Stagen hører til et stevne'), 'utskriften forklarer hvem som kan åpne QR-lenken (stevnestage)');
+    closeModal(); await sleep(100);
+    w.location.hash = '#vis=' + st.doc.id;
+    const sv = await wait(() => $('dialog.stage-viewer[open]'));
+    ok(!!sv && sv.textContent.includes('Hemmelig stage') && !/vis=/.test(w.location.hash), 'lenken fra QR-koden åpner stagen (brief, 2D og 3D)', sv?.querySelector('.sv-head')?.textContent);
+    if (sv) click(sv.querySelector('.sv-close'));
+    await wait(() => !$('.stage-viewer')); }
+  // 6A: «👁 Vis stagen» i biblioteket – legger seg over biblioteket
+  { click($('#libBtn'));
+    const vb = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Vis stagen'));
+    ok(!!vb, 'bibliotekkortene har «👁 Vis stagen»');
+    if (vb) click(vb);
+    const sv = await wait(() => $('dialog.stage-viewer[open]'));
+    const r = sv?.getBoundingClientRect(), top = r && d.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    ok(!!sv && sv.contains(top), 'visningen ligger over biblioteket (ikke bak)');
+    if (sv) click(sv.querySelector('.sv-close'));
+    ok(await wait(() => !$('.stage-viewer') && $('dialog.lib-dialog[open]')), 'lukk: tilbake i biblioteket');
+    closeModal(); await sleep(100); }
+  // 7A: sikkerhetskopi for administrator
+  { click($('#adminBtn'));
+    const bb = await wait(() => btnText($('dialog[open]') || d.body, 'Last ned sikkerhetskopi'));
+    ok(!!bb && $('dialog[open] .backup').textContent.includes('e-postadresser'), 'administrator: «Last ned sikkerhetskopi» med forklaring');
+    // Selve nedlastingen fanges (en ekte nedlasting får den hodeløse testleseren til å henge).
+    const A = w.HTMLAnchorElement.prototype, aClick = A.click; let dl = null;
+    A.click = function () { if (this.download) { dl = this.download; return; } return aClick.call(this); };
+    if (bb) click(bb);
+    ok(await wait(() => /Sikkerhetskopien er lastet ned: \d+ stager, \d+ banemaler, \d+ stevner/.test($('#toast').textContent)) && /^banebygger-sikkerhetskopi-\d{4}-\d\d-\d\d\.json$/.test(dl || ''), 'sikkerhetskopien lastes ned', $('#toast').textContent + ' · ' + dl);
+    A.click = aClick;
+    closeModal(); await sleep(100); }
 
   // Smalere vindu: egenskapene står fortsatt til høyre
   f.style.width = '860px'; await sleep(400);

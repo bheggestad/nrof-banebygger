@@ -131,6 +131,14 @@ export async function openLibrary(ctx, startTab = 'club') {
     const mine = r.created_by === user.id;
     if (!r.archived) {
       btn(can(user, 'edit', r) ? 'Åpne' : 'Vis', () => go(r), '.primary');
+      // Se stagen (brief, 2D og 3D) uten å åpne den i byggeren – også på mobil.
+      btn('👁 Vis stagen', async () => {
+        try {
+          const full = await api.getStage(r.id);
+          const { openStageViewer } = await import('./stageview.js');
+          openStageViewer(normalizeStage(full.data), { title: r.title });
+        } catch (e) { toast(e.message, 'err'); }
+      });
       if (can(user, 'create_stages')) btn('Dupliser', () => go(r, { asCopy: true }));
       btn('Historikk', () => history(r));
       if (mine && !r.match_id) {

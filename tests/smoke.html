@@ -976,6 +976,47 @@ try {
     ok(se.total === 53, 'ikke tegnet øvelse: tid + samlet tillegg + prosedyrefeil', String(se.total));
   }
 
+  // ---------- 9f. Stevner: flere enheter samtidig (sammenslåing) ----------
+  {
+    const { merge3, matchFields, hasLocalChanges } = await import('../js/core/matchmerge.js');
+    const base = { name: 'Stevne', match_date: '2026-12-20', sameOrder: false, organizers: [], stages: [{ id: 's1', title: 'A' }, { id: 's2', title: 'B' }],
+      competitors: [{ id: 'k', name: 'Kari' }, { id: 'p', name: 'Per' }, { id: 'o', name: 'Ola' }] };
+    const cp = (x) => JSON.parse(JSON.stringify(x));
+    // Kari får T1 på nettbrett 1, Per får Åpen på nettbrett 2 (som lagret først).
+    const local = cp(base); local.competitors[0].cls = 'T1';
+    const remote = cp(base); remote.competitors[1].cls = 'Åpen';
+    let mm = merge3(base, local, remote);
+    ok(mm.competitors.map((c) => c.cls || '').join(',') === 'T1,Åpen,', 'to enheter setter klasse på hver sin skytter: begge blir stående', mm.competitors.map((c) => c.cls || '-').join(','));
+    // Samme skytter: den som lagrer sist (vi), vinner for det feltet; andre felt fra serveren beholdes.
+    const l2 = cp(base); l2.competitors[0].cls = 'T2';
+    const r2 = cp(base); r2.competitors[0].cls = 'T1'; r2.competitors[0].squad = '3';
+    mm = merge3(base, l2, r2);
+    ok(mm.competitors[0].cls === 'T2' && mm.competitors[0].squad === '3', 'samme skytter: vår klasse, deres lag', JSON.stringify(mm.competitors[0]));
+    // Ny skytter hos oss, slettet skytter hos dem, endret navn på stevnet hos dem.
+    const l3 = cp(base); l3.competitors.push({ id: 'n', name: 'Nina' });
+    const r3 = cp(base); r3.competitors = r3.competitors.filter((c) => c.id !== 'o'); r3.name = 'Julestevne';
+    mm = merge3(base, l3, r3);
+    ok(mm.competitors.map((c) => c.id).join(',') === 'k,p,n' && mm.name === 'Julestevne', 'ny skytter hos oss + slettet og nytt navn hos dem', mm.competitors.map((c) => c.id).join(',') + ' ' + mm.name);
+    // Rekkefølge på øvelsene: vår flytting gjelder; deres nye øvelse kommer med.
+    const l4 = cp(base); l4.stages.reverse();
+    const r4 = cp(base); r4.stages.push({ id: 's3', title: 'C' });
+    mm = merge3(base, l4, r4);
+    ok(mm.stages.map((s) => s.id).join(',') === 's2,s1,s3', 'vår nye rekkefølge + deres nye øvelse', mm.stages.map((s) => s.id).join(','));
+    // Slettet hos oss forsvinner, selv om de har endret noe annet.
+    const l5 = cp(base); l5.stages = l5.stages.filter((s) => s.id !== 's2');
+    mm = merge3(base, l5, cp(base));
+    ok(mm.stages.length === 1 && hasLocalChanges(base, l5) && !hasLocalChanges(base, cp(base)) && matchFields({}).competitors.length === 0, 'slettet øvelse hos oss blir borte; uendret = ingen endringer');
+    // «Samme rekkefølge» følger med.
+    const l6 = cp(base); l6.sameOrder = true;
+    ok(merge3(base, l6, cp(base)).sameOrder === true && merge3(base, cp(base), l6).sameOrder === true, 'innstillingen «samme rekkefølge» slås sammen');
+    // Lokal lagring: Conflict når noen andre har lagret i mellomtiden.
+    const m0 = await api.saveMatch({ name: 'Konflikttest', stages: [], competitors: [], organizers: [] });
+    const a = await api.saveMatch({ ...m0, name: 'A' }, m0.updated_at);
+    let code = '';
+    try { await api.saveMatch({ ...m0, name: 'B' }, m0.updated_at); } catch (e) { code = e.code; }
+    ok(a.updated_at !== m0.updated_at && code === 'CONFLICT' && (await api.getMatch(m0.id)).name === 'A', 'lagring med gammel versjon gir konflikt (ingenting overskrives)', code);
+  }
+
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------
   const { CONFIG } = await import('../js/config.js');
   const { SupabaseApi, friendly } = await import('../js/data/api.js');
@@ -993,6 +1034,20 @@ try {
   ok(friendly({ message: 'new row violates row-level security policy' }).message.includes('ikke tilgang'), 'RLS-feil oversettes');
   ok(friendly({ message: 'Signups not allowed for otp' }).message.includes('invitere'), 'ikke-invitert adresse forklares');
   host.remove();
+  // Uten nett (4A): har enheten vært innlogget før, slipper du inn med lagret profil.
+  {
+    const prof = { id: 'u-offline', email: 'off@example.com', full_name: 'Uten Nett', role: 'editor', active: true, branch: 'Bergen', perms: {} };
+    localStorage.setItem('nrof-user-v1', JSON.stringify(prof));
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', token_type: 'bearer', expires_in: 3600, expires_at: 1000, user: { id: 'u-offline', email: 'off@example.com' } }));
+    const sb2 = new SupabaseApi();
+    await sb2.init();
+    ok(sb2.user?.id === 'u-offline' && sb2.offline === true && sb2.user.can && sb2.user.full_name === 'Uten Nett', 'uten nett: lagret innlogging slipper deg inn (profil fra enheten)', JSON.stringify(sb2.user && { id: sb2.user.id, offline: sb2.offline }));
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: 'x', refresh_token: 'y', expires_at: 1000, user: { id: 'en-annen' } }));
+    const sb3 = new SupabaseApi();
+    await sb3.init();
+    ok(!sb3.user, 'uten nett: en annen brukers lagrede profil slipper ikke inn');
+    localStorage.removeItem('nrof-user-v1'); localStorage.removeItem('sb-127-auth-token');
+  }
 } catch (e) { ok(false, 'testkjøring', e.stack); }
 document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');
 document.title = fails ? 'FAIL' : 'OK';

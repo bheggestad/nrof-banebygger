@@ -1,7 +1,7 @@
 // Medlemmer: invitere, roller, egne tilgangsbrytere, lokalavdeling og sperring.
 // Administrator gjør alt. Banemester kan invitere nye medlemmer (som leser eller redaktør) og se medlemslisten.
 // Redaktører og lesere ser bare medlemmer i sin egen lokalavdeling (styres i databasen).
-import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
+import { h, modal, toast, confirmBox, dateFmt, download } from './dom.js';
 import { PERMS, ROLES, INVITE_ROLES, effectivePerms, can } from '../data/perms.js';
 import { branchSelect, BRANCHES } from '../core/branches.js';
 
@@ -10,7 +10,7 @@ export async function openAdmin(api) {
   const body = h('div.admin', {}, h('p.muted', { text: 'Laster …' }));
   modal(admin ? 'Medlemmer og tilganger' : 'Medlemmer', body, { wide: true });
   if (api.mode !== 'supabase') {
-    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Medlemsadministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })));
+    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Medlemsadministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })), backupBox(api));
     return;
   }
   let branchFilter = '';
@@ -20,7 +20,7 @@ export async function openAdmin(api) {
     try { [profiles, allowed] = await Promise.all([api.profiles(), api.allowed()]); }
     catch (e) { body.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
     const registered = new Set(profiles.map((p) => (p.email || '').toLowerCase()));
-    body.replaceChildren(inviteBox(), usersBox(profiles), pendingBox(allowed.filter((a) => !registered.has(a.email))), roleHelp());
+    body.replaceChildren(inviteBox(), usersBox(profiles), pendingBox(allowed.filter((a) => !registered.has(a.email))), roleHelp(), admin ? backupBox(api) : '');
   };
 
   const inviteBox = () => {
@@ -126,4 +126,23 @@ export async function openAdmin(api) {
     h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slette» betyr arkivere (kan gjenopprettes). Administrator og banemester ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
 
   await load();
+}
+
+/** Sikkerhetskopi (bare administrator): alt administrator kan se, i én JSON-fil. */
+function backupBox(api) {
+  const btn = h('button.primary', { type: 'button', text: '⬇ Last ned sikkerhetskopi' });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; btn.textContent = 'Henter …';
+    try {
+      const data = await api.backup();
+      const n = Object.fromEntries(Object.entries(data.tables).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+      download(`banebygger-sikkerhetskopi-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data));
+      toast(`Sikkerhetskopien er lastet ned: ${n.stages || 0} stager, ${n.facilities || 0} banemaler, ${n.matches || 0} stevner.`, 'ok', 6000);
+    } catch (e) { toast(e.message, 'err', 8000); }
+    finally { btn.disabled = false; btn.textContent = '⬇ Last ned sikkerhetskopi'; }
+  });
+  return h('fieldset.box.backup', {}, h('legend', { text: 'Sikkerhetskopi' }),
+    h('p.small', { text: 'Laster ned alle stager med historikk, banemaler, stevner med resultater og medlemslisten i én fil (JSON). Gjør det jevnlig, f.eks. etter hvert stevne.' }),
+    h('p.muted.small', { text: 'Fila inneholder navn og e-postadresser: ta vare på den et trygt sted, og ikke del den. Private stager og private stevner som andre eier, kommer ikke med – dem ser ikke administrator heller.' }),
+    h('div.actions', {}, btn));
 }

@@ -319,6 +319,7 @@ create table if not exists public.match_entries (
 -- av klubben fram til dagen etter stevnet (norsk tid). Uten dato: skjult.
 -- ---------------------------------------------------------------------
 alter table public.matches add column if not exists organizers uuid[] not null default '{}';
+alter table public.matches add column if not exists settings jsonb not null default '{}'::jsonb; -- f.eks. samme rekkefølge på alle øvelser
 -- restrict: et stevne med stager kan ikke slettes (stagene ville ellers blitt synlige for alle). Arkiver i stedet.
 alter table public.stages add column if not exists match_id uuid references public.matches(id) on delete restrict;
 create index if not exists stages_match_idx on public.stages (match_id);

@@ -371,6 +371,10 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet { font-size: 10.5pt; color: #000; display: flex; flex-direction: column; gap: 4mm; }
 .sheet header h1 { margin: 0; font-size: 18pt; }
 .sheet header p { margin: 1mm 0 0; color: #444; }
+.sheet.has-qr header { position: relative; padding-right: 27mm; min-height: 22mm; }
+.sheet header .qr { position: absolute; right: 0; top: 0; width: 24mm; text-align: center; font-size: 7pt; line-height: 1.15; color: #333; }
+.sheet header .qr svg { width: 22mm; height: 22mm; display: block; margin: 0 auto 0.5mm; }
+.sv-brief .sheet header .qr { display: none; }
 .sheet .summary { background: #eef3ee; padding: 2mm 3mm; border-radius: 2mm; break-inside: avoid; }
 .sheet .sumtable { border-collapse: collapse; font-size: 9pt; margin-top: 1.5mm; }
 .sheet .sumtable th, .sheet .sumtable td { border: .2mm solid #999; padding: .6mm 2.5mm; text-align: left; background: #fff; }
@@ -470,7 +474,9 @@ body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50
 
 /* Stagen for skytebaneleder (mobil/nettbrett): brief, skisse og 3D i fullskjerm, bare lesing */
 body.sv-open { overflow: hidden; }
-.stage-viewer { position: fixed; inset: 0; z-index: 900; background: #fff; display: flex; flex-direction: column; }
+.stage-viewer { position: fixed; inset: 0; z-index: 900; background: #fff; display: flex; flex-direction: column; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; }
+.stage-viewer:not([open]) { display: none; }
+.stage-viewer::backdrop { background: transparent; }
 .sv-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--brand, #24402f); color: #fff; }
 .sv-head strong { flex: 1; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-close { background: #ffffff1f; color: #fff; border-color: #ffffff55; min-height: 40px; }

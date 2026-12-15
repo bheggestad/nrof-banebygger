@@ -1,5 +1,7 @@
 // Skåring uten nett: resultater som ikke kom fram til serveren, lagres på enheten (localStorage)
 // og sendes automatisk når nettet er tilbake. Ett resultat per skytter og øvelse – det nyeste gjelder.
+import { merge3 } from '../core/matchmerge.js';
+
 const KEY = 'nrof-outbox-v1';
 const MAX = 2000;
 const listeners = new Set();
@@ -20,6 +22,15 @@ export function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => { t = setTimeout(() => { const e = new Error('Tidsavbrudd – serveren svarte ikke.'); e.network = true; reject(e); }, ms); })]).finally(() => clearTimeout(t));
 }
 
+// Endringer i selve stevnet (f.eks. klasse) som ikke kom fram: { [matchId]: { base, local, queued_at } }.
+// Sendes ved å slå sammen med det som ligger på serveren da (core/matchmerge.js), så ingen andres endringer går tapt.
+const MKEY = 'nrof-outbox-match-v1';
+const readM = () => { try { return JSON.parse(localStorage.getItem(MKEY) || '{}') || {}; } catch { return {}; } };
+const writeM = (o) => {
+  try { if (Object.keys(o).length) localStorage.setItem(MKEY, JSON.stringify(o)); else localStorage.removeItem(MKEY); } catch { /* fullt lager */ }
+  for (const fn of listeners) { try { fn(); } catch { /* ignorer */ } }
+};
+
 let flushing = null;
 let started = false;
 
@@ -34,6 +45,16 @@ export const outbox = {
     write(list);
   },
   remove(row) { const list = read(); const next = list.filter((x) => !same(x, row)); if (next.length !== list.length) write(next); },
+  /** Stevneendring som venter (base = serverens versjon vi endret fra, local = med våre endringer). */
+  pendingMatch: (matchId) => readM()[matchId] || null,
+  queueMatch(matchId, base, local) {
+    const o = readM(), old = o[matchId];
+    // Står det allerede noe i kø, er det den eldste basen som gjelder (alle våre endringer siden da skal med).
+    o[matchId] = { base: old ? old.base : base, local, queued_at: new Date().toISOString() };
+    writeM(o);
+  },
+  dropMatch(matchId, queuedAt = null) { const o = readM(); if (o[matchId] && (!queuedAt || o[matchId].queued_at === queuedAt)) { delete o[matchId]; writeM(o); } },
+  matchCount: () => Object.keys(readM()).length,
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   isFlushing: () => !!flushing,
   /**
@@ -44,6 +65,19 @@ export const outbox = {
     if (flushing) return flushing;
     flushing = (async () => {
       const sent = [];
+      // Først stevneendringene (klasse o.l.), slått sammen med det som ligger på serveren nå.
+      for (const [id, p] of Object.entries(readM())) {
+        try {
+          const remote = await withTimeout(api.getMatch(id), 15000);
+          if (remote.fromCache) break; // fortsatt uten nett
+          await withTimeout(api.saveMatch({ ...remote, ...merge3(p.base, p.local, remote) }, remote.updated_at), 15000);
+          outbox.dropMatch(id, p.queued_at);
+        } catch (e) {
+          if (isNetworkError(e)) break;
+          if (e.code === 'CONFLICT') continue; // noen lagret akkurat nå – prøves igjen neste runde
+          writeM({ ...readM(), [id]: { ...p, error: e.message } });
+        }
+      }
       for (const item of read()) {
         try {
           const saved = await withTimeout(api.saveEntry(item), 15000);
@@ -64,7 +98,7 @@ export const outbox = {
   start(api) {
     if (started) return;
     started = true;
-    const tryFlush = () => { if (read().length && navigator.onLine !== false) outbox.flush(api).catch(() => {}); };
+    const tryFlush = () => { if ((read().length || outbox.matchCount()) && navigator.onLine !== false) outbox.flush(api).catch(() => {}); };
     window.addEventListener('online', tryFlush);
     setInterval(tryFlush, 30000);
     tryFlush();
