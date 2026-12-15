@@ -234,6 +234,10 @@ export class Plan2D {
   }
 
   /** Mikke Mus: symbolet (som i paletten) når skissen er zoomet ut, tegningen ovenfra når den er zoomet inn. */
+  /** Tegnes objektet som symbol i 2D? Begrensningsskiltene vises alltid som (større) symbol, uten fotavtrykk. */
+  #showsIcon(o, w, d) { const c = CATALOG[o.type]; return !!c.signOnly || this.#iconZoom(o, w, d) || (!c.panel && !c.topView && Math.max(w, d) < this.iconSize() * 1.5); }
+  /** Begrensningsskiltene: 1,4 × vanlig symbol, men aldri mindre enn skiltplatens ekte bredde (platen er 36 av 100 enheter i symbolet). */
+  #iconK(o) { return CATALOG[o.type]?.signOnly ? Math.max(1.4, (dims(o).w / 36) / (this.iconSize() / 100)) : 1; }
   #iconZoom(o, w, d) { return o.type === 'mickey' && Math.max(w, d) < this.iconSize() * 2.4; }
 
   #coneTop(w) {
@@ -382,14 +386,14 @@ export class Plan2D {
       // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse (også såret soldat ovenfra).
       const [x0, y0, x1, y1] = sil;
       body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${iconOf(o)}</g>`;
-    } else if (!c.noFootprint) {
+    } else if (!c.noFootprint && !c.signOnly) {
       // Tynne plater (kryssfiner 20 mm) tegnes minst 3 px tykke, så de alltid synes.
       const dv = c.panel && d < .05 ? Math.max(d, this.px(3)) : d;
       body += `<rect x="${-w / 2}" y="${-dv / 2}" width="${w}" height="${dv}" fill="${fillOf(o)}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
       if (c.panel) body += this.#openingsSvg(o, w, dv) + (o.type === 'net' ? '' : this.#feetSvg(w));
     }
     // Liten trekant viser fronten. Startposisjonen viser retningen med pilen i selve symbolet.
-    if (c.facing && !c.panel && !c.iconRotates && !c.topView && !c.noFootprint) {
+    if (c.facing && !c.panel && !c.iconRotates && !c.topView && !c.noFootprint && !c.signOnly) {
       const a = Math.max(Math.min(fw / 3, this.iconSize() * 0.14), this.px(4));
       body += `<path d="M${-a} ${fd / 2}L${a} ${fd / 2}L0 ${fd / 2 + a * 1.3}Z" fill="#1f6f5c"/>`;
     }
@@ -401,9 +405,9 @@ export class Plan2D {
     const size = this.iconSize();
     if (o.type === 'text') {
       out += `<text x="${ps.x}" y="${ps.y + size * 0.2}" font-size="${size * 0.6 * (s.view?.labelScale || 1)}" font-weight="700" text-anchor="middle" fill="#20353c" stroke="#fff" stroke-width="${p * 3}" paint-order="stroke">${esc(o.label)}</text>`;
-    } else if (this.#iconZoom(o, w, d) || (!c.panel && !c.topView && Math.max(w, d) < size * 1.5 && !(sil && w >= size * .7))) {
+    } else if (this.#showsIcon(o, w, d) && !(sil && w >= size * .7)) {
       const off = o.parent ? { x: size * 0.32, y: size * 0.32 } : { x: 0, y: 0 };
-      const k = (o.parent ? 0.75 : 1) * size / 100;
+      const k = (o.parent ? 0.75 : 1) * this.#iconK(o) * size / 100;
       // Hele symbolet snur med objektet (rett opp = vender mot skytteren). Tiltet NS vises i tillegg skrått.
       const turn = normAngle((ps.rot || 0) + (c.tiltable ? o.tilt || 0 : 0));
       out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
@@ -432,9 +436,9 @@ export class Plan2D {
     for (const o of items) {
       if (o.points || o.type === 'text') continue;
       const { w, d } = dims(o);
-      if (!(this.#iconZoom(o, w, d) || (!CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5))) continue;
-      const p = pose(s, o);
-      out.push([p.x - r, p.y - r, p.x + r, p.y + r, o.id]);
+      if (!this.#showsIcon(o, w, d)) continue;
+      const p = pose(s, o), rr = r * this.#iconK(o);
+      out.push([p.x - rr, p.y - rr, p.x + rr, p.y + rr, o.id]);
     }
     return out;
   }
@@ -454,12 +458,12 @@ export class Plan2D {
       at = { x: m.x, y: m.y - size * 0.3 };
     } else {
       const ps = pose(s, o), { w, d } = dims(o);
-      const showIcon = this.#iconZoom(o, w, d) || (!CATALOG[o.type].panel && !CATALOG[o.type].topView && Math.max(w, d) < size * 1.5);
-      const below = showIcon ? size * 0.55 + fs : Math.max(w, d) / 2 + fs;
+      const showIcon = this.#showsIcon(o, w, d);
+      const below = showIcon ? size * 0.55 * this.#iconK(o) + fs : Math.max(w, d) / 2 + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
       // Ledig plass: under (standard), over, til høyre, til venstre, eller litt lenger ned/opp.
       if (lbl && !o.parent && !o.labelDx && !o.labelDy) {
-        const half = showIcon ? size * 0.5 : Math.max(w, d) / 2;
+        const half = showIcon ? size * 0.5 * this.#iconK(o) : Math.max(w, d) / 2;
         const cands = [at, { x: ps.x, y: ps.y - half - fs * 0.3 }, { x: ps.x + half + tw / 2 + fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x - half - tw / 2 - fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x, y: at.y + fs * 1.05 }, { x: ps.x, y: ps.y - half - fs * 1.35 }];
         let best = at, bestCost = Infinity;
         for (const [i, q] of cands.entries()) {
