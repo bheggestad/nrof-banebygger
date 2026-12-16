@@ -233,6 +233,13 @@ class SupabaseApi {
   }
   async deleteEntry(id) { const { error } = await this.sb.from('match_entries').delete().eq('id', id); if (error) throw friendly(error); }
 
+  /** QR-koden på briefen: stage i et stevne, fra og med stevnedagen – også uten innlogging. Gir { title, data } eller null. */
+  async stageByQr(id) {
+    const { data, error } = await this.sb.rpc('stage_by_qr', { p_id: id });
+    if (error) throw friendly(error);
+    return data || null;
+  }
+
   // --- Sikkerhetskopi (administrator): alle tabellene administrator kan se, hentet 1000 rader om gangen ---
   async backup() {
     const KEYS = { allowed_emails: ['email'], stage_revisions: ['stage_id', 'revision'] };
@@ -352,6 +359,12 @@ class LocalApi {
     return out;
   }
   async deleteEntry(id) { const db = this.#db(); db.entries = this.#table(db, 'entries').filter((e) => e.id !== id); this.#save(db); }
+  async stageByQr(id) {
+    const db = this.#db(), r = this.#table(db, 'stages').find((s) => s.id === id && !s.archived);
+    const m = r?.match_id && this.#table(db, 'matches').find((x) => x.id === r.match_id);
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+    return m?.match_date && m.match_date <= today ? { title: r.title, data: r.data } : null;
+  }
   async backup() { return { app: CONFIG.appName || 'Ulveklubbens banebygger', format: 'nrof-backup-1', created_at: new Date().toISOString(), tables: this.#db() }; }
 }
 

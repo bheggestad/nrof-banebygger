@@ -1015,6 +1015,17 @@ try {
     let code = '';
     try { await api.saveMatch({ ...m0, name: 'B' }, m0.updated_at); } catch (e) { code = e.code; }
     ok(a.updated_at !== m0.updated_at && code === 'CONFLICT' && (await api.getMatch(m0.id)).name === 'A', 'lagring med gammel versjon gir konflikt (ingenting overskrives)', code);
+    // QR-koden: stevnestage kan åpnes av alle fra og med stevnedagen (ikke før, og ikke stager utenfor stevner).
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+    const tomorrow = new Date(Date.now() + 86400e3).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+    const mToday = await api.saveMatch({ name: 'QR i dag', match_date: today, stages: [], competitors: [], organizers: [] });
+    const mLater = await api.saveMatch({ name: 'QR i morgen', match_date: tomorrow, stages: [], competitors: [], organizers: [] });
+    const named = (t) => { const s = S.newStage(); s.meta.title = t; return s; };
+    const sToday = await api.saveStage({ stage: named('QR-stage'), matchId: mToday.id });
+    const sLater = await api.saveStage({ stage: named('QR senere'), matchId: mLater.id });
+    const sLib = await api.saveStage({ stage: named('Bibliotek') });
+    const q1 = await api.stageByQr(sToday.id);
+    ok(q1?.title === 'QR-stage' && !!q1.data && !(await api.stageByQr(sLater.id)) && !(await api.stageByQr(sLib.id)), 'QR: stevnestage vises fra og med stevnedagen – ikke før, og ikke stager utenfor stevner');
   }
 
   // ---------- 10. Supabase-klient og innlogging (uten ekte server) ----------

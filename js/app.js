@@ -29,9 +29,11 @@ let myMatches = []; // stevner brukeren kan se (for kobling stage ↔ stevne)
 async function boot() {
   document.title = CONFIG.appName;
   rememberDeepLink();
-  window.addEventListener('hashchange', () => { if (api.user?.active && !$('#app').hidden) openDeepLink(); else rememberDeepLink(); });
+  window.addEventListener('hashchange', () => { if (api.user?.active && !$('#app').hidden) openDeepLink(); else openDeepLinkAnon(); });
   registerOffline();
   try { await api.init(); } catch (e) { console.error(e); toast('Kunne ikke koble til serveren: ' + e.message, 'err', 10000); }
+  // QR-kode skannet uten innlogging: stager i et stevne vises for alle fra og med stevnedagen.
+  if (!api.user?.active) openDeepLinkAnon();
   api.onAuth((event) => {
     if (event === 'PASSWORD_RECOVERY') { showApp(); openAccount(api, { forceNewPassword: true }); return; }
     if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') route();
@@ -650,7 +652,8 @@ async function printFlow() {
   const id = store.doc?.id;
   const qrUrl = id ? location.origin + location.pathname + '#vis=' + id : null;
   const qrNote = !qrUrl ? '' : [store.dirty ? 'QR-koden viser sist lagrede versjon – lagre først hvis du har endret noe.' : '',
-    store.doc?.match_id ? 'Stagen hører til et stevne: til dagen etter stevnet kan bare arrangørene åpne den.' : store.doc?.visibility === 'private' ? 'Stagen ligger i ditt private bibliotek: bare du kan åpne den.' : ''].filter(Boolean).join(' ');
+    store.doc?.match_id ? 'Stagen hører til et stevne: fra og med stevnedagen kan alle som skanner koden se den, også uten innlogging. Før det bare arrangørene.'
+      : store.doc?.visibility === 'private' ? 'Stagen ligger i ditt private bibliotek: bare du kan åpne den.' : 'Den som skanner, må logge inn (stagen er ikke del av et stevne).'].filter(Boolean).join(' ');
   openPrint({ stage: store.stage, planSvg: svg, aspect, view3d: view3d ? (w = 1600, hgt = 1000) => view3d.snapshot(w, hgt) : null, qrUrl, qrNote });
 }
 
@@ -661,20 +664,37 @@ function rememberDeepLink() {
   const m = /[#&]vis=([\w-]+)/.exec(location.hash);
   if (m) localStorage.setItem(VIS_KEY, JSON.stringify({ id: m[1], t: Date.now() }));
 }
-async function openDeepLink() {
+/** Stagen fra lenken (#vis=<id>, eller husket over innloggingen). Fjerner #vis fra adressen. */
+function pendingDeepLink() {
   rememberDeepLink();
   let p = null;
   try { p = JSON.parse(localStorage.getItem(VIS_KEY) || 'null'); } catch { /* ignorer */ }
-  localStorage.removeItem(VIS_KEY);
   if (/[#&]vis=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
-  if (!p?.id || Date.now() - p.t > 3600e3) return;
+  return p?.id && Date.now() - p.t < 3600e3 ? p.id : null;
+}
+async function viewLinked(stage, title) {
+  const { openStageViewer } = await import('./ui/stageview.js');
+  openStageViewer(normalizeStage(stage), { title });
+}
+/** Innlogget: stagen fra biblioteket (det man har tilgang til), ellers som stevnestage fra og med stevnedagen. */
+async function openDeepLink() {
+  const id = pendingDeepLink();
+  localStorage.removeItem(VIS_KEY);
+  if (!id) return;
+  try { const row = await api.getStage(id); return viewLinked(row.data, row.title); } catch { /* prøv som stevnestage */ }
+  try { const q = await api.stageByQr?.(id); if (q?.data) return viewLinked(q.data, q.title); } catch { /* ingen tilgang */ }
+  toast('Fant ikke stagen, eller den kan ikke vises ennå. Stager i et stevne kan åpnes fra og med stevnedagen.', 'warn', 9000);
+}
+/** Ikke innlogget (skytter som skanner QR-koden på stevnet): bare stevnestager, fra og med stevnedagen. */
+async function openDeepLinkAnon() {
+  const id = pendingDeepLink();
+  if (!id) return;
   try {
-    const row = await api.getStage(p.id);
-    const { openStageViewer } = await import('./ui/stageview.js');
-    openStageViewer(normalizeStage(row.data), { title: row.title });
-  } catch {
-    toast('Fant ikke stagen, eller du har ikke tilgang til den. Stager i et stevne er skjult for andre enn arrangørene til dagen etter stevnet.', 'warn', 9000);
-  }
+    const q = await api.stageByQr?.(id);
+    if (q?.data) { localStorage.removeItem(VIS_KEY); return viewLinked(q.data, q.title); }
+  } catch { /* uten nett eller ukjent lenke */ }
+  // Lenken huskes: medlemmer som logger inn nå, får stagen etterpå.
+  toast('Stagen kan ikke vises ennå. Stager i et stevne kan åpnes fra og med stevnedagen. Medlemmer kan logge inn for å se sine egne stager.', 'warn', 10000);
 }
 
 async function loadDemo(ask = true) {

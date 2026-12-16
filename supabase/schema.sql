@@ -711,6 +711,21 @@ end $$;
 revoke all on function public.set_stage_owner(uuid, uuid) from public, anon;
 grant execute on function public.set_stage_owner(uuid, uuid) to authenticated;
 
+-- QR-koden på briefen: stager i et stevne kan åpnes av alle som har koden (også uten innlogging) fra og med stevnedagen.
+-- Gir bare navnet og selve stagen. I biblioteket er stagen skjult for klubben til dagen etter stevnet.
+create or replace function public.stage_by_qr(p_id uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('title', s.title, 'data', s.data)
+  from public.stages s
+  join public.matches m on m.id = s.match_id
+  where s.id = p_id
+    and not s.archived
+    and m.match_date is not null
+    and m.match_date <= public.oslo_today();
+$$;
+revoke all on function public.stage_by_qr(uuid) from public;
+grant execute on function public.stage_by_qr(uuid) to anon, authenticated;
+
 -- Private stager ser bare eieren (heller ikke administrator).
 drop policy if exists stages_select on public.stages;
 drop policy if exists stages_insert on public.stages;
