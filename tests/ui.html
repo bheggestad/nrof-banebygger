@@ -215,6 +215,14 @@ try {
     ok(await wait(() => mapSvg().getAttribute('viewBox') === vb0), '«Hele banen» tilbakestiller utsnittet', mapSvg().getAttribute('viewBox')); }
   orientSel.value = 'landscape'; orientSel.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .print-preview .sheet.map-page.land')) && !$('dialog[open] .print-preview .sheet.brief.land'), 'liggende skisseside, briefen er fortsatt stående');
+  // Skissesiden er én side høy: forklaringer og bunntekst står innenfor siden (ikke på en tom ekstraside).
+  { const fits = (sel) => { const sh = $(sel), f = sh?.querySelector('footer'); if (!f) return false; const a = sh.getBoundingClientRect(), b = f.getBoundingClientRect(); return b.bottom <= a.bottom + 1 && Math.abs(a.height / a.width - 210 / 297) < 0.01; };
+    ok(fits('dialog[open] .print-preview .sheet.map-page.land'), 'liggende skisseside: bunnteksten står på samme side, siden har A4-format');
+    orientSel.value = 'portrait'; orientSel.dispatchEvent(new w.Event('change'));
+    const pp = await wait(() => $('dialog[open] .print-preview .sheet.map-page:not(.land)'));
+    const a = pp?.getBoundingClientRect(), b = pp?.querySelector('footer').getBoundingClientRect();
+    ok(pp && b.bottom <= a.bottom + 1 && Math.abs(a.height / a.width - 297 / 210) < 0.01, 'stående skisseside: bunnteksten står på samme side, siden har A4-format');
+    orientSel.value = 'landscape'; orientSel.dispatchEvent(new w.Event('change')); await wait(() => $('dialog[open] .print-preview .sheet.map-page.land')); }
   const mapSel = $('#printMap'); mapSel.value = 'brief'; mapSel.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .print-preview .sheet.brief .map')) && !$('dialog[open] .print-preview .sheet.map-page') && $('#printOrient').closest('.field').hidden, 'liten skisse på briefsiden i stedet for egen side');
   const scO = $('#printScoreOrient'); scO.value = 'landscape'; scO.dispatchEvent(new w.Event('change'));
@@ -415,6 +423,7 @@ try {
     const vm = await wait(() => $('#viewMenu.open .view-menu select'));
     ok(!!vm && [...vm.options].map((o) => o.text).join(',') === 'Mål, NS og skilt,Alle objekter,Ingen', 'Visning ▾: navn i skissen (mål, NS og skilt / alle / ingen)');
     ok(!!$('#viewMenu .view-menu input[type=range][aria-label="Tekststørrelse"]') && !!$('#viewMenu .view-menu input[type=range][aria-label="Symbolstørrelse"]') && $('#viewMenu .view-menu').textContent.includes('Rutenett'), 'Visning ▾: rutenett, symbol- og tekststørrelse');
+    ok($('#viewMenu .view-menu input[aria-label="Symbolstørrelse"]')?.max === '5', 'Visning ▾: symbolstørrelsen går opp til 500 %');
     vm.value = 'none'; vm.dispatchEvent(new w.Event('change')); await sleep(80);
     ok(!lbl(fig) && !!lbl(barrel), '«Ingen» skjuler navnene, men objektets eget «vis alltid» gjelder');
     vm.value = 'auto'; vm.dispatchEvent(new w.Event('change')); await sleep(80);
@@ -453,7 +462,35 @@ try {
   { await wait(() => $('#side fieldset'));
     const mag = [...$$('#side fieldset')].find((f) => f.querySelector('legend')?.textContent.startsWith('Magasiner'));
     ok(!!mag && mag.textContent.includes('Magasinbytte / begrensninger') && ![...$$('#side fieldset')].find((f) => f.querySelector('legend')?.textContent.startsWith('Beskrivelse'))?.textContent.includes('Magasinbytte'), '«Magasinbytte / begrensninger» står i Magasiner-boksen');
-    ok(![...$$('#side summary')].some((s) => s.textContent === 'Visning'), 'Visning er ikke lenger nederst i Stage-fanen'); }
+    ok(![...$$('#side summary')].some((s) => s.textContent === 'Visning'), 'Visning er ikke lenger nederst i Stage-fanen');
+    const labels = [...$$('#side .field > label')].map((l) => l.textContent.trim());
+    ok(labels.includes('Navn *') && !labels.some((l) => /^Nr\.?$|^Kort beskrivelse|^Emneknagger/.test(l)), 'Stage: uten «Nr.», «Kort beskrivelse» og «Emneknagger»', labels.join(' | ')); }
+
+  // Våpen på målet i en rifle- eller pistolstage: kan velges; da spør appen om øvelsestypen skal endres.
+  { const mode0 = st0.stage.mode, w0 = Object.fromEntries(st0.stage.items.map((o) => [o.id, o.weapon]));
+    st0.mutate((s) => { s.mode = 'rifle'; for (const o of s.items) if (o.weapon) o.weapon = 'rifle'; });
+    st0.clearSelection(); click(pal('Helfigur')); await sleep(60);
+    const fig = st0.primary;
+    const others = st0.stage.items.filter((o) => o.id !== fig?.id && o.weapon).map((o) => o.id);
+    const wsel = () => [...$$('#side fieldset')].find((f) => f.querySelector('legend')?.textContent === 'Våpen og treffkrav')?.querySelector('select');
+    const s1 = await wait(wsel);
+    ok(fig?.weapon === 'rifle' && s1 && !s1.disabled, 'riflestage: våpenet kan velges på målet', `${fig?.weapon} ${s1?.disabled}`);
+    s1.value = 'pistol'; s1.dispatchEvent(new w.Event('change'));
+    const dlg = await wait(() => $('dialog[open] [data-choice]') && $('dialog[open]'));
+    ok(dlg && dlg.querySelector('[data-choice="combined"]') && dlg.querySelector('[data-choice="pistol"]') && dlg.textContent.includes('riflestage'), 'pistol på et mål i en riflestage: spør om kombinert eller pistolstage', dlg?.textContent);
+    click(btnText(dlg, 'Avbryt')); await sleep(100);
+    const fx = () => st0.stage.items.find((o) => o.id === fig.id);
+    ok(st0.stage.mode === 'rifle' && fx().weapon === 'rifle' && wsel()?.value === 'rifle', 'Avbryt: ingenting endres');
+    wsel().value = 'pistol'; wsel().dispatchEvent(new w.Event('change'));
+    click(await wait(() => $('dialog[open] [data-choice="combined"]'))); await sleep(100);
+    ok(st0.stage.mode === 'combined' && fx().weapon === 'pistol' && others.every((id) => st0.stage.items.find((o) => o.id === id).weapon === 'rifle'), 'kombinert: målet får pistol, de andre målene beholder rifle');
+    st0.mutate((s) => { s.mode = 'rifle'; for (const o of s.items) if (o.weapon) o.weapon = 'rifle'; });
+    st0.select([fig.id]); await sleep(80);
+    wsel().value = 'pistol'; wsel().dispatchEvent(new w.Event('change'));
+    click(await wait(() => $('dialog[open] [data-choice="pistol"]'))); await sleep(100);
+    ok(st0.stage.mode === 'pistol' && st0.stage.items.filter((o) => o.weapon).every((o) => o.weapon === 'pistol'), 'pistolstage: alle målene skytes med pistol');
+    st0.mutate((s) => { s.items = s.items.filter((o) => o.id !== fig.id); s.mode = mode0; for (const o of s.items) if (o.id in w0) o.weapon = w0[o.id]; });
+    st0.clearSelection(); await sleep(60); }
 
   // Trekasse: uten Navn, Forklaring og Lukket figur (15)
   { const tr = st0.stage.items.find((o) => o.type === 'holderTrack') || null;

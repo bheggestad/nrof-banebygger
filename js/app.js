@@ -351,7 +351,7 @@ function renderViewMenu() {
     h('div.vm-row', {}, h('label.check', {}, grid, ' Rutenett'), h('label.vm-step', {}, step, ' m')),
     h('div.vm-field', {}, h('span', { text: 'Navn i skissen' }), mode),
     h('details.vm-details', {}, h('summary', { text: 'Velg per objekttype' }), types),
-    slider('symbolScale', 0.4, 3, 'Symbolstørrelse'),
+    slider('symbolScale', 0.4, 5, 'Symbolstørrelse'),
     slider('labelScale', 0.4, 3, 'Tekststørrelse'),
     h('p.muted.small', { text: 'Gjelder også utskriften og lagres med stagen. Navnet til et enkelt objekt kan skjules eller vises i egenskapene, og dras i skissen for å flyttes.' }));
 }

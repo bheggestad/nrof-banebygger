@@ -52,6 +52,16 @@ export function confirmBox(text, okText = 'OK') {
 }
 
 /** Valg mellom flere knapper. Gir verdien til knappen som trykkes, eller null hvis dialogen lukkes. */
+export function choiceBox(text, choices, title = 'Velg') {
+  return new Promise((resolve) => {
+    let done = false;
+    const body = h('div.pad', {}, h('p', { text }));
+    const m = modal(title, body, { onClose: () => { if (!done) resolve(null); } });
+    const pick = (v) => { done = true; resolve(v); m.el.close(); m.el.remove(); };
+    body.append(h('div.actions', {}, ...choices.map(([v, l], i) => h('button' + (i === 0 ? '.primary' : ''), { type: 'button', text: l, 'data-choice': v, onclick: () => pick(v) })), h('button', { type: 'button', text: 'Avbryt', onclick: () => m.close() })));
+  });
+}
+
 export const fmt = (n, d = 2) => Number(n).toLocaleString('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d });
 export const dateFmt = (v) => { const d = new Date(v); return Number.isFinite(d.getTime()) ? d.toLocaleString('nb-NO', { dateStyle: 'short', timeStyle: 'short' }) : ''; };
 

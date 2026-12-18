@@ -7,7 +7,7 @@ import { FIG_COLORS } from '../core/figures.js';
 import { LAYOUTS, applySite, hasTemplateLayer, bermSection } from '../core/site.js';
 import { holderPositions, holderList, trackLength, spreadHolders, spreadBetween, trackBerm, BACK_H } from '../core/track.js';
 import { normAngle, clamp, distToPolyline } from '../core/geometry.js';
-import { h, esc, modal, toast, confirmBox } from './dom.js';
+import { h, esc, modal, toast, confirmBox, choiceBox } from './dom.js';
 import { fmtLen, lowerName } from '../editor.js';
 
 const WEAPONS = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['both', 'Rifle og pistol'], ['optional', 'Valgfritt våpen'], ['', 'Ikke valgt']];
@@ -209,11 +209,40 @@ export function renderProps(host, store, editor) {
     h('button.danger', { type: 'button', text: '🗑 Slett', disabled: o.locked, onclick: () => editor.deleteSelected() })));
 }
 
+/** Øvelsestypen endres: rifle- og pistolstager låser alle mål til det våpenet. */
+function setMode(st, v) {
+  st.mode = v;
+  for (const o of st.items) if (isScored(o.type)) o.weapon = v === 'combined' ? (o.weapon || 'optional') : v;
+}
+
+const MODE_NAME = { rifle: 'riflestage', pistol: 'pistolstage', combined: 'kombinert stage' };
+
+/**
+ * Våpen for ett eller flere mål. I en rifle- eller pistolstage er målene låst til det våpenet:
+ * velges noe annet, spør vi om øvelsestypen skal endres (til kombinert, eller til det andre våpenet).
+ * Gir true når våpenet ble satt.
+ */
+export async function chooseWeapon(store, ids, v) {
+  const mode = store.stage.mode;
+  const apply = (st) => { for (const id of ids) { const x = st.items.find((y) => y.id === id); if (x && isScored(x.type)) x.weapon = v; } };
+  if (mode === 'combined' || v === mode) { store.mutate(apply); return true; }
+  const name = WEAPONS.find(([k]) => k === v)?.[1].toLowerCase() || 'ikke valgt';
+  const choices = [['combined', 'Endre til kombinert']];
+  // Alle målene til det andre våpenet: da kan stagen like gjerne bli en pistol- eller riflestage.
+  const other = (v === 'rifle' || v === 'pistol') && v !== mode ? v : null;
+  if (other) choices.push([other, `Endre til ${other}stage (alle mål ${other})`]);
+  const pick = await choiceBox(`Dette er en ${MODE_NAME[mode]}, så alle mål skytes med ${mode}. For å velge «${name}» på ${ids.length > 1 ? 'disse målene' : 'dette målet'} må øvelsestypen endres.`, choices, 'Endre øvelsestype?');
+  if (!pick) { store.emit('change'); return false; }
+  store.mutate((st) => { setMode(st, pick); if (pick === 'combined') apply(st); });
+  toast(pick === 'combined' ? 'Øvelsestypen er endret til kombinert.' : `Øvelsestypen er endret til ${pick}. Alle mål skytes med ${pick}.`);
+  return true;
+}
+
 function targetBox(o, store, upd) {
   const mode = store.stage.mode;
   const box = h('fieldset.box', {}, h('legend', { text: 'Våpen og treffkrav' }));
-  if (mode === 'combined') box.append(field('Våpen', select(WEAPONS, o.weapon || '', (v) => upd((x) => (x.weapon = v)))));
-  else box.append(h('p.muted', { text: 'Våpen: ' + (mode === 'rifle' ? 'rifle' : 'pistol') + ' (fra øvelsestypen).' }));
+  box.append(field('Våpen', select(WEAPONS, o.weapon || '', (v) => chooseWeapon(store, [o.id], v))));
+  if (mode !== 'combined') box.append(h('small.hint', { text: `Stagen er en ${MODE_NAME[mode]}. Velger du et annet våpen, kan du endre øvelsestypen.` }));
   const row = h('div.row');
   const w = o.weapon;
   const n = (k, l) => field(l, num(o[k], { min: 0, max: 100, step: 1, onchange: (v) => upd((x) => (x[k] = Math.max(0, Math.round(v ?? 0))), k) }));
@@ -606,7 +635,15 @@ function sharedProps(store, items) {
     out.push(field(its.length < items.length ? `${label} (${its.length} av ${items.length})` : label, sel));
   };
   const c = (o) => CATALOG[o.type];
-  if (s.mode === 'combined') add('Våpen', (o) => isScored(o.type), WEAPONS, (o) => o.weapon || '', (x, v) => (x.weapon = v));
+  {
+    const its = items.filter((o) => isScored(o.type));
+    if (its.length) {
+      const vals = new Set(its.map((o) => o.weapon || ''));
+      const cur = vals.size === 1 ? [...vals][0] : MIX;
+      const sel = select(cur === MIX ? [[MIX, '— ulike —'], ...WEAPONS] : WEAPONS, cur, (v) => { if (v !== MIX) chooseWeapon(store, its.map((o) => o.id), v); });
+      out.push(field(its.length < items.length ? `Våpen (${its.length} av ${items.length})` : 'Våpen', sel));
+    }
+  }
   // Treffkrav per våpen (gjelder målene som skytes med det våpenet).
   const hits = (key, label, ws) => {
     const its = items.filter((o) => isScored(o.type) && ws.includes(o.weapon));
@@ -699,18 +736,11 @@ export function renderStagePanel(host, store, ctx) {
   const upd = (fn, key) => store.mutate(fn, key);
   host.replaceChildren();
   const meta = h('fieldset.box', {}, h('legend', { text: 'Stage' }));
-  const row = h('div.row');
-  row.append(field('Navn *', text(s.meta.title, (v) => upd((st) => (st.meta.title = v.slice(0, 120)), 'title'), { max: 120, placeholder: 'Gi stagen et eget navn' })), field('Nr.', text(s.meta.stageNo, (v) => upd((st) => (st.meta.stageNo = v.slice(0, 20)), 'no'), { max: 20 })));
-  meta.append(row);
+  meta.append(field('Navn *', text(s.meta.title, (v) => upd((st) => (st.meta.title = v.slice(0, 120)), 'title'), { max: 120, placeholder: 'Gi stagen et eget navn' })));
   const row2 = h('div.row');
   row2.append(field('Skyteanlegg', text(s.meta.facility, (v) => upd((st) => (st.meta.facility = v.slice(0, 100)), 'fac'), { max: 100 })), field('Bane', text(s.meta.range, (v) => upd((st) => (st.meta.range = v.slice(0, 80)), 'range'), { max: 80 })));
   meta.append(row2);
-  meta.append(field('Kort beskrivelse', text(s.meta.description, (v) => upd((st) => (st.meta.description = v.slice(0, 1500)), 'desc'), { area: true, rows: 2, max: 1500 })));
-  meta.append(field('Emneknagger (komma mellom)', text(s.meta.tags.join(', '), (v) => upd((st) => (st.meta.tags = v.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 20)), 'tags'), { max: 800 })));
-  const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']], s.mode, (v) => upd((st) => {
-    st.mode = v;
-    for (const o of st.items) if (isScored(o.type)) o.weapon = v === 'combined' ? (o.weapon || 'optional') : v;
-  }));
+  const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']], s.mode, (v) => upd((st) => setMode(st, v)));
   meta.append(field('Øvelsestype', modeSel));
   host.append(meta);
 
@@ -836,8 +866,7 @@ export function renderTargets(host, store) {
     const tr = h('tr', { onclick: (e) => { if (!e.target.closest('select,input')) store.select([o.id]); } });
     tr.append(h('td', { text: o.label }), h('td', { text: c.name + (o.parent ? ' (overlegg)' : '') }));
     if (!c.scoring) { tr.append(h('td', { text: '—' }), h('td', { text: 'Ikke skyt' })); body.append(tr); continue; }
-    const wsel = select(WEAPONS, o.weapon || '', (v) => store.mutate((st) => (st.items.find((x) => x.id === o.id).weapon = v)));
-    wsel.disabled = s.mode !== 'combined';
+    const wsel = select(WEAPONS, o.weapon || '', (v) => chooseWeapon(store, [o.id], v));
     tr.append(h('td', {}, wsel));
     const key = o.weapon === 'pistol' ? 'pistolHits' : o.weapon === 'optional' ? 'optionalHits' : 'rifleHits';
     const hits = num(o[key], { min: 0, max: 100, step: 1, onchange: (v) => store.mutate((st) => { const it = st.items.find((x) => x.id === o.id); it[key] = Math.max(0, Math.round(v ?? 0)); }) });

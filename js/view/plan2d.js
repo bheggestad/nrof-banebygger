@@ -5,7 +5,7 @@ import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segments
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds, closestOnSegment, pointAlong } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
 import { FIG_COLORS, BOARD_Z } from '../core/figures.js';
-import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, tapePosts, fencePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
+import { trackParts, holderPositions, holderList, trackProject, trackLength, mountPoint, fencePosts, spreadHolders, trackBerm, frontSign, band, offsetPolyline } from '../core/track.js';
 import { snapLabel } from '../core/snap.js';
 import { esc } from '../ui/dom.js';
 
@@ -87,8 +87,7 @@ export class Plan2D {
     const order = (o) => (o.type === 'berm' ? 0 : o.layer === 'facility' ? 1 : o.type === 'ao' ? 2 : o.points ? 3 : CATALOG[o.type]?.noShoot && o.parent ? 5 : 4);
     // Utskrift uten voll: vollene og vollen bak trekassen tegnes ikke.
     const items = s.items.filter((o) => !(this.noBerm && o.type === 'berm')).sort((a, b) => order(a) - order(b));
-    const cones = s.items.filter((o) => o.type === 'cone').map((o) => ({ x: o.x, y: o.y }));
-    for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id), cones) : this.#objectSvg(s, o, sel.has(o.id)));
+    for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id)) : this.#objectSvg(s, o, sel.has(o.id)));
     // Snorer fra popper (utløser) til bevegelige mål, f.eks. Mikke Mus-svinger.
     for (const r of linkRopes(s)) out.push(`<g class="rope" pointer-events="none"><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#f7f5ee" stroke-width="${this.px(3.2)}"/><path d="M${r.a.x} ${r.a.y}Q${(r.a.x + r.b.x) / 2 + (r.b.y - r.a.y) * .08} ${(r.a.y + r.b.y) / 2 - (r.b.x - r.a.x) * .08} ${r.b.x} ${r.b.y}" fill="none" stroke="#6b5a3a" stroke-width="${this.px(1.4)}" stroke-dasharray="${this.px(5)} ${this.px(3)}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${this.px(2.5)}" fill="#6b5a3a"/></g>`);
     out.push(this.#guardLinks(s, sel));
@@ -125,7 +124,7 @@ export class Plan2D {
     return `<g class="site" data-bg="1">${g}</g>`;
   }
 
-  #lineSvg(o, selected, cones = []) {
+  #lineSvg(o, selected) {
     const c = CATALOG[o.type];
     const { d, top } = dims(o);
     const pts = o.points.map((p) => `${p.x},${p.y}`).join(' ');
@@ -150,11 +149,8 @@ export class Plan2D {
       }
     } else if (o.type === 'tape') {
       const [a, b] = o.tapeColor === 'yellow' ? ['#232323', '#ffdb25'] : ['#be292e', '#ffffff'];
+      // Bare båndet i 2D: kjeglene og stolpene vises i 3D (de tar for mye plass i skissen).
       body += `<${tag} points="${pts}" fill="none" stroke="${a}" stroke-width="${5 * p}" stroke-linejoin="round"/><${tag} points="${pts}" fill="none" stroke="${b}" stroke-width="${5 * p}" stroke-dasharray="${8 * p} ${8 * p}"/>`;
-      const kind = o.posts || 'cone';
-      for (const q of tapePosts(o, cones)) {
-        body += kind === 'pole' ? `<circle cx="${q.x}" cy="${q.y}" r="${Math.max(.03, 2.5 * p)}" fill="#5b5b5b" stroke="#fff" stroke-width="${p * .8}"/>` : `<g transform="translate(${q.x} ${q.y})">${this.#coneTop(.38)}</g>`;
-      }
     } else {
       const dash = c.dash ? `stroke-dasharray="${c.dash[0]} ${c.dash[1]}"` : '';
       const fill = o.closed && c.fillArea ? c.fillArea : 'none';
@@ -421,10 +417,44 @@ export class Plan2D {
       // (profilen er 78 enheter bred) og snur med barrikaden, men blir aldri mindre enn et vanlig symbol.
       const k = Math.max((w * .8 + .07) / 78, size * 0.9 / 100);
       out += `<g transform="translate(${ps.x} ${ps.y}) rotate(${normAngle(ps.rot || 0)}) scale(${ps.mirror ? -k : k} ${k}) translate(-1 0)" class="icon">${barricadeIcon(o.openings)}</g>`;
+    } else if (c.panel && panelOpenings(o).length) {
+      // Vegg med vindu/dør (og alpingjerde med luke): veggen sett forfra, med åpningene der de sitter (som barrikaden).
+      out += `<g transform="translate(${ps.x} ${ps.y}) rotate(${normAngle(ps.rot || 0)})${ps.mirror ? ' scale(-1 1)' : ''}" class="icon">${this.#wallFront(o, size)}</g>`;
     }
     const z = elevation(s, o);
     if (z > 0 && !o.points) out += `<text x="${ps.x - size * 0.5}" y="${ps.y - size * 0.35}" font-size="${size * 0.2}" fill="#70573d">+${round(z)}</text>`;
     return out + '</g>';
+  }
+
+  /**
+   * Vegg sett forfra, sentrert på veggen: like bred som veggen (minst et vanlig symbol), men lavere enn i virkeligheten
+   * (høyst 0,6 × bredden og ca. 1,2 m),
+   * så den ikke dekker mye av skissen. Åpningene står i riktig forhold sideveis og i høyden.
+   */
+  #wallFront(o, size) {
+    const { w, h } = dims(o), p = this.px(1);
+    const W = Math.max(w, size * 0.9), kx = W / w, H = Math.min(h * kx, W * 0.6, Math.max(size * 1.1, 1.2)), kz = H / h;
+    const net = !!CATALOG[o.type].fence || o.type === 'net';
+    const col = fillOf(o), line = net ? '#b4501c' : '#7c6545';
+    const ops = panelOpenings(o).map((op) => ({ ...op, x: op.x0 * kx, y: H / 2 - op.z1 * kz, w: (op.x1 - op.x0) * kx, hh: (op.z1 - op.z0) * kz }));
+    const holes = ops.map((q) => `M${q.x} ${q.y}h${q.w}v${q.hh}h${-q.w}Z`).join('');
+    let s = `<path d="M${-W / 2} ${-H / 2}H${W / 2}V${H / 2}H${-W / 2}Z${holes}" fill="${col}" fill-opacity="${net ? .35 : 1}" fill-rule="evenodd" stroke="${line}" stroke-width="${p * 1.4}"/>`;
+    if (net) {
+      // Alpingjerde: maskene som et rutenett.
+      const m = W / 10;
+      let g = '';
+      for (let x = -W / 2 + m; x < W / 2 - 1e-6; x += m) g += `M${x} ${-H / 2}V${H / 2}`;
+      for (let y = -H / 2 + m; y < H / 2 - 1e-6; y += m) g += `M${-W / 2} ${y}H${W / 2}`;
+      s += `<path d="${g}" stroke="${col}" stroke-width="${p * .8}" fill="none"/>`;
+    }
+    for (const q of ops) {
+      s += `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.hh}" fill="#fafbf8"/>`;
+      // Karm: dører er åpne nederst.
+      s += q.kind === 'door'
+        ? `<path d="M${q.x} ${q.y + q.hh}V${q.y}H${q.x + q.w}V${q.y + q.hh}" fill="none" stroke="#806440" stroke-width="${p * 2}"/>`
+        : `<rect x="${q.x}" y="${q.y}" width="${q.w}" height="${q.hh}" fill="none" stroke="${net ? '#c8ab38' : '#806440'}" stroke-width="${p * 2}"/>`;
+    }
+    return s;
   }
 
   #openingsSvg(o, w, d) {

@@ -356,6 +356,21 @@ try {
   ok(svg.startsWith('<svg') && svg.length > 1000, 'baneskisse for utskrift');
   ok(briefHtml(st, svg, { targets: true }).includes('Minimum antall skudd'), 'A4-brief lages');
   ok(scoreSheetHtml(st).includes('Skåringsskjema'), 'skåringsskjema lages');
+  { // 2D: sperrebånd bare som strek; vegg med vindu/dør som vegg sett forfra (som i den gamle banebyggeren).
+    const t2 = S.newStage();
+    const tp = S.makeItem(t2, 'tape', { x: 2, y: 2 }, { points: [{ x: 2, y: 2 }, { x: 10, y: 2 }, { x: 10, y: 8 }] });
+    const ww = S.makeItem(t2, 'wallWindow', { x: 5, y: 12 }), wd = S.makeItem(t2, 'wallDoor', { x: 9, y: 14 }), wp = S.makeItem(t2, 'wall', { x: 14, y: 14 });
+    t2.items.push(tp, ww, wd, wp, S.makeItem(t2, 'cone', { x: 2, y: 2 }));
+    store.load(t2);
+    const dd = new DOMParser().parseFromString(plan.exportSvg(1200).svg, 'image/svg+xml');
+    const tg = dd.querySelector(`[data-id="${tp.id}"]`);
+    ok(tg && !tg.querySelector('circle, g') && tg.querySelectorAll('polyline').length >= 2, 'sperrebånd i 2D: bare strek, uten kjegler og stolper', tg?.innerHTML.slice(0, 200));
+    const wg = dd.querySelector(`[data-id="${ww.id}"] .icon`);
+    ok(wg && wg.querySelector('path[fill-rule="evenodd"]') && wg.querySelectorAll('rect[fill="#fafbf8"]').length === 1, 'vegg med vindu i 2D: veggen sett forfra med vinduet som hull');
+    ok(dd.querySelector(`[data-id="${wd.id}"] .icon path[fill="none"]`), 'vegg med dør i 2D: døra vises med karm');
+    ok(!dd.querySelector(`[data-id="${wp.id}"] .icon`), 'tett vegg i 2D: fortsatt bare veggen ovenfra');
+    store.load(st);
+  }
 
   // ---------- 7. Anleggsmal ----------
   store.load(S.newStage());

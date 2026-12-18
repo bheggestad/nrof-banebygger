@@ -391,11 +391,14 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet .map svg { width: 100%; height: auto; max-height: 125mm; display: block; }
 .sheet.brief .map svg[class] { max-height: 110mm; }
 .sheet .snap3d { width: 100%; max-height: 80mm; object-fit: contain; border: .3mm solid #999; }
-/* Egne sider med stor 2D-skisse / 3D-bilde (stående eller liggende). */
-.sheet.map-page .map svg[class] { max-height: 245mm; }
-.sheet.map-page.land .map svg[class] { max-height: 165mm; }
-.sheet.view3d-page .snap3d { max-height: 250mm; }
-.sheet.view3d-page.land .snap3d { max-height: 170mm; }
+/* Egne sider med stor 2D-skisse / 3D-bilde (stående eller liggende): siden har fast høyde, og skissen/bildet
+   fyller det som er igjen etter overskrift, forklaringer og bunntekst – så ingenting havner på en ekstra side. */
+.sheet.map-page, .sheet.view3d-page { overflow: hidden; }
+.sheet.map-page .map { flex: 1 1 0; min-height: 0; display: flex; }
+.sheet.map-page .map svg[class] { width: 100%; height: 100%; max-height: none; }
+.sheet.view3d-page .snap3d { flex: 1 1 0; min-height: 0; height: 100%; max-height: none; }
+.print-preview > .sheet.map-page, .print-preview > .sheet.view3d-page { height: 297mm; }
+.print-preview > .sheet.map-page.land, .print-preview > .sheet.view3d-page.land { height: 210mm; padding: 8mm; }
 /* Briefsiden krympes litt om nødvendig, så alt får plass på én stående side. */
 .sheet.brief.fit1 { font-size: 9.5pt; gap: 3mm; }
 .sheet.brief.fit1 .bgrid { gap: 1.5mm 4mm; }
@@ -468,6 +471,9 @@ body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50
   #printRoot .sheet.brief.fit2 > * { margin-bottom: 1.5mm; }
   #printRoot .sheet:last-child { break-after: auto; }
   #printRoot .sheet.land, #printRoot .sheet.results-sheet { page: landscape; }
+  /* Skisse- og 3D-sidene: nøyaktig én side høy (A4 minus margene), resten av innholdet over og under skissen. */
+  #printRoot .sheet.map-page, #printRoot .sheet.view3d-page { display: flex; flex-direction: column; gap: 0; height: 275mm; break-inside: avoid; }
+  #printRoot .sheet.map-page.land, #printRoot .sheet.view3d-page.land { height: 192mm; }
   #printRoot .ttable tr, #printRoot .stable tr { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

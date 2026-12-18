@@ -36,7 +36,7 @@ export async function openLibrary(ctx, startTab = 'club') {
   let rows = [], facs = [], facsArchived = [];
   let matches = new Map();
   let tab = TABS.some(([k]) => k === startTab) ? startTab : 'club';
-  const search = h('input.search', { type: 'search', placeholder: 'Søk i navn, skyteanlegg, bane, emneknagger, beskrivelse …', 'aria-label': 'Søk' });
+  const search = h('input.search', { type: 'search', placeholder: 'Søk i navn, skyteanlegg, bane …', 'aria-label': 'Søk' });
   const mineOnly = h('input', { type: 'checkbox' });
   const mineLabel = h('label.check', {}, mineOnly, ' Bare mine');
   const siteSel = h('select', { 'aria-label': 'Skyteanlegg' }), rangeSel = h('select', { 'aria-label': 'Bane' });

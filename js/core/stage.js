@@ -443,7 +443,7 @@ export function normalizeStage(raw) {
   s.facility = raw.facility && typeof raw.facility === 'object' ? { id: str(raw.facility.id, 80), name: str(raw.facility.name, 120), revision: num(raw.facility.revision, 0, 1e7, 0) } : null;
   for (const k of Object.keys(s.brief)) s.brief[k] = str(raw.brief?.[k], 3000);
   s.rules = { forcedMagChange: !!raw.rules?.forcedMagChange, allMagsCarried: !!raw.rules?.allMagsCarried, magsRifle: raw.rules?.magsRifle == null ? null : num(raw.rules.magsRifle, 0, 20, null), magsPistol: raw.rules?.magsPistol == null ? null : num(raw.rules.magsPistol, 0, 20, null) };
-  s.view = { symbolScale: num(raw.view?.symbolScale, 0.2, 4, 1), labelScale: num(raw.view?.labelScale, 0.4, 3, 1) };
+  s.view = { symbolScale: num(raw.view?.symbolScale, 0.2, 5, 1), labelScale: num(raw.view?.labelScale, 0.4, 3, 1) };
   if (['all', 'none'].includes(raw.view?.labels)) s.view.labels = raw.view.labels;
   if (raw.view?.labelTypes && typeof raw.view.labelTypes === 'object') {
     const lt = Object.fromEntries(Object.entries(raw.view.labelTypes).filter(([k, v]) => CATALOG[k] && typeof v === 'boolean').slice(0, 200));
