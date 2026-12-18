@@ -177,7 +177,10 @@ export async function openLibrary(ctx, startTab = 'club') {
         btn('Endre opplysninger', 'Endre navn, skyteanlegg, bane og beskrivelse for banemalen.', () => editInfo(f));
         btn('Arkiver', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra Arkiv.', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
       }
-    } else if (manage) btn('Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
+    } else {
+      if (manage) btn('Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
+      if (user.role === 'admin' && !f.builtin) btn('Slett permanent', 'Sletter banemalen for godt. Stager som er laget med den beholder sin kopi av banen.', async () => { if (await confirmBox(`Slette banemalen «${f.name}» for godt? Stager som er laget med den beholder sin kopi av banen. Dette kan ikke angres.`, 'Slett for godt')) await act(() => api.deleteFacility(f.id), 'Banemalen er slettet.'); }, '.danger');
+    }
     const where = [f.site_name, f.range_name ? 'Bane ' + f.range_name : ''].filter(Boolean).join(' · ');
     return h('article.lib-card', {},
       h('div', {}, h('h3', { text: f.name }), h('p.facts', { text: 'Banemal' + (where ? ' · ' + where : '') }), f.description ? h('p.desc', { text: f.description }) : null,

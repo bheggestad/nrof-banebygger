@@ -175,6 +175,11 @@ class SupabaseApi {
     return data[0];
   }
   async archiveFacility(id, archived) { const { error } = await this.sb.from('facilities').update({ archived }).eq('id', id); if (error) throw friendly(error); }
+  async deleteFacility(id) {
+    const { data, error } = await this.sb.from('facilities').delete().eq('id', id).select('id');
+    if (error) throw friendly(error);
+    if (!data.length) throw new Error('Banemalen ble ikke slettet. Bare administrator kan slette banemaler for godt.');
+  }
 
   // --- Brukere (admin) ---
   async profiles() { const { data, error } = await this.sb.from('profiles').select('*').order('email'); if (error) throw friendly(error); return data; }
@@ -327,6 +332,7 @@ class LocalApi {
     return out;
   }
   async archiveFacility(id, archived) { const db = this.#db(); const r = this.#table(db, 'facilities').find((s) => s.id === id); if (r) r.archived = archived; this.#save(db); }
+  async deleteFacility(id) { const db = this.#db(); db.facilities = this.#table(db, 'facilities').filter((f) => f.id !== id); for (const st of this.#table(db, 'stages')) if (st.facility_id === id) st.facility_id = null; this.#save(db); }
 
   async profiles() { return [this.user]; }
   async updateProfile() { throw new Error('Brukeradministrasjon krever Supabase (se README).'); }

@@ -647,6 +647,8 @@ try {
       ok(fulls.length === 2 && new Set(again.items.map((o) => o.id)).size === again.items.length && new Set(fulls.map((o) => o.label)).size === 2 && nss.every((n) => fulls.some((t) => t.id === n.parent)), 'skiver lagt inn to ganger: nye id-er og navn, overleggene peker riktig', fulls.map((o) => o.label).join(','));
     }
     await api.archiveFacility(fac.id, true);
+    await api.deleteFacility(fac.id);
+    ok(!(await api.listFacilities()).some((f) => f.id === fac.id), 'arkivert banemal kan slettes permanent');
     await api.deleteStage(r1.id);
   }
 
