@@ -281,11 +281,32 @@ try {
   ok(ao?.closed === true, 'AO er lukket');
 
   // 2D-tegnet rektangel = fotavtrykk
-  const g = plan.svg.querySelector(`[data-id="${W1.id}"] rect`);
-  const m = g.getScreenCTM(), inv = plan.svg.getScreenCTM().inverse();
-  const pts = [[g.x.baseVal.value, g.y.baseVal.value], [g.x.baseVal.value + g.width.baseVal.value, g.y.baseVal.value + g.height.baseVal.value]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m).matrixTransform(inv));
+  const inv = plan.svg.getScreenCTM().inverse();
+  const worldBox = (el) => { const m = el.getScreenCTM(), b = el.getBBox(); const q = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m).matrixTransform(inv)); return { minX: Math.min(...q.map((p) => p.x)), maxX: Math.max(...q.map((p) => p.x)), minY: Math.min(...q.map((p) => p.y)), maxY: Math.max(...q.map((p) => p.y)) }; };
+  const pb = worldBox(plan.svg.querySelector(`[data-id="${W1.id}"] rect.plate`));
   const fb = bounds(S.worldFootprint(store.stage, store.item(W1.id)));
-  ok(near(Math.min(pts[0].x, pts[1].x), fb.minX, 0.01) && near(Math.max(pts[0].y, pts[1].y), fb.maxY, 0.01), '2D-rektangelet tegnes nøyaktig på fotavtrykket');
+  ok(near(pb.minX, fb.minX, 0.01) && near(pb.maxY, fb.maxY, 0.01), '2D-rektangelet tegnes nøyaktig på fotavtrykket');
+  {
+    // Frittstående paneler (barrikade, vegger): flaten ut til støttebeina tegnes som i 3D (0,4 m dyp, beina ved ±0,4 × bredden).
+    const { PANEL_FEET } = await import('../js/core/catalog.js');
+    const bb = worldBox(plan.svg.querySelector(`[data-id="${W1.id}"] rect.base`)), feet = [...plan.svg.querySelectorAll(`[data-id="${W1.id}"] rect.foot`)].map(worldBox);
+    const W = dims(W1).w;
+    ok(near(bb.maxY - bb.minY, PANEL_FEET, 0.01) && near(bb.maxX - bb.minX, W, 0.01) && feet.length === 2 && near((feet[0].minX + feet[0].maxX) / 2, 10 - W * .4, 0.01) && near(feet[0].maxY - feet[0].minY, PANEL_FEET, 0.01),
+      'vegg i 2D: flaten og støttebeina har samme mål som i 3D', JSON.stringify({ bb, feet }));
+    const keep = store.stage;
+    const s4 = S.newStage(); const B = S.makeItem(s4, 'barricade', { x: 10, y: 10 }, { rot: 90 }); s4.items.push(B); store.load(s4);
+    const ib = worldBox(plan.svg.querySelector(`[data-id="${B.id}"] > g.icon`)), legs = dims(B).w * .8;
+    // Rotert 90°: symbolets bredde (fra bein til bein, ytterkant) ligger langs y.
+    ok(near(ib.maxY - ib.minY, legs + .07, 0.02) && !near(ib.maxX - ib.minX, legs + .07, 0.03), 'barrikadesymbolet går ut til støttebeina og snur med barrikaden', JSON.stringify(ib));
+    const at = (dx, dy) => ({ x: 10 + dx, y: 10 + dy });
+    ok(S.hitTest(s4, B, at(0.15, 0.5), 0.05) && !S.hitTest(s4, B, at(0.4, 0.5), 0.05), 'barrikaden kan klikkes på hele flaten ut til beina (rotert 90°)');
+    const sol = S.makeItem(s4, 'woundedSoldier', { x: 0, y: 0 });
+    const THREE = await import('three'), { buildObject } = await import('../js/view/models3d.js');
+    // Box3 med precise = true: de skrå armene gir ellers for stor boks.
+    const b3 = new THREE.Box3().setFromObject(buildObject(sol), true);
+    ok(near(b3.max.x - b3.min.x, dims(sol).w, 0.03), 'såret soldat: like bred i 2D som i 3D (albuene)', `3D ${(b3.max.x - b3.min.x).toFixed(3)} / 2D ${dims(sol).w}`);
+    store.load(keep);
+  }
 
   // NS sluppet på papp blir overlegg.
   store.load(S.newStage());

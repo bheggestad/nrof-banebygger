@@ -71,7 +71,7 @@ const icon = {
   // Leirdue stående på høykant i en klype på en pinne (sett forfra).
   clayStanding: '<path d="M0 44V12M-8 44H8" stroke="#6e7378" stroke-width="3.5" fill="none"/><path d="M-7 14H7V8H-7Z" fill="#6e7378"/><ellipse cy="-12" rx="22" ry="22" fill="#ec7a25" stroke="#99531e" stroke-width="3"/><circle cy="-12" r="11" fill="none" stroke="#f59a4e" stroke-width="3"/>',
   // Såret soldat sett ovenfra (ligger på ryggen, hodet opp): kamuflert uniform, vest, hjelm, støvler.
-  soldier: '<g stroke="#262a22" stroke-width="1.2"><path d="M-14 2H-4L-6 40H-16Z" fill="#5d6a3e"/><path d="M2 2H12L13 26L9 39H2Z" fill="#5d6a3e"/><path d="M-16 40H-6V48H-16Z M2 39H10V47H2Z" fill="#1c1d1b"/><path d="M-18 -27L-13 -27L-12 -45L-17 -46Z M18 -27L13 -27L12 -45L17 -46Z" fill="#5d6a3e"/><rect x="-14" y="-30" width="28" height="34" rx="6" fill="#5d6a3e"/><rect x="-10" y="-26" width="20" height="24" rx="3" fill="#434b31"/><circle cy="-38" r="9" fill="#55603a"/></g><g fill="#2a2d24"><ellipse cx="-7" cy="18" rx="3" ry="6"/><ellipse cx="7" cy="12" rx="3" ry="5"/><ellipse cx="-4" cy="-38" rx="3" ry="2"/></g><g fill="#6b5338"><ellipse cx="-8" cy="30" rx="2.5" ry="4"/><ellipse cx="8" cy="28" rx="2.5" ry="4"/><ellipse cx="3" cy="-41" rx="3" ry="2"/></g><circle cx="-14.5" cy="-47.5" r="2.6" fill="#c99a72"/><circle cx="14.5" cy="-47.5" r="2.6" fill="#c99a72"/><path d="M-12 12H-2V16H-12Z" fill="#111"/><path d="M-12 20H-2V27H-12Z" fill="#f2f0ea"/><path d="M-9 22H-5V25H-9Z" fill="#8c1f1f"/>',
+  soldier: '<g stroke="#262a22" stroke-width="1.2"><path d="M-14 2H-4L-6 40H-16Z" fill="#5d6a3e"/><path d="M2 2H12L13 26L9 39H2Z" fill="#5d6a3e"/><path d="M-16 40H-6V48H-16Z M2 39H10V47H2Z" fill="#1c1d1b"/><path d="M-13 -27L-17.5 -27L-20 -38L-16.5 -46L-12.5 -45L-15.5 -38Z M13 -27L17.5 -27L20 -38L16.5 -46L12.5 -45L15.5 -38Z" fill="#5d6a3e"/><rect x="-14" y="-30" width="28" height="34" rx="6" fill="#5d6a3e"/><rect x="-10" y="-26" width="20" height="24" rx="3" fill="#434b31"/><circle cy="-38" r="9" fill="#55603a"/></g><g fill="#2a2d24"><ellipse cx="-7" cy="18" rx="3" ry="6"/><ellipse cx="7" cy="12" rx="3" ry="5"/><ellipse cx="-4" cy="-38" rx="3" ry="2"/></g><g fill="#6b5338"><ellipse cx="-8" cy="30" rx="2.5" ry="4"/><ellipse cx="8" cy="28" rx="2.5" ry="4"/><ellipse cx="3" cy="-41" rx="3" ry="2"/></g><circle cx="-14.5" cy="-47.5" r="2.6" fill="#c99a72"/><circle cx="14.5" cy="-47.5" r="2.6" fill="#c99a72"/><path d="M-12 12H-2V16H-12Z" fill="#111"/><path d="M-12 20H-2V27H-12Z" fill="#f2f0ea"/><path d="M-9 22H-5V25H-9Z" fill="#8c1f1f"/>',
 };
 const greenIcon = { full: fig('full', 'green'), half: fig('half', 'green'), third: fig('third', 'green'), quarter: fig('quarter', 'green'), swingFigSingle: swingIcon(1, 'green'), swingFigDouble: swingIcon(2, 'green') };
 
@@ -225,7 +225,7 @@ export const CATALOG = {
       pistol: { name: 'Pistol', w: .215, d: .135, h: .033, fill: '#2a2d30', ...GUN_ICONS.pistol },
     } }),
   // Såret soldat: figur i full størrelse (1:1) i norsk skogskamuflasje, liggende på ryggen. Hodet mot lokal −y.
-  woundedSoldier: T({ name: 'Såret soldat', cat: 'oppgave', w: .66, d: 1.88, h: .34, silhouette: [-18.5, -50, 18.5, 50], icon: icon.soldier, fill: '#5d6a3e', tip: 'Soldat i full størrelse i norsk skogskamuflasje som ligger på bakken, f.eks. en såret kamerat i en oppgave. Beskriv hva som skal gjøres med «Annen oppgave».' }),
+  woundedSoldier: T({ name: 'Såret soldat', cat: 'oppgave', w: .74, d: 1.88, h: .34, silhouette: [-20.75, -50, 20.75, 50], icon: icon.soldier, fill: '#5d6a3e', tip: 'Soldat i full størrelse i norsk skogskamuflasje som ligger på bakken, f.eks. en såret kamerat i en oppgave. Beskriv hva som skal gjøres med «Annen oppgave».' }),
   propPistol: T({ name: 'Pistol', cat: 'oppgave', loose: true, silhouette: [-34, -21, 34, 30], w: .21, d: .135, h: .031, icon: icon.propPistol, fill: '#2c3034', tip: 'Pistol uten magasin, liggende på siden. Slipp den på et bord, en tønne e.l., så havner den oppå.' }),
 
   // --- Linjer og områder (punktlister i banekoordinater) ---
@@ -342,6 +342,10 @@ export const DEF_FOR_TYPE = {
   plate: 'steel', square: 'steel', pop: 'steel', swingSteelSingle: 'moving', swingSteelDouble: 'moving', swingFigSingle: 'moving', swingFigDouble: 'moving', mickey: 'moving',
   ns: 'ns', nsHalf: 'ns', tape: 'tape', cone: 'tape',
 };
+
+/** Dybden på støttebeina til frittstående paneler (barrikade, vegger): 0,4 m, like i 2D og 3D. 0 for andre. */
+export const PANEL_FEET = 0.4;
+export const feetDepth = (item) => (CATALOG[item?.type]?.panel && item.type !== 'net' ? PANEL_FEET : 0);
 
 /** Lokalt fotavtrykk (rektangel) for vanlige objekter. Tiltet NS og NS uten stativ har bare platen. */
 export function localFootprint(item) {

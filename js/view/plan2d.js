@@ -1,6 +1,6 @@
 // 2D-plan: ortografisk visning rett ovenfra. viewBox er i meter med lik skala i x og y,
 // og fotavtrykkene tegnes fra samme mål som 3D-modellene. Ikoner er lesbare markører i tillegg.
-import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, variantOf, fillOf } from '../core/catalog.js';
+import { CATALOG, dims, iconOf, localFootprint, figureBoard, variantKey, variantOf, fillOf, feetDepth } from '../core/catalog.js';
 import { pose, worldFootprint, worldAnchors, hitTest, moveItem, center, segmentsOf, overlayOffset, elevation, supportOf, extentPoints, linkRopes, labelShown } from '../core/stage.js';
 import { clamp, dist, toWorld, normAngle, DEG, polylineLength, bounds, closestOnSegment, pointAlong } from '../core/geometry.js';
 import { panelOpenings, barricadeIcon } from '../core/shapes.js';
@@ -334,10 +334,10 @@ export class Plan2D {
     return out;
   }
 
-  /** Føttene på frittstående paneler (samme som i 3D). */
-  #feetSvg(w) {
-    const x = w * .4, p = this.px(1);
-    return `<path d="M${-x} -.2V.2M${x} -.2V.2" stroke="#7d6340" stroke-width="${Math.max(.07, 2 * p)}"/>`;
+  /** Støttebeina på frittstående paneler (samme plassering og lengde som i 3D). */
+  #feetSvg(w, fd) {
+    const x = w * .4, bw = Math.max(.07, this.px(4));
+    return [-x, x].map((cx) => `<rect class="foot" x="${cx - bw / 2}" y="${-fd / 2}" width="${bw}" height="${fd}" fill="#7d6340" stroke="#4d3b24" stroke-width="${this.px(.8)}"/>`).join('');
   }
 
   /** 9.2: stålmål knyttet til en skytelinje/sperrelinje – stiplet mål fra linjen til målet når ett av dem er valgt. */
@@ -373,7 +373,7 @@ export class Plan2D {
     const ps = pose(s, o);
     const { w, d } = dims(o);
     const p = this.px(1);
-    const fp = localFootprint(o), fw = fp[1].x * 2, fd = fp[2].y * 2;
+    const fp = localFootprint(o), fw = fp[1].x * 2, fd = Math.max(fp[2].y * 2, feetDepth(o));
     const board = figureBoard(o);
     const sil = variantOf(o)?.silhouette || c.silhouette;
     let body = '';
@@ -387,10 +387,13 @@ export class Plan2D {
       const [x0, y0, x1, y1] = sil;
       body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${iconOf(o)}</g>`;
     } else if (!c.noFootprint && !c.signOnly) {
-      // Tynne plater (kryssfiner 20 mm) tegnes minst 3 px tykke, så de alltid synes.
-      const dv = c.panel && d < .05 ? Math.max(d, this.px(3)) : d;
-      body += `<rect x="${-w / 2}" y="${-dv / 2}" width="${w}" height="${dv}" fill="${fillOf(o)}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
-      if (c.panel) body += this.#openingsSvg(o, w, dv) + (o.type === 'net' ? '' : this.#feetSvg(w));
+      // Frittstående paneler: hele flaten ut til støttebeina (0,4 m) tegnes, så barrikader og vegger synes også på utskriften.
+      const fd0 = feetDepth(o);
+      if (fd0) body += `<rect class="base" x="${-w / 2}" y="${-fd0 / 2}" width="${w}" height="${fd0}" fill="${fillOf(o)}" fill-opacity=".22" stroke="#2b3a36" stroke-width="${p}" stroke-dasharray="${this.px(4)} ${this.px(2.5)}"/>` + this.#feetSvg(w, fd0);
+      // Tynne plater (kryssfiner 20 mm) tegnes minst 4 px tykke, så de alltid synes.
+      const dv = c.panel && d < .06 ? Math.max(d, this.px(4)) : d;
+      body += `<rect${c.panel ? ' class="plate"' : ''} x="${-w / 2}" y="${-dv / 2}" width="${w}" height="${dv}" fill="${fillOf(o)}" fill-opacity="${c.panel ? 1 : .55}" stroke="#2b3a36" stroke-width="${p}"/>`;
+      if (c.panel) body += this.#openingsSvg(o, w, dv);
     }
     // Liten trekant viser fronten. Startposisjonen viser retningen med pilen i selve symbolet.
     if (c.facing && !c.panel && !c.iconRotates && !c.topView && !c.noFootprint && !c.signOnly) {
@@ -413,8 +416,10 @@ export class Plan2D {
       out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
       if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
     } else if (c.panel && o.type === 'barricade') {
-      // Barrikadesymbol med de markerte åpningene i rødt (samme som i 3D).
-      out += `<g transform="translate(${ps.x} ${ps.y}) scale(${size * (o.openings?.length ? 0.75 : 0.6) / 100})" class="icon">${barricadeIcon(o.openings)}</g>`;
+      // Barrikadesymbol med de markerte åpningene i rødt (samme som i 3D). Det går ut til støttebeina
+      // (profilen er 78 enheter bred) og snur med barrikaden, men blir aldri mindre enn et vanlig symbol.
+      const k = Math.max((w * .8 + .07) / 78, size * 0.9 / 100);
+      out += `<g transform="translate(${ps.x} ${ps.y}) rotate(${normAngle(ps.rot || 0)}) scale(${ps.mirror ? -k : k} ${k}) translate(-1 0)" class="icon">${barricadeIcon(o.openings)}</g>`;
     }
     const z = elevation(s, o);
     if (z > 0 && !o.points) out += `<text x="${ps.x - size * 0.5}" y="${ps.y - size * 0.35}" font-size="${size * 0.2}" fill="#70573d">+${round(z)}</text>`;

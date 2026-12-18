@@ -1,5 +1,5 @@
 // Datamodell for en stage. Én sannhet i meter; 2D og 3D leser de samme funksjonene her.
-import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard } from './catalog.js';
+import { CATALOG, dims, defaultHits, isScored, isNoShoot, localAnchors, localFootprint, figureBoard, feetDepth } from './catalog.js';
 import { toWorld, toLocal, uid, clamp, distToSegment, pointInPolygon, closestOnSegment, dist, normAngle } from './geometry.js';
 import { OVERLAY_Y } from './figures.js';
 import { holderPositions, trackZone, BOARD_CLEAR, bermHeightAt, trackExtent, trackParts } from './track.js';
@@ -320,6 +320,9 @@ export function hitTest(stage, item, p, tol) {
   }
   const f = worldFootprint(stage, item);
   if (pointInPolygon(p, f)) return true;
+  // Frittstående paneler: hele flaten ut til støttebeina kan klikkes.
+  const fd = feetDepth(item);
+  if (fd) { const q = toLocal(pose(stage, item), p); if (Math.abs(q.x) <= dims(item).w / 2 && Math.abs(q.y) <= fd / 2) return true; }
   // Tynne plater (barrikade i 20 mm kryssfiner): treff også like ved platen.
   if (CATALOG[item.type]?.panel && f.some((a, i) => distToSegment(p, a, f[(i + 1) % f.length]) <= tol)) return true;
   const ctr = pose(stage, item);

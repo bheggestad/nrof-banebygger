@@ -1,7 +1,7 @@
 // 3D-modeller bygget fra katalogmålene. Lokalt: x = bredde, z = dybde (front mot +z), y = opp.
 // Alle modeller holder seg innenfor fotavtrykket w × d (sentrert i origo), slik at 3D stemmer med 2D.
 import * as THREE from 'three';
-import { CATALOG, dims, figureBoard, variantKey, tintOf, GUN_PROFILES } from '../core/catalog.js';
+import { CATALOG, dims, figureBoard, variantKey, tintOf, GUN_PROFILES, PANEL_FEET } from '../core/catalog.js';
 import { FIGURES, FIG_COLORS, BOARD_T, BOARD_Z, stadium, ringLabels } from '../core/figures.js';
 import { barricadeProfile, popperProfile, panelOpenings } from '../core/shapes.js';
 import { segmentsOf } from '../core/stage.js';
@@ -415,11 +415,11 @@ function coneModel(w, d, h) {
 }
 
 // ---------- Dekning ----------
-/** Føtter på frittstående paneler (i 2D tegnes de som korte streker). */
+/** Støttebein på frittstående paneler (2D tegner samme flate, PANEL_FEET dyp). */
 function panelFeet(g, w, d) {
   for (const s of [-1, 1]) {
     const x = s * w * .4;
-    g.add(box(.07, .05, .4, C.woodDark, x, 0, 0));
+    g.add(box(.07, .05, PANEL_FEET, C.woodDark, x, 0, 0));
     g.add(beam([x, .05, -.18], [x, .55, -d / 2 - .012], .045, .03, C.woodDark));
   }
 }
@@ -1793,7 +1793,8 @@ function woundedSoldier(o) {
   m.add(ball(.1, V(0, .13, -.78), skin), ball(.018, V(0, .23, -.79), skin));
   const helmet = shade(new THREE.Mesh(new THREE.SphereGeometry(.13, 22, 12, 0, Math.PI * 2, 0, Math.PI * .56), camo));
   helmet.position.set(0, .13, -.79); helmet.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -.45, -1).normalize()); m.add(helmet);
-  m.scale.set(w / .66, h / .34, d / 1.88);
+  // Modellen er laget for 0,74 m bredde (albuene ytterst), 0,34 m høyde og 1,88 m lengde.
+  m.scale.set(w / .74, h / .34, d / 1.88);
   g.add(m);
   return g;
 }
