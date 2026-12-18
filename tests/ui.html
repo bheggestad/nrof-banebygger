@@ -152,12 +152,15 @@ try {
   await wait(() => !$('dialog[open]'));
   // Venstre- og høyrebegrensning er faste på banen og følger med banemalen.
   if (!st0.stage.items.some((o) => o.type === 'left')) { click(palV()); await sleep(60); }
+  // Operasjonsområdet kan lagres i banemalen (vanlig objekt som kan endres når banemalen brukes).
+  st0.mutate((s) => { s.items = s.items.filter((o) => o.type !== 'ao'); s.items.push({ id: 'aoTest', type: 'ao', layer: 'stage', label: 'AO – operasjonsområde 1', points: [{ x: 6, y: 16 }, { x: 20, y: 16 }, { x: 20, y: 24 }, { x: 6, y: 24 }], closed: true }); }, 'test');
   // Lagre som banemal (krever banemester/administrator): skyteanlegg og bane er påkrevd.
   click($('#saveFacBtn'));
   { const site = await wait(() => $('dialog[open] #facSite'));
     ok(!!site && !!$('dialog[open] #facRange'), 'Lagre som banemal: skyteanlegg og bane/banenummer');
     if (site) { site.value = 'Testanlegg'; site.dispatchEvent(new Event('input')); const rg = $('dialog[open] #facRange'); rg.value = '7'; rg.dispatchEvent(new Event('input')); }
     ok($('dialog[open] #facName')?.value === 'Testanlegg 7', 'navnet lages av skyteanlegg og bane', $('dialog[open] #facName')?.value);
+    ok($('dialog[open] #facAo')?.checked && $('dialog[open] #facAo').closest('label').textContent.includes('Ta med operasjonsområdet (AO)'), 'lagre som banemal: «Ta med operasjonsområdet (AO)» er avkrysset når stagen har AO', $('dialog[open] #facAo')?.closest('label').textContent);
     ok($('dialog[open] #facTargets')?.checked && /Ta med skivene \([1-9]\d* mål og NS\)/.test($('dialog[open] #facTargets').closest('label').textContent), 'lagre som banemal: «Ta med skivene» er avkrysset når stagen har skiver', $('dialog[open] #facTargets')?.closest('label').textContent);
     site?.closest('form').requestSubmit();
     ok(await wait(() => $('#toast').textContent.includes('banemalbiblioteket')), 'banemalen er lagret', $('#toast').textContent); }
@@ -518,6 +521,8 @@ try {
   ok($('#side .fac-note')?.textContent.includes('Bygger på banemalen Testanlegg 7') && !btnText($('#side .lane'), 'Ingen voll'), 'Bane-boksen viser banemalen i stedet for banetypene (11B)', $('#side .lane')?.textContent.slice(0, 120));
   { const L = st0.stage.items.filter((o) => o.type === 'left');
     ok(L.length === 1 && L[0].layer === 'facility' && L[0].locked, 'venstrebegrensningen følger med banemalen (fast og låst)', JSON.stringify(L.map((o) => [o.layer, o.locked])));
+    const A = st0.stage.items.filter((o) => o.type === 'ao');
+    ok(A.length === 1 && A[0].layer === 'stage' && !A[0].locked && A[0].points?.length === 4, 'operasjonsområdet følger med banemalen (kan endres)', JSON.stringify(A.map((o) => [o.layer, o.locked, o.points?.length])));
     const x0 = L[0]?.x;
     click(palV()); await sleep(80);
     ok(st0.stage.items.filter((o) => o.type === 'left').length === 1 && st0.stage.items.find((o) => o.type === 'left').x === x0 && $('#toast').textContent.includes('fast i banemalen'), 'fast venstrebegrensning flyttes ikke fra paletten (må låses opp)', $('#toast').textContent);
