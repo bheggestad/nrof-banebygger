@@ -362,7 +362,13 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 
 /* ---------- Utskrift-forhåndsvisning ---------- */
 .print-dialog { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 12px; background: #eef0ec; }
-.print-opts { display: grid; gap: 6px; align-content: start; }
+.print-opts { display: grid; gap: 6px; align-content: start; max-height: 78vh; overflow: auto; }
+.print-crop { display: grid; gap: 4px; padding: 6px 8px; border-left: 3px solid #cfd8d2; }
+.print-crop[hidden] { display: none; }
+.print-crop p { margin: 0; }
+.print-crop button { justify-self: start; padding: 3px 10px; font-size: 13px; }
+.print-preview .croppable { cursor: grab; touch-action: none; user-select: none; }
+.print-preview .croppable:active { cursor: grabbing; }
 .print-preview { max-height: 78vh; overflow: auto; }
 .print-preview > .sheet { background: #fff; box-shadow: 0 2px 10px #0002; width: 210mm; min-height: 297mm; padding: 10mm; margin: 0 auto 16px; zoom: .62; }
 .print-preview > .sheet.land, .print-preview > .sheet.results-sheet { width: 297mm; min-height: 210mm; }

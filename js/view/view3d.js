@@ -856,15 +856,53 @@ export class View3D {
     }
   }
 
-  snapshot(width = 1200, height = 800) {
+  /**
+   * Kamera til utskrift, uavhengig av 3D-vinduet: { t: [x, y, z] (punktet det ses mot), yaw, pitch, dist, fov }.
+   * preset: 'view' (som i 3D-vinduet nå), 'overview' (skrått bakfra), 'top' (rett ovenfra), 'shooter' (fra startposisjonen).
+   */
+  printCam(preset = 'view') {
+    const s = this.store.stage;
+    const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
+    for (const o of s.items) pts.push(...extentPoints(s, o));
+    const b = bounds(pts), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    const from = (t, p, fov = 55) => {
+      const off = p.clone().sub(t), d = off.length() || 1;
+      return { t: [t.x, t.y, t.z], yaw: Math.atan2(off.x, off.z), pitch: Math.asin(Math.max(-1, Math.min(1, off.y / d))), dist: d, fov };
+    };
+    if (preset === 'overview') return from(new THREE.Vector3(cx, 0, cy), new THREE.Vector3(cx, R * .75, b.maxY + R * .65));
+    if (preset === 'top') return { t: [cx, 0, cy], yaw: 0, pitch: 89.5 * DEG, dist: R * 1.25, fov: 55 };
+    if (preset === 'shooter') {
+      const st = s.items.find((o) => o.type === 'start'), ao = s.items.find((o) => o.type === 'ao');
+      const p = st ? pose(s, st) : ao ? center(s, ao) : { x: s.site.width / 2, y: s.site.depth };
+      const a = st ? (st.rot || 0) * DEG : Math.PI, fx = -Math.sin(a), fz = Math.cos(a);
+      return from(new THREE.Vector3(p.x + fx * 15, 1.2, p.y + fz * 15), new THREE.Vector3(p.x, EYE.stand, p.y));
+    }
+    const fwd = new THREE.Vector3(); this.camera.getWorldDirection(fwd);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let t = r.width > 0 ? this.#pointAt(r.left + r.width / 2, r.top + r.height / 2) : null;
+    if (!t || t.distanceTo(this.camera.position) > 2000 || t.distanceTo(this.camera.position) < 0.5) t = this.camera.position.clone().add(fwd.multiplyScalar(20));
+    return from(t, this.camera.position, this.camera.fov || 55);
+  }
+
+  /** PNG av scenen. cam (fra printCam): eget utskriftskamera – 3D-vinduets kamera røres ikke. */
+  snapshot(width = 1200, height = 800, cam = null) {
     if (!this.ready) return null;
     const was = this.active;
     this.active = true;
     this.sync();
+    const c0 = cam && { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), up: this.camera.up.clone(), fov: this.camera.fov };
+    if (cam) {
+      const t = new THREE.Vector3(...cam.t), cp = Math.cos(cam.pitch);
+      this.camera.up.copy(UP);
+      this.camera.position.set(t.x + cam.dist * cp * Math.sin(cam.yaw), t.y + cam.dist * Math.sin(cam.pitch), t.z + cam.dist * cp * Math.cos(cam.yaw));
+      this.camera.lookAt(t);
+      this.camera.fov = cam.fov || 55;
+    }
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
     const url = this.renderer.domElement.toDataURL('image/png');
+    if (c0) { this.camera.position.copy(c0.p); this.camera.quaternion.copy(c0.q); this.camera.up.copy(c0.up); this.camera.fov = c0.fov; this.camera.updateMatrixWorld(); }
     this.active = was;
     this.#resize();
     return url;

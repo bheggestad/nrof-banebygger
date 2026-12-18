@@ -125,48 +125,155 @@ export function fitBrief(root) {
   el.classList.replace('fit1', 'fit2');
 }
 
+// Valgene huskes til neste utskrift: de generelle for alle stager, utsnitt og 3D-perspektiv bare for samme stage.
+let MEMO = { general: {}, key: null, view: {} };
+const VIEW_KEYS = ['crop2d', 'cam3d', 'preset3d'];
+
 /**
  * Forhåndsvisning med valg, deretter nettleserens utskrift (velg «Lagre som PDF» for PDF).
  * Rekkefølge: briefside (stående) → 2D-skisse → 3D-bilde → skåringsskjema.
- * view3d(w, h): lager 3D-bilde (bare når 3D-visningen er lastet).
+ * plan2d({ berm, crop }): lager 2D-skissen ({ svg, aspect, box }). planSvg/aspect brukes hvis plan2d mangler.
+ * view3d: { shot(w, h, cam), cam(preset) } – bare når 3D-visningen er lastet.
+ * key: hvilken stage (for å huske utsnittet).
  */
-export function openPrint({ stage, planSvg, aspect = 1, view3d, qrUrl = null, qrNote = '' }) {
-  const opts = { map: 'page', orient: 'auto', img3d: 'none', orient3d: 'auto', targets: false, score: false, scoreOrient: 'portrait', qr: !!qrUrl };
+export function openPrint({ stage, plan2d = null, planSvg = '', aspect = 1, view3d = null, qrUrl = null, qrNote = '', key = null }) {
+  const opts = { map: 'page', orient: 'auto', berm: false, img3d: 'none', orient3d: 'auto', preset3d: 'view', targets: false, score: false, scoreOrient: 'portrait', ...MEMO.general, qr: !!qrUrl,
+    ...(key && MEMO.key === key ? MEMO.view : {}) };
+  const remember = () => {
+    const general = {}, view = {};
+    for (const [k, v] of Object.entries(opts)) (VIEW_KEYS.includes(k) ? view : general)[k] = v;
+    delete general.qr;
+    MEMO = { general, key, view };
+  };
   // QR-kode til stagen (lenke som åpner visningen med brief, 2D og 3D på mobil). Lastes når den trengs.
   let qrSvg = null;
   if (qrUrl) qrCode(qrUrl).then((s) => { qrSvg = s; render(); }).catch(() => {});
-  const shots = {};
-  const shot = (land) => (shots[land] ??= view3d?.(land ? 1600 : 1200, land ? 1000 : 1500) || null);
+
+  // 2D-skissen: med eller uten voll, hele banen eller eget utsnitt.
+  let plan = null;
+  const makePlan = () => { plan = plan2d ? plan2d({ berm: opts.berm, crop: opts.crop2d || null }) : { svg: planSvg, aspect }; };
+  makePlan();
+
+  // 3D-bildet: eget utskriftskamera (forhåndsvalg + dra/rull i bildet). 3D-vinduet påvirkes ikke.
+  if (view3d && !opts.cam3d) opts.cam3d = view3d.cam(opts.preset3d);
+  let shots = new Map();
+  const shot = (land) => {
+    if (!view3d) return null;
+    const k = land + JSON.stringify(opts.cam3d);
+    if (!shots.has(k)) { if (shots.size > 6) shots = new Map(); shots.set(k, view3d.shot(land ? 1600 : 1200, land ? 1000 : 1500, opts.cam3d) || null); }
+    return shots.get(k);
+  };
+
   const preview = h('div.print-preview');
-  const sel = (id, key, options) => {
-    const s = h('select#' + id, { onchange: () => { opts[key] = s.value; render(); } }, ...options.map(([v, t]) => h('option', { value: v, text: t, selected: opts[key] === v })));
+  const sel = (id, key, options, after) => {
+    const s = h('select#' + id, { onchange: () => { opts[key] = s.value; after?.(); render(); } }, ...options.map(([v, t]) => h('option', { value: v, text: t, selected: opts[key] === v })));
     return s;
   };
   const field = (id, label, control, hidden = false) => { const f = h('div.field', {}, h('label', { for: id, text: label }), control); f.hidden = hidden; return f; };
-  const autoOpt = () => 'Auto (' + (landscapeFor('auto', aspect) ? 'liggende' : 'stående') + ')';
   const mapSel = sel('printMap', 'map', [['page', 'Egen side (etter briefen)'], ['brief', 'Liten skisse på briefsiden']]);
-  const orientSel = sel('printOrient', 'orient', [['auto', autoOpt()], ['portrait', 'Stående'], ['landscape', 'Liggende']]);
+  const orientSel = sel('printOrient', 'orient', [['auto', 'Auto'], ['portrait', 'Stående'], ['landscape', 'Liggende']]);
   const img3dSel = sel('print3d', 'img3d', [['none', 'Ikke med'], ['page', 'Egen side med stort 3D-bilde'], ['brief', 'Lite bilde på briefsiden']]);
   const orient3dSel = sel('printOrient3d', 'orient3d', [['auto', 'Auto (liggende)'], ['portrait', 'Stående'], ['landscape', 'Liggende']]);
+  const preset3dSel = sel('printPreset3d', 'preset3d', [['view', 'Som i 3D-vinduet nå'], ['overview', 'Oversikt skrått bakfra'], ['top', 'Rett ovenfra'], ['shooter', 'Fra startposisjonen']], () => { opts.cam3d = view3d.cam(opts.preset3d); });
   const scoreSel = sel('printScoreOrient', 'scoreOrient', [['portrait', 'Stående'], ['landscape', 'Liggende']]);
   const orientField = field('printOrient', '2D-skissens side', orientSel), orient3dField = field('printOrient3d', '3D-sidens retning', orient3dSel), scoreField = field('printScoreOrient', 'Skåringsskjemaets retning', scoreSel);
-  const chk = (k, l) => { const i = h('input', { type: 'checkbox' }); i.checked = opts[k]; i.addEventListener('change', () => { opts[k] = i.checked; render(); }); return h('label.check', {}, i, ' ' + l); };
+  const chk = (k, l, after) => { const i = h('input', { type: 'checkbox' }); i.checked = opts[k]; i.addEventListener('change', () => { opts[k] = i.checked; after?.(); render(); }); return h('label.check', {}, i, ' ' + l); };
+  const bermChk = plan2d ? chk('berm', 'Vis vollen i skissen', () => { opts.crop2d = null; makePlan(); }) : null;
+  const reset2d = h('button.small', { type: 'button', text: '↺ Hele banen', title: 'Tilbakestill utsnittet av 2D-skissen', onclick: () => { opts.crop2d = null; makePlan(); render(); } });
+  const reset3d = h('button.small', { type: 'button', text: '↺ Tilbakestill', title: 'Tilbake til valgt perspektiv', onclick: () => { opts.cam3d = view3d.cam(opts.preset3d); render(); } });
+  const crop2dBox = h('div.print-crop', {}, h('p.muted.small', { text: 'Utsnitt: dra i skissen for å flytte, rull for å zoome.' }), reset2d);
+  const cam3dBox = h('div.print-crop', {}, field('printPreset3d', '3D-perspektiv', preset3dSel), h('p.muted.small', { text: 'Dra i 3D-bildet for å snu, Shift+dra (eller høyre museknapp) for å flytte, rull for å zoome.' }), reset3d);
+
   const render = () => {
     orientField.hidden = opts.map !== 'page';
     orient3dField.hidden = opts.img3d !== 'page';
+    cam3dBox.hidden = opts.img3d === 'none';
+    reset2d.hidden = !opts.crop2d;
     scoreField.hidden = !opts.score;
-    let html = briefHtml(stage, opts.map === 'brief' ? planSvg : null, { targets: opts.targets, view3d: opts.img3d === 'brief' ? shot(true) : null, qr: opts.qr ? qrSvg : null });
-    if (opts.map === 'page') html += mapPageHtml(stage, planSvg, { land: landscapeFor(opts.orient, aspect) });
+    orientSel.options[0].text = 'Auto (' + (landscapeFor('auto', plan.aspect) ? 'liggende' : 'stående') + ')';
+    let html = briefHtml(stage, opts.map === 'brief' ? plan.svg : null, { targets: opts.targets, view3d: opts.img3d === 'brief' ? shot(true) : null, qr: opts.qr ? qrSvg : null });
+    if (opts.map === 'page') html += mapPageHtml(stage, plan.svg, { land: landscapeFor(opts.orient, plan.aspect) });
     if (opts.img3d === 'page') { const land = opts.orient3d !== 'portrait'; html += view3dPageHtml(stage, shot(land), { land }); }
     if (opts.score) html += scoreSheetHtml(stage, [], { land: opts.scoreOrient === 'landscape' });
+    const scroll = preview.scrollTop;
     preview.innerHTML = html;
+    preview.scrollTop = scroll;
     fitBrief(preview);
+    if (plan2d) for (const svg of preview.querySelectorAll('.map svg')) bindCrop(svg);
+    if (view3d) for (const img of preview.querySelectorAll('img.snap3d')) bindCam(img);
+    remember();
   };
+
+  // ----- Utsnitt i 2D: dra = flytt, rull = zoom. viewBox endres med en gang, skissen tegnes på nytt etterpå. -----
+  let redraw = 0;
+  const later2d = (box) => { opts.crop2d = box; clearTimeout(redraw); redraw = setTimeout(() => { makePlan(); render(); }, 350); };
+  function bindCrop(svg) {
+    svg.classList.add('croppable');
+    const vb = () => { const [x, y, w, hh] = svg.getAttribute('viewBox').split(/\s+/).map(Number); return { x, y, w, h: hh }; };
+    const set = (b) => svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.w} ${b.h}`);
+    const metersPerPx = (b) => { const r = svg.getBoundingClientRect(); return 1 / Math.min(r.width / b.w, r.height / b.h); };
+    svg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const b = vb(), r = svg.getBoundingClientRect(), k = metersPerPx(b), f = Math.exp(Math.sign(e.deltaY) * 0.15);
+      const p = { x: b.x + b.w / 2 + (e.clientX - r.left - r.width / 2) * k, y: b.y + b.h / 2 + (e.clientY - r.top - r.height / 2) * k };
+      const w = Math.max(2, Math.min(2000, b.w * f)), s = w / b.w;
+      const nb = { x: p.x - (p.x - b.x) * s, y: p.y - (p.y - b.y) * s, w, h: b.h * s };
+      set(nb); later2d(nb);
+    }, { passive: false });
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      const b0 = vb(), k = metersPerPx(b0), x0 = e.clientX, y0 = e.clientY;
+      clearTimeout(redraw);
+      const move = (ev) => set({ ...b0, x: b0.x - (ev.clientX - x0) * k, y: b0.y - (ev.clientY - y0) * k });
+      const up = () => { svg.removeEventListener('pointermove', move); svg.removeEventListener('pointerup', up); svg.removeEventListener('pointercancel', up); if (vb().x !== b0.x || vb().y !== b0.y) later2d(vb()); };
+      svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    });
+  }
+
+  // ----- Perspektiv i 3D: dra = snu rundt punktet, Shift/høyre knapp = flytt, rull = nærmere/lenger unna. -----
+  function bindCam(img) {
+    img.classList.add('croppable');
+    img.draggable = false;
+    const land = !img.closest('.view3d-page') || img.closest('.land');
+    let raf = 0;
+    const live = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const u = view3d.shot(land ? 800 : 600, land ? 500 : 750, opts.cam3d); if (u) img.src = u; }); };
+    const done = () => { clearTimeout(redraw); redraw = setTimeout(render, 300); };
+    const clampCam = (c) => { c.pitch = Math.max(Math.asin(Math.max(-1, Math.min(1, (0.15 - c.t[1]) / c.dist))), Math.min(89.5 * Math.PI / 180, c.pitch)); return c; };
+    img.addEventListener('contextmenu', (e) => e.preventDefault());
+    img.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const c = { ...opts.cam3d, t: [...opts.cam3d.t] };
+      c.dist = Math.max(0.5, Math.min(900, c.dist * Math.exp(Math.sign(e.deltaY) * 0.12)));
+      opts.cam3d = clampCam(c); live(); done();
+    }, { passive: false });
+    img.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      img.setPointerCapture(e.pointerId);
+      const pan = e.shiftKey || e.button === 2 || e.button === 1;
+      const c0 = { ...opts.cam3d, t: [...opts.cam3d.t] }, x0 = e.clientX, y0 = e.clientY;
+      clearTimeout(redraw);
+      const move = (ev) => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0, c = { ...c0, t: [...c0.t] };
+        if (pan) {
+          const k = c0.dist * 0.0025, sy = Math.sin(c0.yaw), cy = Math.cos(c0.yaw);
+          c.t[0] += -cy * dx * k - sy * dy * k;
+          c.t[2] += sy * dx * k - cy * dy * k;
+        } else { c.yaw = c0.yaw - dx * 0.008; c.pitch = c0.pitch + dy * 0.008; }
+        opts.cam3d = clampCam(c); live();
+      };
+      const up = () => { img.removeEventListener('pointermove', move); img.removeEventListener('pointerup', up); img.removeEventListener('pointercancel', up); done(); };
+      img.addEventListener('pointermove', move); img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+    });
+  }
+
   const body = h('div.print-dialog', {},
     h('div.print-opts', {},
       field('printMap', '2D-skisse', mapSel), orientField,
+      bermChk, plan2d ? crop2dBox : null,
       view3d ? field('print3d', '3D-bilde', img3dSel) : h('p.muted.small', { text: '3D-bilde: åpne 3D eller delt visning først, så kan det tas med.' }),
-      view3d ? orient3dField : null,
+      view3d ? orient3dField : null, view3d ? cam3dBox : null,
       chk('targets', 'Måloversikt (tillegg)'),
       qrUrl ? chk('qr', 'QR-kode til stagen (skann med mobil)') : h('p.muted.small', { text: 'QR-kode: lagre stagen først, så kan den skannes og åpnes på mobil.' }),
       qrUrl && qrNote ? h('p.muted.small', { text: qrNote }) : null,

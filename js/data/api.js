@@ -163,7 +163,7 @@ class SupabaseApi {
   async getRevision(id, revision) { const { data, error } = await this.sb.from('stage_revisions').select('data').eq('stage_id', id).eq('revision', revision).single(); if (error) throw friendly(error); return data.data; }
 
   // --- Banemaler (knyttet til skyteanlegg og bane) ---
-  async listFacilities() { const { data, error } = await this.sb.from('facilities').select('id, name, description, site_name, range_name, revision, archived, created_by, updated_at, updated_by').order('name'); if (error) throw friendly(error); return data; }
+  async listFacilities() { const { data, error } = await this.sb.from('facilities').select('id, name, description, site_name, range_name, revision, archived, created_by, created_at, updated_at, updated_by').order('name'); if (error) throw friendly(error); return data; }
   async getFacility(id) { const { data, error } = await this.sb.from('facilities').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
   async saveFacility({ id, baseRevision, name, description, site_name, range_name, data: payload }) {
     const row = { name, description: description || '', site_name: site_name || '', range_name: range_name || '', updated_by: this.user.id };
@@ -326,7 +326,7 @@ class LocalApi {
     const db = this.#db(), rows = this.#table(db, 'facilities'), now = new Date().toISOString();
     const info = { name, description: description || '', site_name: site_name || '', range_name: range_name || '' };
     let out;
-    if (!id) { out = { id: this.#id(), ...info, data, revision: 1, archived: false, created_by: this.user.id, updated_by: this.user.id, updated_at: now }; rows.push(out); }
+    if (!id) { out = { id: this.#id(), ...info, data, revision: 1, archived: false, created_by: this.user.id, created_at: now, updated_by: this.user.id, updated_at: now }; rows.push(out); }
     else { out = rows.find((r) => r.id === id); if (!out || out.revision !== baseRevision) throw new Conflict('Banemalen er endret.'); Object.assign(out, info, data ? { data } : {}, { revision: out.revision + 1, updated_at: now }); }
     this.#save(db);
     return out;

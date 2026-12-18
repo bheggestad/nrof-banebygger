@@ -376,10 +376,7 @@ function bindPanels() {
 function bindMenus() {
   const on = (id, fn) => $(id).addEventListener('click', (e) => { closeMenus(); fn(e); });
   on('#newBtn', () => newStageFlow());
-  on('#newFacBtn', () => openLibrary(libCtx(), 'banemal'));
   on('#libBtn', () => openLibrary(libCtx()));
-  on('#libPrivBtn', () => openLibrary(libCtx(), 'private'));
-  on('#libArchBtn', () => openLibrary(libCtx(), 'archive'));
   on('#saveBtn', () => save());
   on('#saveAsBtn', () => saveAs());
   on('#saveFacBtn', () => saveFacilityFlow({ api, store }));
@@ -647,14 +644,15 @@ async function importJson() {
 
 async function printFlow() {
   // Smalere «virtuell bredde» gir større symboler og tekst på A4 (minstestørrelsene regnes i piksler).
-  const { svg, aspect } = plan.exportSvg(640);
+  const plan2d = (o) => plan.exportSvg(640, o);
   // QR-kode: lenke som åpner stagen (brief, 2D og 3D) på mobilen etter innlogging. Bare for lagrede stager.
   const id = store.doc?.id;
   const qrUrl = id ? location.origin + location.pathname + '#vis=' + id : null;
   const qrNote = !qrUrl ? '' : [store.dirty ? 'QR-koden viser sist lagrede versjon – lagre først hvis du har endret noe.' : '',
     store.doc?.match_id ? 'Stagen hører til et stevne: fra og med stevnedagen kan alle som skanner koden se den, også uten innlogging. Før det bare arrangørene.'
       : store.doc?.visibility === 'private' ? 'Stagen ligger i ditt private bibliotek: bare du kan åpne den.' : 'Den som skanner, må logge inn (stagen er ikke del av et stevne).'].filter(Boolean).join(' ');
-  openPrint({ stage: store.stage, planSvg: svg, aspect, view3d: view3d ? (w = 1600, hgt = 1000) => view3d.snapshot(w, hgt) : null, qrUrl, qrNote });
+  const v3 = view3d?.ready ? { shot: (w, hgt, cam) => view3d.snapshot(w, hgt, cam), cam: (preset) => view3d.printCam(preset) } : null;
+  openPrint({ stage: store.stage, plan2d, view3d: v3, qrUrl, qrNote, key: store.doc?.id || 'ny:' + (store.stage.meta.title || '') });
 }
 
 // ---------- Lenke til en stage (QR-koden på briefen): …#vis=<id> ----------
@@ -710,7 +708,7 @@ function showHelp() {
   const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
     <h3>Kom i gang – fem steg</h3>
     <ol class="steps">
-      <li><strong>Hent banemal:</strong> <em>📂 Hent ▾ → 🏗 Ny stage fra banemal</em>. Banen kommer med berm, trekasse og venstre-/høyrebegrensning ferdig på plass. (Ingen mal ennå? Bruk <em>＋ Ny stage</em>.)</li>
+      <li><strong>Hent banemal:</strong> <em>📂 Hent ▾ → ＋ Ny stage</em> og velg banemalen. Banen kommer med berm, trekasse og venstre-/høyrebegrensning ferdig på plass. (Ingen mal ennå? Velg en banetype i stedet.)</li>
       <li><strong>Legg inn mål:</strong> dra pappfigurer, stål og poppere fra paletten til venstre inn i skissen. Velg et mål for å stille farge, våpen og høyde i <em>Egenskaper</em> til høyre.</li>
       <li><strong>Skriv briefen:</strong> i fanen <em>Stage / brief</em> fyller du inn navn, startposisjon, prosedyre og skuddantall. <em>Kontroll</em>-fanen sier fra om noe bryter med reglementet.</li>
       <li><strong>Lagre:</strong> <em>💾 Lagre</em> (Ctrl+S). Første gang velger du om stagen skal ligge i klubbiblioteket eller i ditt private bibliotek.</li>

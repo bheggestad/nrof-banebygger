@@ -42,14 +42,17 @@ export async function openLibrary(ctx, startTab = 'club') {
   const siteSel = h('select', { 'aria-label': 'Skyteanlegg' }), rangeSel = h('select', { 'aria-label': 'Bane' });
   // Filtre som i den gamle: øvelsestype, skyteanlegg, bane og sortering.
   const modeSel = h('select', { 'aria-label': 'Øvelsestype' }, h('option', { value: '', text: 'Alle' }), ...Object.entries(MODE).map(([v, l]) => h('option', { value: v, text: l })));
-  const sortSel = h('select', { 'aria-label': 'Sortering' }, ...[['new', 'Sist endret først'], ['name', 'Navn A–Å'], ['shots', 'Flest skudd']].map(([v, l]) => h('option', { value: v, text: l })));
+  // Standard: dato (når stagen/banemalen ble laget), nyeste først.
+  const sortSel = h('select', { 'aria-label': 'Sortering' }, ...[['created', 'Dato – nyeste først'], ['new', 'Sist endret først'], ['name', 'Navn A–Å'], ['shots', 'Flest skudd']].map(([v, l]) => h('option', { value: v, text: l })));
+  sortSel.value = 'created';
+  const shotsOpt = sortSel.querySelector('option[value=shots]');
   const modeWrap = h('label.lib-f', {}, h('span', { text: 'Øvelsestype' }), modeSel), sortWrap = h('label.lib-f', {}, h('span', { text: 'Sortering' }), sortSel);
   const facFilter = h('div.fac-filter', {}, modeWrap, h('label.lib-f', {}, h('span', { text: 'Skyteanlegg' }), siteSel), h('label.lib-f', {}, h('span', { text: 'Bane' }), rangeSel), sortWrap);
   const tabs = h('div.tabs');
   const intro = h('p.muted.small.lib-intro');
   const list = h('div.lib-list', {}, h('p.muted', { text: 'Laster …' }));
   const body = h('div.library', {}, h('div.lib-bar', {}, tabs, search, mineLabel), facFilter, intro, list);
-  const m = modal('Bibliotek', body, { wide: true });
+  const m = modal('Banebibliotek', body, { wide: true });
   m.el.classList.add('lib-dialog'); // fast størrelse, så vinduet ikke hopper når du bytter fane
 
   const stageRows = (k) => rows.filter((r) => (k === 'archive' ? r.archived : !r.archived && (k === 'private' ? isPrivate(r) : !isPrivate(r))));
@@ -57,7 +60,9 @@ export async function openLibrary(ctx, startTab = 'club') {
   const renderTabs = () => {
     tabs.replaceChildren(...TABS.map(([k, l]) => h('button.tab' + (tab === k ? '.on' : ''), { type: 'button', text: l + ` (${count(k)})`, onclick: () => { tab = k; renderTabs(); render(); } })));
     mineLabel.hidden = tab !== 'club';
-    modeWrap.hidden = sortWrap.hidden = tab === 'banemal';
+    modeWrap.hidden = tab === 'banemal';
+    shotsOpt.hidden = tab === 'banemal';
+    if (tab === 'banemal' && sortSel.value === 'shots') sortSel.value = 'created';
     intro.textContent = {
       club: 'Stager som er delt med alle i klubben. Stager i et stevne er skjult til dagen etter stevnet.',
       private: 'Stager bare du ser. Flytt dem til klubbiblioteket når de er klare.',
@@ -80,25 +85,32 @@ export async function openLibrary(ctx, startTab = 'club') {
   };
   const bySiteRange = (x) => (!siteSel.value || siteOf(x) === siteSel.value) && (!rangeSel.value || rangeOf(x) === rangeSel.value);
 
+  const when = (x, k) => x[k] || x.updated_at || '';
+  const sorters = {
+    created: (a, b) => when(b, 'created_at').localeCompare(when(a, 'created_at')),
+    new: (a, b) => when(b, 'updated_at').localeCompare(when(a, 'updated_at')),
+    name: (a, b) => (a.title || a.name || '').localeCompare(b.title || b.name || '', 'nb', { numeric: true }),
+    shots: (a, b) => (b.summary?.minTotal || 0) - (a.summary?.minTotal || 0),
+  };
   const render = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren();
     if (tab === 'banemal') {
       fillFacFilter(facs);
       const shown = facs.filter(bySiteRange)
-        .filter((f) => !q || [f.name, f.site_name, f.range_name, f.description].join(' ').toLowerCase().includes(q));
+        .filter((f) => !q || [f.name, f.site_name, f.range_name, f.description].join(' ').toLowerCase().includes(q))
+        .sort(sorters[sortSel.value] || sorters.created);
       if (!shown.length) list.append(h('p.muted.pad', { text: 'Ingen banemaler funnet.' }));
       for (const f of shown) list.append(facCard(f));
       return;
     }
     fillFacFilter(stageRows(tab));
-    const sorters = { new: () => 0, name: (a, b) => (a.title || '').localeCompare(b.title || '', 'nb', { numeric: true }), shots: (a, b) => (b.summary?.minTotal || 0) - (a.summary?.minTotal || 0) };
     const shown = stageRows(tab)
       .filter((r) => tab !== 'club' || !mineOnly.checked || r.created_by === user.id)
       .filter((r) => !modeSel.value || r.summary?.mode === modeSel.value)
       .filter(bySiteRange)
       .filter((r) => !q || [r.title, r.summary?.facility, r.summary?.range, r.summary?.description, r.summary?.stageNo, (r.tags || []).join(' '), api.name(r.created_by), matches.get(r.match_id)?.name].join(' ').toLowerCase().includes(q))
-      .sort(sorters[sortSel.value] || sorters.new);
+      .sort(sorters[sortSel.value] || sorters.created);
     if (!shown.length && !(tab === 'archive' && facsArchived.length)) list.append(h('p.muted.pad', { text: tab === 'private' ? 'Ingen private stager. Velg «Privat bibliotek» når du lagrer.' : 'Ingen treff.' }));
     for (const r of shown) list.append(card(r));
     if (tab === 'archive') for (const f of facsArchived.filter((f) => !q || [f.name, f.site_name, f.range_name].join(' ').toLowerCase().includes(q))) list.append(facCard(f));
@@ -163,7 +175,7 @@ export async function openLibrary(ctx, startTab = 'club') {
         tab === 'archive' && isPrivate(r) ? h('p.match-tag', { text: 'Privat' }) : null,
         h('p.facts', { text: facts.join(' · ') }), s.description ? h('p.desc', { text: s.description }) : null,
         (r.tags || []).length ? h('div.chips', {}, ...r.tags.map((t) => h('span.chip', { text: t }))) : null,
-        h('p.muted.small', { text: `${api.name(r.created_by)} · endret ${dateFmt(r.updated_at)}${r.updated_by && r.updated_by !== r.created_by ? ' av ' + api.name(r.updated_by) : ''} · versjon ${r.revision}` })),
+        h('p.muted.small', { text: `${api.name(r.created_by)}${r.created_at ? ' · laget ' + dateFmt(r.created_at) : ''} · endret ${dateFmt(r.updated_at)}${r.updated_by && r.updated_by !== r.created_by ? ' av ' + api.name(r.updated_by) : ''} · versjon ${r.revision}` })),
       actions);
   };
 
@@ -184,7 +196,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     const where = [f.site_name, f.range_name ? 'Bane ' + f.range_name : ''].filter(Boolean).join(' · ');
     return h('article.lib-card', {},
       h('div', {}, h('h3', { text: f.name }), h('p.facts', { text: 'Banemal' + (where ? ' · ' + where : '') }), f.description ? h('p.desc', { text: f.description }) : null,
-        f.updated_at ? h('p.muted.small', { text: `${f.created_by ? api.name(f.created_by) + ' · ' : ''}endret ${dateFmt(f.updated_at)} · versjon ${f.revision}` }) : null),
+        f.updated_at ? h('p.muted.small', { text: `${f.created_by ? api.name(f.created_by) + ' · ' : ''}${f.created_at ? 'laget ' + dateFmt(f.created_at) + ' · ' : ''}endret ${dateFmt(f.updated_at)} · versjon ${f.revision}` }) : null),
       actions);
   };
 

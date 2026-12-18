@@ -85,7 +85,8 @@ export class Plan2D {
     const out = [];
     out.push(this.#siteSvg(s));
     const order = (o) => (o.type === 'berm' ? 0 : o.layer === 'facility' ? 1 : o.type === 'ao' ? 2 : o.points ? 3 : CATALOG[o.type]?.noShoot && o.parent ? 5 : 4);
-    const items = s.items.slice().sort((a, b) => order(a) - order(b));
+    // Utskrift uten voll: vollene og vollen bak trekassen tegnes ikke.
+    const items = s.items.filter((o) => !(this.noBerm && o.type === 'berm')).sort((a, b) => order(a) - order(b));
     const cones = s.items.filter((o) => o.type === 'cone').map((o) => ({ x: o.x, y: o.y }));
     for (const o of items) out.push(o.points ? this.#lineSvg(o, sel.has(o.id), cones) : this.#objectSvg(s, o, sel.has(o.id)));
     // Snorer fra popper (utløser) til bevegelige mål, f.eks. Mikke Mus-svinger.
@@ -171,7 +172,7 @@ export class Plan2D {
     const fill = { front: '#3f6b3a', trench: '#cdc9be', back: '#55734e' };
     let s = '';
     // Vollen bak (under kassen i tegnerekkefølgen): flatt parti lyst, skråninger mørkere, stiplet linje der skråningen starter.
-    const B = trackBerm(o);
+    const B = this.noBerm ? null : trackBerm(o);
     if (B) {
       const sg = frontSign(o), P = B.profile, poly = (q) => q.map((v) => `${v.x},${v.y}`).join(' ');
       const bands = [[P[1][0], P[2][0], '#b9b4a8'], [P[2][0], P[3][0], '#9b978d'], [P[3][0], P[4][0], '#aca89e'], [P[4][0], P[5][0], '#8b887f']];
@@ -864,29 +865,39 @@ export class Plan2D {
   }
 
   /** SVG-kopi for utskrift og forhåndsvisning (uten håndtak). */
-  exportSvg(widthPx = 1000) {
-    const s = this.store.stage;
+  /**
+   * Skissen som SVG til utskrift. opt.berm === false: uten vollen (og utsnittet tilpasses det som er igjen).
+   * opt.crop { x, y, w, h } i meter: eget utsnitt i stedet for hele banen.
+   * Gir { svg, aspect, box (utsnittet som brukes), auto (hele banen) }.
+   */
+  exportSvg(widthPx = 1000, opt = {}) {
+    const s = this.store.stage, noBerm = opt.berm === false;
     const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
-    for (const o of s.items) pts.push(...extentPoints(s, o));
+    for (const o of s.items) {
+      if (noBerm && o.type === 'berm') continue;
+      pts.push(...extentPoints(s, noBerm && o.type === 'holderTrack' ? { ...o, bermMode: null } : o));
+    }
     const b = bounds(pts), pad = 1.5;
-    const W = b.maxX - b.minX + 2 * pad, H = b.maxY - b.minY + 2 * pad;
+    const auto = { x: b.minX - pad, y: b.minY - pad, w: b.maxX - b.minX + 2 * pad, h: b.maxY - b.minY + 2 * pad };
+    const box = opt.crop && opt.crop.w > 0.5 && opt.crop.h > 0.5 ? { ...opt.crop } : auto;
     const saveView = { ...this.view };
     const saveSel = new Set(this.store.selection);
     this.store.selection.clear();
-    this.view = { cx: b.minX - pad + W / 2, cy: b.minY - pad + H / 2, scale: widthPx / W };
+    this.view = { cx: box.x + box.w / 2, cy: box.y + box.h / 2, scale: widthPx / box.w };
     const html = this.content.innerHTML;
     // Tegn på nytt med utskriftsskala uten å endre skjermen synlig.
     const tmpContent = document.createElementNS(NS, 'g');
     const real = this.content;
     this.content = tmpContent;
-    this.render();
-    const out = `<svg xmlns="${NS}" viewBox="${b.minX - pad} ${b.minY - pad} ${W} ${H}" class="plan-print" preserveAspectRatio="xMidYMid meet">${tmpContent.innerHTML}</svg>`;
+    this.noBerm = noBerm;
+    try { this.render(); } finally { this.noBerm = false; }
+    const out = `<svg xmlns="${NS}" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" class="plan-print" preserveAspectRatio="xMidYMid meet">${tmpContent.innerHTML}</svg>`;
     this.content = real;
     this.view = saveView;
     for (const id of saveSel) this.store.selection.add(id);
     real.innerHTML = html;
     this.#applyView();
-    return { svg: out, aspect: W / H };
+    return { svg: out, aspect: box.w / box.h, box, auto };
   }
 }
 

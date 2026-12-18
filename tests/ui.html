@@ -38,7 +38,7 @@ try {
 
   // Toppmenyen: «Hent» og «Lagre» som menyer, Skriv ut, Hjelp og brukermenyen med Admin (1B)
   ok($('#hentMenu')?.textContent.includes('Hent') && $('#lagreMenu')?.textContent.includes('Lagre') && $('#userMenu #adminBtn') && !$('.menus > #adminBtn'), 'toppmenyen: Hent ▾, Lagre ▾, Skriv ut, Hjelp og brukermenyen med Admin');
-  ok([...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | ') === '＋ Ny stage … | 🏗 Ny stage fra banemal … | 📚 Fra klubbiblioteket … | 🔒 Fra mitt private bibliotek … | 🗄 Arkiv … | 📄 Importer fil (json) …', 'Hent-menyen', [...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | '));
+  ok([...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | ') === '＋ Ny stage … | 📚 Banebibliotek … | 📄 Importer fil (json) …', 'Hent-menyen: Ny stage, Banebibliotek og Importer fil', [...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | '));
   ok([...$$('#lagreMenu .menu-list button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' | ') === 'Lagre Ctrl+S | Lagre som ny stage … | Lagre som banemal … | Eksporter fil (json)', 'Lagre-menyen', [...$$('#lagreMenu .menu-list button')].map((b) => b.textContent).join(' | '));
   click($('#hentMenu > button'));
   ok($('#hentMenu').classList.contains('open') && !$('#lagreMenu').classList.contains('open'), 'Hent-menyen åpnes');
@@ -130,6 +130,8 @@ try {
   click($('#libBtn'));
   ok(await wait(() => $$('dialog[open] .lib-card').length >= 1), 'biblioteket viser lagret stage');
   ok(!!$('dialog[open] .lib-card .lib-thumb svg polygon'), 'bibliotekkortet har en miniskisse av stagen (9C)');
+  { const ss = $('dialog[open] select[aria-label="Sortering"]');
+    ok($('dialog[open] header')?.textContent.includes('Banebibliotek') && ss?.value === 'created' && ss.options[0].text === 'Dato – nyeste først' && /laget /.test($('dialog[open] .lib-card').textContent), 'banebiblioteket sorterer på dato, nyeste først (standard), og kortet viser når stagen ble laget', ss?.options[ss.selectedIndex]?.text); }
   ok(['Øvelsestype', 'Skyteanlegg', 'Bane', 'Sortering'].every((t) => [...$$('dialog[open] .fac-filter .lib-f span')].some((s) => s.textContent === t && !s.closest('[hidden]'))), 'biblioteket kan filtreres på øvelsestype, skyteanlegg og bane, og sorteres');
   { const ms = $('dialog[open] select[aria-label="Øvelsestype"]'); ms.value = 'pistol'; ms.dispatchEvent(new w.Event('change'));
     ok(await wait(() => !$('dialog[open] .lib-card') && $('dialog[open] .lib-list').textContent.includes('Ingen treff')), 'filter på øvelsestype (pistol) skjuler riflestagen');
@@ -194,6 +196,23 @@ try {
   ok(order === 'brief,map-page,score' && !$('dialog[open] .print-preview .sheet.brief .map'), 'rekkefølge: brief (uten liten skisse), 2D-skisse på egen side, skåringsskjema til slutt — ' + order);
   const orientSel = $('#printOrient');
   ok(orientSel && [...orientSel.options].map((o) => o.value).join(',') === 'auto,portrait,landscape' && /^Auto \((stående|liggende)\)$/.test(orientSel.options[0].text), '2D-skissens side: auto, stående eller liggende — ' + orientSel?.options[0].text);
+  // Vollen er av som standard og kan slås på; utsnittet kan endres med rull/dra i skissen.
+  { const bc = [...$$('dialog[open] label.check')].find((l) => l.textContent.includes('Vis vollen'))?.querySelector('input');
+    const mapSvg = () => $('dialog[open] .print-preview .map svg');
+    const hasBerm = st0.stage.items.some((o) => o.type === 'berm' || (o.type === 'holderTrack' && /wall|ground/.test(o.bermMode || '')));
+    const vb0 = mapSvg()?.getAttribute('viewBox');
+    ok(!!bc && !bc.checked, 'utskrift: «Vis vollen i skissen» finnes og er av som standard');
+    if (bc) { bc.checked = true; bc.dispatchEvent(new w.Event('change')); }
+    const vb1 = mapSvg()?.getAttribute('viewBox');
+    ok(!hasBerm || (vb0 && vb1 && vb0 !== vb1), 'utskrift: med vollen blir skissen større (vollen er med)', `${hasBerm} ${vb0} → ${vb1}`);
+    if (bc) { bc.checked = false; bc.dispatchEvent(new w.Event('change')); }
+    const reset = btnText($('dialog[open] .print-opts'), 'Hele banen');
+    ok(reset && reset.hidden, '«Hele banen» er skjult før utsnittet er endret');
+    const svg = mapSvg(), r = svg.getBoundingClientRect();
+    svg.dispatchEvent(new w.WheelEvent('wheel', { deltaY: -100, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+    ok(await wait(() => !btnText($('dialog[open] .print-opts'), 'Hele banen').hidden && +mapSvg().getAttribute('viewBox').split(' ')[2] < +vb0.split(' ')[2]), 'utskrift: rull i skissen zoomer inn, og «Hele banen» vises', mapSvg().getAttribute('viewBox'));
+    click(btnText($('dialog[open] .print-opts'), 'Hele banen'));
+    ok(await wait(() => mapSvg().getAttribute('viewBox') === vb0), '«Hele banen» tilbakestiller utsnittet', mapSvg().getAttribute('viewBox')); }
   orientSel.value = 'landscape'; orientSel.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .print-preview .sheet.map-page.land')) && !$('dialog[open] .print-preview .sheet.brief.land'), 'liggende skisseside, briefen er fortsatt stående');
   const mapSel = $('#printMap'); mapSel.value = 'brief'; mapSel.dispatchEvent(new w.Event('change'));
@@ -216,6 +235,13 @@ try {
   ok(await wait(() => $('dialog[open] .print-preview .sheet.view3d-page.land img.snap3d[src^="data:image"]')) && !$('dialog[open] .print-preview .sheet.brief .snap3d'), 'utskrift: egen side med stort 3D-bilde (liggende), ikke lite bilde på briefen');
   const o3 = $('#printOrient3d'); o3.value = 'portrait'; o3.dispatchEvent(new w.Event('change'));
   ok(await wait(() => $('dialog[open] .print-preview .sheet.view3d-page:not(.land) img.snap3d')), 'utskrift: 3D-siden kan være stående');
+  { const ps = $('#printPreset3d'), img = () => $('dialog[open] .print-preview img.snap3d'), src0 = img()?.src;
+    ok(ps && [...ps.options].map((o) => o.value).join(',') === 'view,overview,top,shooter', 'utskrift: 3D-perspektiv kan velges (som i 3D-vinduet, oversikt, ovenfra, fra startposisjonen)');
+    ps.value = 'top'; ps.dispatchEvent(new w.Event('change'));
+    ok(await wait(() => img()?.src && img().src !== src0), 'utskrift: «Rett ovenfra» gir et annet 3D-bilde');
+    const src1 = img().src, r = img().getBoundingClientRect();
+    img().dispatchEvent(new w.WheelEvent('wheel', { deltaY: 100, clientX: r.left + 50, clientY: r.top + 50, bubbles: true, cancelable: true }));
+    ok(await wait(() => img().src !== src1, 3000), 'utskrift: rull i 3D-bildet zoomer (nytt bilde)'); }
   closeModal();
   click($('[data-view="2d"]'));
 
