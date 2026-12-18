@@ -637,14 +637,19 @@ try {
       const T1 = S.makeItem(src, 'full', { x: 5, y: 5 }, { weapon: 'rifle', rifleHits: 2 }); src.items.push(T1);
       const N1 = S.makeItem(src, 'ns', { x: 5.1, y: 5 }, { parent: T1.id, ox: 0.1 }); src.items.push(N1);
       const facT = { id: 'fT', name: 'Med skiver', data: { site: { width: 30, depth: 20 }, items: [], targets: JSON.parse(JSON.stringify(src.items)).map((o) => ({ ...o, layer: 'stage', locked: false })) } };
-      ok(L.targetCount(facT) === 2 && L.targetCount({ data: { items: [] } }) === 0, 'banemalen teller skivene sine');
+      ok(L.targetCount(facT) === 1 && L.targetCount({ data: { items: [] } }) === 0, 'banemalen teller målene sine (NS i eldre banemaler telles ikke)');
       const without = L.facilityInto(S.newStage(), facT), withT = L.facilityInto(S.newStage({ mode: 'pistol' }), facT, { targets: true });
-      ok(!without.items.some((o) => o.type === 'full') && withT.items.filter((o) => o.type === 'full' || o.type === 'ns').length === 2, 'uten skiver: ingen mål; med skiver: målene og NS kommer med');
+      ok(!without.items.some((o) => o.type === 'full') && withT.items.filter((o) => o.type === 'full').length === 1 && !withT.items.some((o) => o.type === 'ns'), 'uten skiver: ingen mål; med skiver: målene kommer med, NS aldri');
       const wT = withT.items.find((o) => o.type === 'full'), wN = withT.items.find((o) => o.type === 'ns');
-      ok(!wT.locked && wT.layer === 'stage' && wN.parent === wT.id && wT.weapon === 'pistol', 'skivene er ulåste, NS-overlegget følger målet, og våpenet tilpasses øvelsestypen', JSON.stringify({ locked: wT.locked, w: wT.weapon }));
+      ok(!wT.locked && wT.layer === 'stage' && !wN && wT.weapon === 'pistol', 'skivene er ulåste, uten NS, og våpenet tilpasses øvelsestypen', JSON.stringify({ locked: wT.locked, w: wT.weapon }));
       const again = L.facilityInto(JSON.parse(JSON.stringify(withT)), facT, { targets: true });
       const fulls = again.items.filter((o) => o.type === 'full'), nss = again.items.filter((o) => o.type === 'ns');
-      ok(fulls.length === 2 && new Set(again.items.map((o) => o.id)).size === again.items.length && new Set(fulls.map((o) => o.label)).size === 2 && nss.every((n) => fulls.some((t) => t.id === n.parent)), 'skiver lagt inn to ganger: nye id-er og navn, overleggene peker riktig', fulls.map((o) => o.label).join(','));
+      ok(fulls.length === 2 && new Set(again.items.map((o) => o.id)).size === again.items.length && new Set(fulls.map((o) => o.label)).size === 2 && !nss.length, 'skiver lagt inn to ganger: nye id-er og navn, ingen NS', fulls.map((o) => o.label).join(','));
+      // AO følger samme valg som skivene; en banemal med bare AO teller også.
+      const aoOnly = { id: 'fA', name: 'Bare AO', data: { site: { width: 30, depth: 20 }, items: [{ id: 'nsFac', type: 'ns', x: 3, y: 3 }], ao: [{ id: 'a1', type: 'ao', points: [{ x: 1, y: 1 }, { x: 5, y: 1 }, { x: 5, y: 5 }], closed: true }] } };
+      ok(L.aoCount(aoOnly) === 1 && L.targetCount(aoOnly) === 0 && L.extrasText(0, 1) === 'operasjonsområdet (AO)' && L.extrasText(2, 1) === 'skivene (2 mål) og operasjonsområdet (AO)', 'valget «ta med» beskriver skiver og AO samlet', L.extrasText(2, 1));
+      const aoNo = L.facilityInto(S.newStage(), aoOnly), aoYes = L.facilityInto(S.newStage(), aoOnly, { targets: true });
+      ok(!aoNo.items.some((o) => o.type === 'ao') && aoYes.items.filter((o) => o.type === 'ao').length === 1 && ![...aoNo.items, ...aoYes.items].some((o) => o.type === 'ns'), 'uten skiver: ingen AO; med skiver: AO kommer med; NS fra banemalen hoppes over');
     }
     await api.archiveFacility(fac.id, true);
     await api.deleteFacility(fac.id);

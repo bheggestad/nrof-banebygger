@@ -13,7 +13,7 @@ import { CONFIG } from './config.js';
 import { $, $$, h, esc, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
-import { openLibrary, facilityInto, saveFacilityFlow, listBanemaler, getBanemal, targetCount } from './ui/library.js';
+import { openLibrary, facilityInto, saveFacilityFlow, listBanemaler, getBanemal, targetCount, aoCount, extrasText } from './ui/library.js';
 import { LAYOUTS, applySite } from './core/site.js';
 import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
@@ -476,15 +476,15 @@ async function newStageFlow(opts = {}) {
   const short = { none: 'Ingen voll', straight: 'Rett', 'L-left': 'L venstre', 'L-right': 'L høyre', U: 'Hestesko' };
   const pick = h('div.layout-pick', { role: 'group', 'aria-label': 'Banetype' });
   const facPick = h('div.layout-pick.fac-pick', { role: 'group', 'aria-label': 'Banemaler' });
-  // Banemal med skiver: velg med eller uten skiver (med er standard).
+  // Banemal med skiver og/eller AO: velg med eller uten (med er standard).
   const withTargets = h('input#nsTargets', { type: 'checkbox', checked: true });
   const targetsRow = h('label.check', {}, withTargets, h('span'));
   const btn = (on, label, html, onclick) => h('button' + (on ? '.on' : ''), { type: 'button', title: label, 'aria-pressed': String(on), html, onclick });
   const renderPick = () => {
     pick.replaceChildren(...choices.map(([v, l, svg]) => btn(!facility && layout === v, l, svg + `<span>${short[v]}</span>`, () => { layout = v; facility = null; renderPick(); })));
-    const nT = targetCount(facility);
-    targetsRow.hidden = !nT;
-    targetsRow.lastChild.textContent = ` Ta med skivene fra banemalen (${nT} mål og NS)`;
+    const nT = targetCount(facility), nA = aoCount(facility);
+    targetsRow.hidden = !(nT + nA);
+    targetsRow.lastChild.textContent = ` Ta med ${extrasText(nT, nA)} fra banemalen`;
     if (!facs) facPick.replaceChildren(h('p.muted.small', { text: 'Henter banemaler …' }));
     else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen banemaler ennå. En banemester lager dem med Fil → «Lagre som banemal».' }));
     else facPick.replaceChildren(...facs.map((f) => btn(facility?.id === f.id, [f.site_name, f.range_name ? 'bane ' + f.range_name : '', f.description].filter(Boolean).join(' · ') || f.name, facilityThumb(f.data) + `<span>${esc(f.name)}</span>`, () => {
@@ -509,7 +509,7 @@ async function newStageFlow(opts = {}) {
     s.meta.title = title.value.trim().slice(0, 120);
     s.mode = mode.value;
     const W = Math.min(500, Math.max(5, +width.value || 30)), D = Math.min(500, Math.max(5, +depth.value || 30));
-    if (facility) facilityInto(s, facility, { targets: withTargets.checked && targetCount(facility) > 0 });
+    if (facility) facilityInto(s, facility, { targets: withTargets.checked });
     else { s.site.layout = layout; }
     s.site.width = W; s.site.depth = D;
     if (!facility) applySite(s);

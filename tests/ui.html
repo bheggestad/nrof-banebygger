@@ -160,8 +160,8 @@ try {
     ok(!!site && !!$('dialog[open] #facRange'), 'Lagre som banemal: skyteanlegg og bane/banenummer');
     if (site) { site.value = 'Testanlegg'; site.dispatchEvent(new Event('input')); const rg = $('dialog[open] #facRange'); rg.value = '7'; rg.dispatchEvent(new Event('input')); }
     ok($('dialog[open] #facName')?.value === 'Testanlegg 7', 'navnet lages av skyteanlegg og bane', $('dialog[open] #facName')?.value);
-    ok($('dialog[open] #facAo')?.checked && $('dialog[open] #facAo').closest('label').textContent.includes('Ta med operasjonsområdet (AO)'), 'lagre som banemal: «Ta med operasjonsområdet (AO)» er avkrysset når stagen har AO', $('dialog[open] #facAo')?.closest('label').textContent);
-    ok($('dialog[open] #facTargets')?.checked && /Ta med skivene \([1-9]\d* mål og NS\)/.test($('dialog[open] #facTargets').closest('label').textContent), 'lagre som banemal: «Ta med skivene» er avkrysset når stagen har skiver', $('dialog[open] #facTargets')?.closest('label').textContent);
+    ok(!$('dialog[open] #facAo'), 'lagre som banemal: ikke eget valg for operasjonsområdet');
+    ok($('dialog[open] #facTargets')?.checked && /Ta med skivene \([1-9]\d* mål\) og operasjonsområdet \(AO\)/.test($('dialog[open] #facTargets').closest('label').textContent) && $('dialog[open] #facTargets').closest('label').textContent.includes('NS tas aldri med'), 'lagre som banemal: ett valg for skiver og AO, avkrysset; NS tas aldri med', $('dialog[open] #facTargets')?.closest('label').textContent);
     site?.closest('form').requestSubmit();
     ok(await wait(() => $('#toast').textContent.includes('banemalbiblioteket')), 'banemalen er lagret', $('#toast').textContent); }
   // En banemal til fra samme stage (som nå bygger på «Testanlegg 7»): standard er ny banemal, ikke erstatt.
@@ -514,7 +514,7 @@ try {
   ok(!!facBtn7, 'banemaler kan hentes i «Ny stage»-dialogen', $('dialog[open] .fac-pick')?.textContent);
   if (facBtn7) click(facBtn7);
   const nsT = await wait(() => $('dialog[open] #nsTargets'));
-  ok(nsT && !nsT.closest('label').hidden && nsT.checked && /Ta med skivene fra banemalen \(\d+ mål og NS\)/.test(nsT.closest('label').textContent), 'banemal med skiver: «Ta med skivene» vises og er avkrysset', nsT?.closest('label').textContent);
+  ok(nsT && !nsT.closest('label').hidden && nsT.checked && /Ta med skivene \(\d+ mål\) og operasjonsområdet \(AO\) fra banemalen/.test(nsT.closest('label').textContent), 'banemal med skiver: «Ta med skivene» vises og er avkrysset', nsT?.closest('label').textContent);
   if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
   ok(await wait(() => (JSON.parse(w.localStorage.getItem('nrof-banebygger-draft-v1') || 'null')?.stage?.items || []).some((o) => o.layer === 'stage' && /^(full|half|third|quarter)$/.test(o.type))), 'ny stage fikk skivene fra banemalen');
   ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));

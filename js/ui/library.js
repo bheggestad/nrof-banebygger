@@ -1,7 +1,7 @@
 // Bibliotek: klubbibliotek, privat bibliotek, banemalbibliotek og arkiv, med historikk.
 // Det finnes bare én type mal: banemal (voller, trekasser og andre faste ting på en bane),
-// knyttet til skyteanlegg og bane/banenummer. En banemal kan også ha med skivene (mål og NS),
-// og når den tas i bruk velger man med eller uten skiver.
+// knyttet til skyteanlegg og bane/banenummer. En banemal kan også ha med målene og operasjonsområdet (AO) – aldri NS –
+// og når den tas i bruk velger man med eller uten skiver (AO følger det samme valget).
 import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, clone, autoLabel } from '../core/stage.js';
@@ -248,8 +248,14 @@ export async function openLibrary(ctx, startTab = 'club') {
 
 export { ulven11B };
 
-/** Antall skiver (mål og NS) som er lagret i banemalen. */
-export const targetCount = (fac) => fac?.data?.targets?.length || 0;
+/** Målene som er lagret i banemalen. NS er aldri med i en banemal (eldre banemaler kan ha dem – de hoppes over). */
+const facTargets = (fac) => (fac?.data?.targets || []).filter((o) => !CATALOG[o.type]?.noShoot);
+/** Antall mål som er lagret i banemalen. */
+export const targetCount = (fac) => facTargets(fac).length;
+/** Har banemalen et operasjonsområde (AO)? */
+export const aoCount = (fac) => fac?.data?.ao?.length || 0;
+/** Tekst for valget «ta med skivene og AO»: f.eks. «skivene (3 mål) og operasjonsområdet (AO)». */
+export const extrasText = (nT, nA) => [nT ? `skivene (${nT} mål)` : '', nA ? 'operasjonsområdet (AO)' : ''].filter(Boolean).join(' og ');
 const skiver = (n) => n + (n === 1 ? ' skive' : ' skiver');
 
 /** Legger banemalen inn i stagen (erstatter eventuelt forrige banemal). opts.targets: ta med skivene. */
@@ -263,11 +269,15 @@ export function facilityInto(s, fac, opts = {}) {
   // Begrensningsskiltene finnes bare én av: kommer de med banemalen, erstatter de stagens egne.
   const singles = new Set((data.items || []).filter((o) => CATALOG[o.type]?.single).map((o) => o.type));
   s.items = s.items.filter((o) => o.layer !== 'facility' && !singles.has(o.type));
-  const items = clone(data.items || []).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
+  const items = clone((data.items || []).filter((o) => !CATALOG[o.type]?.noShoot)).map((o) => ({ ...o, id: o.id && !s.items.some((x) => x.id === o.id) ? o.id : uid(), layer: 'facility', locked: true }));
   s.items.unshift(...items);
-  if (opts.targets && data.targets?.length) addTargets(s, data.targets);
-  // Operasjonsområdet (AO) fra banemalen kommer med som et vanlig objekt som kan endres – men ikke hvis stagen har et AO fra før.
-  if (data.ao?.length && !s.items.some((o) => o.type === 'ao')) addTargets(s, data.ao);
+  // «Med skiver»: målene og operasjonsområdet (AO) kommer med som vanlige objekter som kan endres.
+  // AO legges ikke inn hvis stagen har et AO fra før.
+  if (opts.targets) {
+    const t = facTargets(fac);
+    if (t.length) addTargets(s, t);
+    if (data.ao?.length && !s.items.some((o) => o.type === 'ao')) addTargets(s, data.ao);
+  }
   if (data.site) { s.site.width = data.site.width || s.site.width; s.site.depth = data.site.depth || s.site.depth; }
   s.site.layout = 'none'; // banemalen har sine egne voller
   s.facility = { id: fac.id, name: fac.name, revision: fac.revision || 0 };
@@ -316,10 +326,8 @@ export async function saveFacilityFlow(ctx) {
   // Feltene starter med skyteanlegg og bane fra banemalen stagen bygger på (navnet lages på nytt av dem).
   const cur = existing.find((f) => f.id === s.facility?.id);
   const form = facilityForm(cur ? { site_name: cur.site_name || '', range_name: cur.range_name || '' } : { site_name: s.meta.facility || '', range_name: s.meta.range || '' });
-  const nT = targetItems(s).length;
-  const withTargets = h('input#facTargets', { type: 'checkbox', checked: nT > 0, disabled: !nT });
-  const nA = aoItems(s).length;
-  const withAo = h('input#facAo', { type: 'checkbox', checked: nA > 0, disabled: !nA });
+  const nT = targetItems(s).length, nA = aoItems(s).length;
+  const withTargets = h('input#facTargets', { type: 'checkbox', checked: nT + nA > 0, disabled: !(nT + nA) });
   const target = h('select#facTarget', {}, h('option', { value: '', text: 'Ny banemal (de andre beholdes)' }), ...existing.map((f) => h('option', { value: f.id, text: `Erstatt «${f.name}»` })));
   target.value = '';
   const body = h('form.pad', { onsubmit: async (e) => {
@@ -330,18 +338,17 @@ export async function saveFacilityFlow(ctx) {
     if (old && !(await confirmBox(`Erstatte innholdet i banemalen «${old.name}»? Den gamle versjonen kan ikke hentes tilbake. Stager som allerede bruker den, beholder sin kopi.`, 'Erstatt'))) return;
     if (!old && existing.some((f) => f.name.toLowerCase() === v.name.toLowerCase()) && !(await confirmBox(`Det finnes allerede en banemal som heter «${v.name}». Lagre en ny banemal med samme navn likevel? (Gi den gjerne et annet navn, f.eks. med årstall eller variant.)`, 'Lagre ny'))) return;
     try {
-      const row = await api.saveFacility({ ...(old ? { id: old.id, baseRevision: old.revision } : {}), ...v, data: facilityData(store.stage, withTargets.checked, withAo.checked) });
+      const row = await api.saveFacility({ ...(old ? { id: old.id, baseRevision: old.revision } : {}), ...v, data: facilityData(store.stage, withTargets.checked) });
       markFacility(store, row);
       store.mutate((st) => { if (!st.meta.facility) st.meta.facility = v.site_name; if (!st.meta.range) st.meta.range = v.range_name; });
       m.close();
-      const extra = [withTargets.checked && nT ? skiver(nT) : '', withAo.checked && nA ? 'operasjonsområdet' : ''].filter(Boolean);
+      const extra = withTargets.checked ? [nT ? skiver(nT) : '', nA ? 'operasjonsområdet' : ''].filter(Boolean) : [];
       toast(`Banemalen «${row.name}» er lagret i banemalbiblioteket${extra.length ? ' med ' + extra.join(' og ') : ''}.`);
     } catch (err) { toast(err.message, 'err', 6000); }
   } },
   h('p.muted.small', { text: `Tar med alle voller og trekasser, venstre- og høyrebegrensning, objekter fra banemalen og objekter du har merket (${n} objekt), pluss banens bredde og dybde. Hindringer og annet utstyr tas ikke med.` }),
   form.el,
-  h('label.check', {}, withTargets, ` Ta med skivene (${nT} mål og NS)${nT ? ' – den som bruker banemalen velger med eller uten skiver' : ' – stagen har ingen skiver'}`),
-  h('label.check', {}, withAo, nA ? ' Ta med operasjonsområdet (AO) – kommer med som et vanlig objekt som kan endres i hver stage' : ' Ta med operasjonsområdet (AO) – stagen har ikke noe AO'),
+  h('label.check', {}, withTargets, nT + nA ? ` Ta med ${extrasText(nT, nA)} – den som bruker banemalen velger med eller uten skiver. NS tas aldri med.` : ' Ta med skivene og operasjonsområdet (AO) – stagen har ingen mål eller AO'),
   h('div.field', {}, h('label', { for: 'facTarget', text: 'Lagre som' }), target),
   h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Lagre banemal' })));
   const m = modal('Lagre som banemal', body);
@@ -352,10 +359,10 @@ export async function saveFacilityFlow(ctx) {
 let SEL = new Set();
 const FIXED_TYPES = ['berm', 'holderTrack', 'left', 'right'];
 function factLayer(s) {
-  return s.items.filter((o) => o.layer === 'facility' || FIXED_TYPES.includes(o.type) || SEL.has(o.id));
+  return s.items.filter((o) => (o.layer === 'facility' || FIXED_TYPES.includes(o.type) || SEL.has(o.id)) && !CATALOG[o.type]?.noShoot); // NS er aldri med i en banemal
 }
-const isTarget = (o) => !!(CATALOG[o.type]?.scoring || CATALOG[o.type]?.noShoot);
-/** Skivene i stagen (mål og NS) som ikke allerede er en del av banen. */
+const isTarget = (o) => !!CATALOG[o.type]?.scoring && !CATALOG[o.type]?.noShoot;
+/** Målene i stagen som ikke allerede er en del av banen. NS tas aldri med i en banemal. */
 function targetItems(s) {
   const fac = new Set(factLayer(s).map((o) => o.id));
   return s.items.filter((o) => isTarget(o) && !fac.has(o.id));
@@ -365,13 +372,11 @@ function aoItems(s) {
   const fac = new Set(factLayer(s).map((o) => o.id));
   return s.items.filter((o) => o.type === 'ao' && !fac.has(o.id));
 }
-function facilityData(s, withTargets = false, withAo = false) {
+function facilityData(s, withTargets = false) {
   const d = { site: { width: s.site.width, depth: s.site.depth }, items: clone(factLayer(s)).map(({ gen, ...o }) => ({ ...o, layer: 'facility', locked: true })) };
   if (withTargets) {
     const t = targetItems(s);
     if (t.length) d.targets = clone(t).map(({ gen, ...o }) => ({ ...o, layer: 'stage', locked: false }));
-  }
-  if (withAo) {
     const a = aoItems(s);
     if (a.length) d.ao = clone(a).map(({ gen, ...o }) => ({ ...o, layer: 'stage', locked: false }));
   }
