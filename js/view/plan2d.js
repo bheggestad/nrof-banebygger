@@ -363,13 +363,15 @@ export class Plan2D {
     return out;
   }
 
+  /** Forflytning: sirklene A og B med pil. Størrelsen kan settes per objekt (symSize, 1 = vanlig). */
   #arrowSvg(o, color) {
-    const pts = o.points, b = pts[pts.length - 1], a = pts[pts.length - 2], A = pts[0];
-    const ang = Math.atan2(b.y - a.y, b.x - a.x), k = this.iconSize() * 0.3;
+    const pts = o.points, end = pts[pts.length - 1], a = pts[pts.length - 2], A = pts[0], z = o.symSize || 1;
+    const ang = Math.atan2(end.y - a.y, end.x - a.x), k = this.iconSize() * 0.22 * z;
+    const r = this.iconSize() * 0.2 * z, fs = r * 1.2, sw = this.px(1.5) * Math.max(1, Math.sqrt(z));
+    const b = { x: end.x - Math.cos(ang) * r, y: end.y - Math.sin(ang) * r }; // pilspissen treffer kanten av sirkelen
     const p1 = { x: b.x - Math.cos(ang - 0.45) * k, y: b.y - Math.sin(ang - 0.45) * k }, p2 = { x: b.x - Math.cos(ang + 0.45) * k, y: b.y - Math.sin(ang + 0.45) * k };
-    const r = this.iconSize() * 0.2, fs = r * 1.2, sw = this.px(1.5);
     const circ = (p, t) => `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${color}" stroke-width="${sw}"/><text x="${p.x}" y="${p.y + fs * 0.36}" font-size="${fs}" text-anchor="middle" font-weight="700" fill="#244a70">${t}</text>`;
-    return `<path d="M${p1.x} ${p1.y}L${b.x} ${b.y}L${p2.x} ${p2.y}" fill="none" stroke="${color}" stroke-width="${sw * 2}"/>` + circ(A, 'A') + circ(b, 'B');
+    return `<path d="M${p1.x} ${p1.y}L${b.x} ${b.y}L${p2.x} ${p2.y}" fill="none" stroke="${color}" stroke-width="${sw * 2}"/>` + circ(A, 'A') + circ(end, 'B');
   }
 
   #objectSvg(s, o, selected) {
@@ -476,6 +478,10 @@ export class Plan2D {
   #iconBoxes(s, items) {
     const size = this.iconSize(), r = size * 0.42, out = [];
     for (const o of items) {
+      if (o.type === 'transport') { // sirklene A og B
+        const R = size * 0.2 * (o.symSize || 1);
+        for (const q of [o.points[0], o.points[o.points.length - 1]]) out.push([q.x - R, q.y - R, q.x + R, q.y + R, o.id]);
+      }
       if (o.points || o.type === 'text') continue;
       const { w, d } = dims(o), barr = o.type === 'barricade';
       if (!barr && !this.#showsIcon(o, w, d)) continue;

@@ -877,6 +877,17 @@ try {
     ok(![...pf.querySelectorAll('.points input')].length, 'linjer: hjørnepunktene vises ikke med X/Y');
     if (fSel) { fSel.value = 'black'; fSel.dispatchEvent(new Event('change')); }
     ok(store.item(fence.id).fenceColor === 'black', 'fargen kan byttes til sort');
+    { // Forflytning A–B: størrelsen på sirklene kan endres, lagres og begrenses
+      const tr = S.makeItem(store.stage, 'transport', { x: 0, y: 0 }, { points: [{ x: 5, y: 20 }, { x: 12, y: 20 }] });
+      store.mutate((st) => st.items.push(tr)); store.select([tr.id]); plan.render();
+      const rad = () => +plan.svg.querySelector(`[data-id="${tr.id}"] circle`).getAttribute('r'), r0 = rad();
+      const pt = document.createElement('div'); document.body.append(pt); renderProps(pt, store, editor);
+      const sl = pt.querySelector('input[type=range][aria-label^="Størrelse på sirklene"]');
+      if (sl) { sl.value = '250'; sl.dispatchEvent(new Event('input')); } plan.render();
+      ok(!!sl && near(rad() / r0, 2.5, .01) && store.item(tr.id).symSize === 2.5, 'forflytning A–B: sirklene kan gjøres større', `${r0} → ${rad()}`);
+      const N = (k) => S.normalizeItem({ ...store.item(tr.id), symSize: k }).symSize;
+      ok(N(2.5) === 2.5 && N(99) === 4 && N(undefined) === undefined && N(1) === undefined, 'størrelsen på sirklene lagres og begrenses');
+      store.mutate((st) => { st.items = st.items.filter((x) => x.id !== tr.id); }); store.select([fence.id]); pt.remove(); }
     if (view3d?.ready) {
       view3d.sync();
       const THREE = await import('three');

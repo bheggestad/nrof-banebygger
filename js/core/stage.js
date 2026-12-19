@@ -490,7 +490,11 @@ export function normalizeItem(r) {
       o.tapeColor = r.tapeColor === 'yellow' ? 'yellow' : 'red';
       if (['pole', 'none'].includes(r.posts)) o.posts = r.posts; // standard: kjegler
     }
-    if (r.type === 'transport' && r.carried) o.carried = str(r.carried, 80);
+    if (r.type === 'transport') {
+      if (r.carried) o.carried = str(r.carried, 80);
+      const k = num(r.symSize, 0.5, 4, 1); // visningsstørrelsen på sirklene A og B og pilen i 2D
+      if (k !== 1) o.symSize = k;
+    }
     if (c.fence) o.fenceColor = r.fenceColor === 'black' ? 'black' : 'orange';
     if (c.supports) {
       if (r.trench != null) o.trench = num(r.trench, 0, 10, 0);

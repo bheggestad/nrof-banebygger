@@ -181,6 +181,7 @@ export function renderProps(host, store, editor) {
     if (o.type === 'transport') {
       const opts = [['', 'Ingen kobling'], ...store.stage.items.filter((x) => ['ammo', 'sandbag', 'task', 'm72', 'propRifle', 'propPistol', 'drone', 'handGrenade', 'magPistol', 'magRifle'].includes(x.type)).map((x) => [x.id, x.label || CATALOG[x.type].name])];
       host.append(field('Gjenstand som flyttes fra A til B', select(opts, o.carried || '', (v) => upd((x) => (v ? (x.carried = v) : delete x.carried)))));
+      host.append(symSizeField(o, upd));
     }
     if (c.supports) host.append(trackBox(o, c, upd));
     if (c.solid || o.type === 'tape' || c.resizable) host.append(dimsBox(o, c, upd));
@@ -270,6 +271,18 @@ function poseBox(o, c, store, upd) {
   const rid = ri.id = 'f' + Math.random().toString(36).slice(2, 8);
   box.append(h('div.field', {}, h('label', { for: rid, text: 'Rotasjon (°)' }), h('div.rotrow', {}, ri, rs)));
   return box;
+}
+
+/** Visningsstørrelsen på sirklene A og B (forflytning) i 2D, i prosent av vanlig størrelse. */
+function symSizeField(o, upd) {
+  const set = (x, pct) => { const k = Math.min(4, Math.max(.5, pct / 100)); if (k === 1) delete x.symSize; else x.symSize = k; };
+  const now = String(Math.round((o.symSize || 1) * 100));
+  const ni = num(now, { min: 50, max: 400, step: 10, onchange: (v) => { const p = Math.min(400, Math.max(50, v ?? 100)); ni.value = rs.value = String(p); upd((x) => set(x, p)); } });
+  const rs = h('input', { type: 'range', min: '50', max: '400', step: '10', 'aria-label': 'Størrelse på sirklene (glidebryter)' });
+  rs.value = now;
+  rs.addEventListener('input', () => { ni.value = rs.value; upd((x) => set(x, +rs.value), 'symSize'); });
+  ni.id = 'f' + Math.random().toString(36).slice(2, 8);
+  return h('div.field', {}, h('label', { for: ni.id, text: 'Størrelse på sirklene A og B (%)' }), h('div.rotrow', {}, ni, rs), h('small.hint', { text: 'Gjelder skissen og utskriften. 100 % er vanlig størrelse.' }));
 }
 
 /** Høyde over bakken (underkant). Tomt = automatisk. Står under «Fysiske mål». */
