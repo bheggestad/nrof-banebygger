@@ -475,35 +475,38 @@ function netMaterial() {
 }
 
 /**
- * Skytebukk i furu: A-bukk i hver ende (bena spriker forover/bakover), topplanke med forkant (skjørt),
- * hylle i halv høyde og to brede bord nederst på forsiden. Tverrlekt mellom de bakre bena.
+ * Grønnmalt skytebukk som på Ulven: A-bukk i hver ende (bena spriker forover/bakover), topplanke med høy
+ * forkant, hylle i halv høyde og to brede bord derfra og ned til bakken. Tverrlekt mellom de bakre bena.
  */
 function bench(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group();
-  const pine = timber('#dcc18c'), pineLeg = timber('#d0b27b'), board = timber('#e2c996');
+  const painted = (c) => mat(c, { map: photo('betong.webp', { repeat: [.6, .6] }), roughness: .6 }); // dekkende maling, litt slitt
+  const top3 = painted('#2b6a52'), leg = painted('#235843'), board = painted('#27634c');
   const top = .035, legW = .045, legD = .07, lx = w / 2 - .07, hTop = h - top;
   const foot = Math.max(.08, d / 2 - legD / 2), head = .03;
   const zf = (y) => foot + (head - foot) * (y / hTop); // senterlinjen i forbena ved høyde y (bakbena speilvendt)
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(beam([sx * lx, 0, sz * foot], [sx * lx, hTop, sz * head], legW, legD, null, pineLeg));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(beam([sx * lx, 0, sz * foot], [sx * lx, hTop, sz * head], legW, legD, null, leg));
   // Topplanke og skjørt rett under forkanten.
-  g.add(box(w + .06, top, .15, null, 0, hTop, 0, pine));
-  g.add(box(w - .02, .12, .022, null, 0, hTop - .122, .075 - .016, board));
+  g.add(box(w + .06, top, .15, null, 0, hTop, 0, top3));
+  const apron = Math.max(.08, h * .2);
+  g.add(box(w - .02, apron, .022, null, 0, hTop - apron - .002, .075 - .016, board));
   // Hylle i halv høyde, båret av en tverrlekt i hver A-bukk (utenpå bena).
-  const ys = h * .55, zs = zf(ys) + legD / 2;
+  const ys = h * .5, zs = zf(ys) + legD / 2;
   g.add(box(w + .02, .025, .15, null, 0, ys, zs + .045, board));
   for (const sx of [-1, 1]) {
     const yb = ys - .047, zb = zf(yb) + legD / 2;
-    g.add(box(.035, .045, 2 * zb + .1, null, sx * (lx + legW / 2 + .0195), yb, .05, pineLeg));
+    g.add(box(.035, .045, 2 * zb + .1, null, sx * (lx + legW / 2 + .0195), yb, .05, leg));
   }
   // To brede bord nederst på forsiden, lagt på skrå langs forbena.
   const off = legD / 2 + .011 + .002;
-  for (const [y0, y1] of [[.03, .19], [.2, Math.min(.36, ys - .07)]]) {
+  const yTop = ys - .012, yMid = (.04 + yTop) / 2;
+  for (const [y0, y1] of [[.04, yMid - .003], [yMid + .003, yTop]]) {
     if (y1 - y0 < .05) continue;
     g.add(beam([0, y0, zf(y0) + off], [0, y1, zf(y1) + off], w - .02, .022, null, board));
   }
   // Tverrlekt mellom bakbena.
-  g.add(box(2 * lx + .01, .07, .03, null, 0, .12, -zf(.155), pineLeg));
+  g.add(box(2 * lx + .01, .07, .03, null, 0, .12, -zf(.155), leg));
   return g;
 }
 function furniture(o, chair) {

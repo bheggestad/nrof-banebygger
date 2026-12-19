@@ -500,7 +500,7 @@ export class Plan2D {
       // Ledig plass: under (standard), over, til høyre, til venstre, eller litt lenger ned/opp.
       if (lbl && !o.parent && !o.labelDx && !o.labelDy) {
         const half = showIcon ? size * 0.5 * this.#iconK(o) : Math.max(w, d) / 2;
-        const cands = [at, { x: ps.x, y: ps.y - half - fs * 0.3 }, { x: ps.x + half + tw / 2 + fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x - half - tw / 2 - fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x, y: at.y + fs * 1.05 }, { x: ps.x, y: ps.y - half - fs * 1.35 }];
+        const cands = [at, { x: ps.x, y: ps.y - half - fs * 0.3 }, { x: ps.x + half + tw / 2 + fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x - half - tw / 2 - fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x, y: at.y + fs * 1.4 }, { x: ps.x, y: ps.y - half - fs * 1.7 }];
         let best = at, bestCost = Infinity;
         for (const [i, q] of cands.entries()) {
           const b = box(q), cost = hit(b, lbl.placed) * 4 + hit(b, lbl.obstacles, o.id) + i * 1e-9;
