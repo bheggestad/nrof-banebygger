@@ -234,7 +234,14 @@ export class Plan2D {
   /** Tegnes objektet som symbol i 2D? Begrensningsskiltene vises alltid som (større) symbol, uten fotavtrykk. */
   #showsIcon(o, w, d) { const c = CATALOG[o.type]; return !!c.signOnly || this.#iconZoom(o, w, d) || (!c.panel && !c.topView && Math.max(w, d) < this.iconSize() * 1.5); }
   /** Begrensningsskiltene: 1,4 × vanlig symbol, men aldri mindre enn skiltplatens ekte bredde (platen er 36 av 100 enheter i symbolet). */
-  #iconK(o) { return CATALOG[o.type]?.signOnly ? Math.max(1.4, (dims(o).w / 36) / (this.iconSize() / 100)) : 1; }
+  #iconK(o) {
+    if (CATALOG[o.type]?.signOnly) return Math.max(1.4, (dims(o).w / 36) / (this.iconSize() / 100));
+    // Skytebukken tegnes litt mindre enn andre symboler, men ikke smalere enn den er (symbolet er 84 av 100 enheter bredt).
+    if (o.type === 'bench') return Math.min(1, Math.max(.75, dims(o).w / (this.iconSize() * .84)));
+    return 1;
+  }
+  /** Barrikadesymbolet (78 × 83 enheter): 1,3 × bredden over støttebeina, men aldri mindre enn 1,3 × et vanlig symbol. */
+  #barrK(o) { return 1.3 * Math.max((dims(o).w * .8 + .07) / 78, this.iconSize() * .9 / 100); }
   #iconZoom(o, w, d) { return o.type === 'mickey' && Math.max(w, d) < this.iconSize() * 2.4; }
 
   #coneTop(w) {
@@ -383,8 +390,8 @@ export class Plan2D {
       // Våpen som ligger på siden: sett ovenfra er det sideprofilen, tegnet i riktig størrelse (også såret soldat ovenfra).
       const [x0, y0, x1, y1] = sil;
       body += `<g transform="scale(${w / (x1 - x0)} ${d / (y1 - y0)}) translate(${-(x0 + x1) / 2} ${-(y0 + y1) / 2})">${iconOf(o)}</g>`;
-    } else if (!c.noFootprint && !c.signOnly) {
-      // Frittstående paneler: hele flaten ut til støttebeina (0,4 m) tegnes, så barrikader og vegger synes også på utskriften.
+    } else if (!c.noFootprint && !c.signOnly && o.type !== 'barricade') { // barrikaden er bare symbolet, uten flate bak
+      // Frittstående paneler: hele flaten ut til støttebeina (0,4 m) tegnes, så veggene synes også på utskriften.
       const fd0 = feetDepth(o);
       if (fd0) body += `<rect class="base" x="${-w / 2}" y="${-fd0 / 2}" width="${w}" height="${fd0}" fill="${fillOf(o)}" fill-opacity=".22" stroke="#2b3a36" stroke-width="${p}" stroke-dasharray="${this.px(4)} ${this.px(2.5)}"/>` + this.#feetSvg(w, fd0);
       // Tynne plater (kryssfiner 20 mm) tegnes minst 4 px tykke, så de alltid synes.
@@ -413,9 +420,8 @@ export class Plan2D {
       out += `<g transform="translate(${ps.x + off.x} ${ps.y + off.y})${turn ? ` rotate(${turn})` : ''} scale(${k})" class="icon">${iconOf(o)}</g>`;
       if (o.stack > 1) out += `<text x="${ps.x + size * 0.45}" y="${ps.y - size * 0.3}" font-size="${size * 0.28}" font-weight="700" fill="#173e3e">×${o.stack}</text>`;
     } else if (c.panel && o.type === 'barricade') {
-      // Barrikadesymbol med de markerte åpningene i rødt (samme som i 3D). Det går ut til støttebeina
-      // (profilen er 78 enheter bred) og snur med barrikaden, men blir aldri mindre enn et vanlig symbol.
-      const k = Math.max((w * .8 + .07) / 78, size * 0.9 / 100);
+      // Barrikadesymbol med de markerte åpningene i rødt (samme som i 3D). Det snur med barrikaden.
+      const k = this.#barrK(o);
       out += `<g transform="translate(${ps.x} ${ps.y}) rotate(${normAngle(ps.rot || 0)}) scale(${ps.mirror ? -k : k} ${k}) translate(-1 0)" class="icon">${barricadeIcon(o.openings)}</g>`;
     } else if (c.panel && panelOpenings(o).length) {
       // Vegg med vindu/dør (og alpingjerde med luke): veggen sett forfra, med åpningene der de sitter (som barrikaden).
@@ -471,9 +477,9 @@ export class Plan2D {
     const size = this.iconSize(), r = size * 0.42, out = [];
     for (const o of items) {
       if (o.points || o.type === 'text') continue;
-      const { w, d } = dims(o);
-      if (!this.#showsIcon(o, w, d)) continue;
-      const p = pose(s, o), rr = r * this.#iconK(o);
+      const { w, d } = dims(o), barr = o.type === 'barricade';
+      if (!barr && !this.#showsIcon(o, w, d)) continue;
+      const p = pose(s, o), rr = barr ? this.#barrK(o) * 41.5 : r * this.#iconK(o);
       out.push([p.x - rr, p.y - rr, p.x + rr, p.y + rr, o.id]);
     }
     return out;
@@ -495,11 +501,12 @@ export class Plan2D {
     } else {
       const ps = pose(s, o), { w, d } = dims(o);
       const showIcon = this.#showsIcon(o, w, d);
-      const below = showIcon ? size * 0.55 * this.#iconK(o) + fs : Math.max(w, d) / 2 + fs;
+      const flat = o.type === 'barricade' ? this.#barrK(o) * 41.5 : Math.max(w, d) / 2; // halve størrelsen uten vanlig symbol
+      const below = showIcon ? size * 0.55 * this.#iconK(o) + fs : flat + fs;
       at = o.parent ? { x: ps.x + size * 0.32, y: ps.y + size * 0.32 + size * 0.45 + fs } : { x: ps.x, y: ps.y + below };
       // Ledig plass: under (standard), over, til høyre, til venstre, eller litt lenger ned/opp.
       if (lbl && !o.parent && !o.labelDx && !o.labelDy) {
-        const half = showIcon ? size * 0.5 * this.#iconK(o) : Math.max(w, d) / 2;
+        const half = showIcon ? size * 0.5 * this.#iconK(o) : flat;
         const cands = [at, { x: ps.x, y: ps.y - half - fs * 0.3 }, { x: ps.x + half + tw / 2 + fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x - half - tw / 2 - fs * 0.2, y: ps.y + fs * 0.3 }, { x: ps.x, y: at.y + fs * 1.4 }, { x: ps.x, y: ps.y - half - fs * 1.7 }];
         let best = at, bestCost = Infinity;
         for (const [i, q] of cands.entries()) {
