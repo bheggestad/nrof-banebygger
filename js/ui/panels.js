@@ -758,7 +758,7 @@ export function renderStagePanel(host, store, ctx) {
   ctx?.fillPeople?.(people);
   const sbl = (k, max, ph) => { const i = text(s.meta[k], (v) => upd((st) => (st.meta[k] = v.slice(0, max)), k), { max, placeholder: ph }); i.setAttribute('list', 'sblList'); return i; };
   meta.append(people, h('div.row', {}, field('Skytebaneleder (SBL)', sbl('rso', 80, 'Velg eller skriv navn')), field('Assisterende SBL', sbl('rsoAss', 120, 'Flere skilles med komma'))),
-    h('small.hint', { text: 'Skrives på briefen og skåringsskjemaet. Står feltene tomme, tas de ikke med.' }));
+    h('small.hint', { text: 'Skrives på briefen og skåringsskjemaet. Den som tegner en ny stage, står som SBL til du skriver noe annet. Tomme felt tas ikke med.' }));
   const modeSel = select([['rifle', 'Rifle'], ['pistol', 'Pistol'], ['combined', 'Kombinert']], s.mode, (v) => upd((st) => setMode(st, v)));
   meta.append(field('Øvelsestype', modeSel));
   host.append(meta);

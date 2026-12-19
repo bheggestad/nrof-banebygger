@@ -64,6 +64,9 @@ async function warmCache() {
   window.dispatchEvent(new Event('nrof-offline-ready'));
 }
 
+/** Ny, tom stage. Den som tegner, er skytebaneleder til noe annet skrives under Stage / brief. */
+function freshStage() { const s = newStage(); s.meta.rso = (api.user?.full_name || '').slice(0, 80); return s; }
+
 let started = false;
 function route() {
   const gate = $('#gate');
@@ -121,8 +124,8 @@ function startEditor() {
   if (new URLSearchParams(location.search).has('demo')) loadDemo(false);
   else if (draft) {
     try { store.load(normalizeStage(draft.stage), draft.doc); store.dirty = !!draft.dirty; toast(draft.dirty ? 'Ulagrede endringer fra forrige gang er gjenopprettet.' : 'Fortsetter der du slapp.'); }
-    catch { store.load(newStage()); }
-  } else store.load(newStage());
+    catch { store.load(freshStage()); }
+  } else store.load(freshStage());
   setView(viewMode);
   setRightTab('props');
   loadMatches().then(() => { if (store.doc?.match_id) withMatchFlag(store.doc); updateTitle(); });
@@ -514,7 +517,7 @@ async function newStageFlow(opts = {}) {
   })();
   const body = h('form.pad.new-stage', { onsubmit: (e) => {
     e.preventDefault();
-    const s = newStage();
+    const s = freshStage();
     s.meta.title = title.value.trim().slice(0, 120);
     s.mode = mode.value;
     const W = Math.min(500, Math.max(5, +width.value || 30)), D = Math.min(500, Math.max(5, +depth.value || 30));
@@ -689,7 +692,9 @@ function pendingDeepLink() {
 }
 async function viewLinked(stage, title) {
   const { openStageViewer } = await import('./ui/stageview.js');
-  openStageViewer(normalizeStage(stage), { title });
+  const s = normalizeStage(stage);
+  s.meta.rso = s.meta.rsoAss = ''; // navnene på skytebanelederne står bare på papiret, ikke i QR-visningen
+  openStageViewer(s, { title });
 }
 /** Innlogget: stagen fra biblioteket (det man har tilgang til), ellers som stevnestage fra og med stevnedagen. */
 async function openDeepLink() {

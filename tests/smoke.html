@@ -1124,11 +1124,12 @@ try {
     const tomorrow = new Date(Date.now() + 86400e3).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
     const mToday = await api.saveMatch({ name: 'QR i dag', match_date: today, stages: [], competitors: [], organizers: [] });
     const mLater = await api.saveMatch({ name: 'QR i morgen', match_date: tomorrow, stages: [], competitors: [], organizers: [] });
-    const named = (t) => { const s = S.newStage(); s.meta.title = t; return s; };
+    const named = (t) => { const s = S.newStage(); s.meta.title = t; s.meta.rso = 'Kari'; s.meta.rsoAss = 'Per'; return s; };
     const sToday = await api.saveStage({ stage: named('QR-stage'), matchId: mToday.id });
     const sLater = await api.saveStage({ stage: named('QR senere'), matchId: mLater.id });
     const sLib = await api.saveStage({ stage: named('Bibliotek') });
     const q1 = await api.stageByQr(sToday.id);
+    ok(!/Kari|Per/.test(JSON.stringify(q1.data.meta)) && (await api.getStage(sToday.id)).data.meta.rso === 'Kari', 'QR: navnene på skytebanelederne sendes ikke med');
     ok(q1?.title === 'QR-stage' && !!q1.data && !(await api.stageByQr(sLater.id)) && !(await api.stageByQr(sLib.id)), 'QR: stevnestage vises fra og med stevnedagen – ikke før, og ikke stager utenfor stevner');
   }
 

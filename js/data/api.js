@@ -404,7 +404,7 @@ class LocalApi {
     const db = this.#db(), r = this.#table(db, 'stages').find((s) => s.id === id && !s.archived);
     const m = r?.match_id && this.#table(db, 'matches').find((x) => x.id === r.match_id);
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
-    return m?.match_date && m.match_date <= today ? { title: r.title, data: r.data } : null;
+    return m?.match_date && m.match_date <= today ? { title: r.title, data: { ...r.data, meta: { ...r.data.meta, rso: undefined, rsoAss: undefined } } } : null;
   }
   async backup() { return { app: CONFIG.appName || 'Ulveklubbens banebygger', format: 'nrof-backup-1', created_at: new Date().toISOString(), tables: this.#db() }; }
   /** Samme regler som restore_backup i databasen (schema.sql). */

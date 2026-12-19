@@ -609,6 +609,9 @@ try {
   if (nsTitle) { nsTitle.value = 'Hemmelig stage'; nsTitle.closest('form').requestSubmit(); }
   ok(await wait(() => (JSON.parse(w.localStorage.getItem('nrof-banebygger-draft-v1') || 'null')?.stage?.items || []).some((o) => o.layer === 'stage' && /^(full|half|third|quarter)$/.test(o.type))), 'ny stage fikk skivene fra banemalen');
   ok(await wait(() => $('#side .match-link') && [...$$('.plan2d [data-id]')].length > 0 && $('#side').textContent.includes('Testanlegg 7')), 'ny stage bygger på den valgte banemalen', $('#side').textContent.slice(0, 200));
+  ok(st0.stage.meta.rso === 'Lokal bruker' && $('#side input[list="sblList"]')?.value === 'Lokal bruker', 'den som tegner en ny stage, står som skytebaneleder', st0.stage.meta.rso);
+  type($('#side input[list="sblList"]'), 'Kari Annen'); await sleep(80);
+  ok(st0.stage.meta.rso === 'Kari Annen', 'skytebaneleder kan overstyres under Stage / brief', st0.stage.meta.rso);
   ok($('#side .fac-note')?.textContent.includes('Bygger på banemalen Testanlegg 7') && !btnText($('#side .lane'), 'Ingen voll'), 'Bane-boksen viser banemalen i stedet for banetypene (11B)', $('#side .lane')?.textContent.slice(0, 120));
   { const L = st0.stage.items.filter((o) => o.type === 'left');
     ok(L.length === 1 && L[0].layer === 'facility' && L[0].locked, 'venstrebegrensningen følger med banemalen (fast og låst)', JSON.stringify(L.map((o) => [o.layer, o.locked])));
