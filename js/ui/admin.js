@@ -4,6 +4,7 @@
 import { h, modal, toast, confirmBox, dateFmt, download } from './dom.js';
 import { PERMS, ROLES, INVITE_ROLES, effectivePerms, can } from '../data/perms.js';
 import { branchSelect, BRANCHES } from '../core/branches.js';
+import { startRestore, backupName } from './restore.js';
 
 export async function openAdmin(api) {
   const admin = can(api.user, 'manage_users');
@@ -136,7 +137,7 @@ function backupBox(api) {
     try {
       const data = await api.backup();
       const n = Object.fromEntries(Object.entries(data.tables).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
-      download(`banebygger-sikkerhetskopi-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data));
+      download(backupName(), JSON.stringify(data));
       toast(`Sikkerhetskopien er lastet ned: ${n.stages || 0} stager, ${n.facilities || 0} banemaler, ${n.matches || 0} stevner.`, 'ok', 6000);
     } catch (e) { toast(e.message, 'err', 8000); }
     finally { btn.disabled = false; btn.textContent = '⬇ Last ned sikkerhetskopi'; }
@@ -144,5 +145,5 @@ function backupBox(api) {
   return h('fieldset.box.backup', {}, h('legend', { text: 'Sikkerhetskopi' }),
     h('p.small', { text: 'Laster ned alle stager med historikk, banemaler, stevner med resultater og medlemslisten i én fil (JSON). Gjør det jevnlig, f.eks. etter hvert stevne.' }),
     h('p.muted.small', { text: 'Fila inneholder navn og e-postadresser: ta vare på den et trygt sted, og ikke del den. Private stager og private stevner som andre eier, kommer ikke med – dem ser ikke administrator heller.' }),
-    h('div.actions', {}, btn));
+    h('div.actions', {}, btn, h('button', { type: 'button', text: '⬆ Gjenopprett fra sikkerhetskopi …', title: 'Velg en fil. Du får se hva som mangler, og velger selv hva som skal legges inn.', onclick: () => startRestore(api) })));
 }

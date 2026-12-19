@@ -1,0 +1,40 @@
+# Gratisversjonen av Supabase settes på pause når databasen ikke er brukt på omtrent en uke.
+# Dette gjør ett ufarlig oppslag tre ganger i uka (leser ingenting og endrer ingenting).
+# Feiler det, er databasen trolig på pause: åpne prosjektet på supabase.com og trykk «Restore project».
+name: Hold databasen våken
+
+on:
+  schedule:
+    - cron: '17 5 * * 1,3,5' # mandag, onsdag og fredag
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/hold-databasen-vaken.yml']
+
+permissions:
+  contents: read
+  actions: write # bare for å fornye denne tidsplanen (siste steg)
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Slå opp i databasen
+        run: |
+          # Adressen og den offentlige nøkkelen står i appens js/config.js (de er laget for å ligge åpent).
+          url=$(sed -n "s/.*supabaseUrl: '\([^']*\)'.*/\1/p" js/config.js)
+          key=$(sed -n "s/.*supabaseAnonKey: '\([^']*\)'.*/\1/p" js/config.js)
+          test -n "$url" && test -n "$key"
+          # En stage-id som ikke finnes: databasen slår opp og svarer «null».
+          svar=$(curl -sS --fail-with-body --retry 4 --retry-delay 20 --retry-all-errors --max-time 60 \
+            -X POST "$url/rest/v1/rpc/stage_by_qr" -H "apikey: $key" -H 'Content-Type: application/json' \
+            -d '{"p_id":"00000000-0000-0000-0000-000000000000"}')
+          echo "Svar fra databasen: $svar"
+          test "$svar" = "null"
+      - name: Forny tidsplanen (GitHub slår den ellers av etter 60 dager uten endringer i repoet)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/hold-databasen-vaken.yml/enable"

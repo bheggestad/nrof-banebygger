@@ -3,6 +3,7 @@ import { CONFIG } from '../config.js';
 import { totals } from '../core/stage.js';
 import { effectivePerms } from './perms.js';
 import { canSeeStage } from '../core/matchaccess.js';
+import { sameData } from '../core/restore.js';
 
 export function summaryOf(stage, thumb = null) {
   const t = totals(stage);
@@ -21,6 +22,8 @@ export function summaryOf(stage, thumb = null) {
 const visibilityOf = (v, matchId) => (v === 'private' && !matchId ? 'private' : 'club');
 
 class Conflict extends Error { constructor(m) { super(m); this.code = 'CONFLICT'; } }
+/** Noen andre har ført et annet resultat for samme skytter og øvelse. current = det som ligger på serveren. */
+class EntryConflict extends Error { constructor(current) { super('Skytteren har allerede et resultat på øvelsen.'); this.code = 'ENTRY_CONFLICT'; this.current = current; } }
 
 // Lager på enheten, så stevner (og innloggingen) kan åpnes uten nett når de har vært åpnet med nett før.
 const CACHE = 'nrof-cache-v1:', USER_CACHE = 'nrof-user-v1', KEEP_MATCHES = 6;
@@ -232,7 +235,28 @@ class SupabaseApi {
     cacheSet('entries:' + matchId, data);
     return data;
   }
-  async saveEntry(e) {
+  /**
+   * Lagrer et resultat. base = det vi tror ligger på serveren: null (ingenting) eller updated_at for det vi endrer.
+   * Har noen andre ført noe annet i mellomtiden, kastes EntryConflict. Uten base overskrives det som måtte ligge der.
+   */
+  async saveEntry(e, base) {
+    if (base !== undefined) {
+      const key = (q) => q.eq('match_id', e.match_id).eq('competitor_id', e.competitor_id).eq('stage_id', e.stage_id);
+      const tbl = () => this.sb.from('match_entries');
+      if (base) {
+        const { data, error } = await key(tbl().update({ data: e.data })).eq('updated_at', base).select();
+        if (error) throw friendly(error);
+        if (data.length) return data[0];
+      }
+      const { data, error } = await tbl().insert({ match_id: e.match_id, competitor_id: e.competitor_id, stage_id: e.stage_id, data: e.data }).select().single();
+      if (!error) return data;
+      if (error.code !== '23505') throw friendly(error); // 23505: det finnes alt et resultat
+      const cur = await key(tbl().select('*')).maybeSingle();
+      if (cur.error) throw friendly(cur.error);
+      if (!cur.data) throw new Error('Resultatet ble ikke lagret. Prøv igjen.');
+      if (sameData(cur.data.data, e.data)) return cur.data; // samme resultat, f.eks. når svaret forrige gang ble borte
+      throw new EntryConflict(cur.data);
+    }
     const { data, error } = await this.sb.from('match_entries').upsert({ match_id: e.match_id, competitor_id: e.competitor_id, stage_id: e.stage_id, data: e.data, entered_by: this.user.id }, { onConflict: 'match_id,competitor_id,stage_id' }).select().single();
     if (error) throw friendly(error); return data;
   }
@@ -243,6 +267,14 @@ class SupabaseApi {
     const { data, error } = await this.sb.rpc('stage_by_qr', { p_id: id });
     if (error) throw friendly(error);
     return data || null;
+  }
+
+  /** Legger inn deler av en sikkerhetskopi (core/restore.js). Krever supabase/oppdatering-2026-12-gjenoppretting.sql. */
+  async restore(part) {
+    const { data, error } = await this.sb.rpc('restore_backup', { p: part });
+    if (error && /Could not find the function|schema cache/i.test(error.message || '')) throw new Error('Databasen mangler oppdateringen for gjenoppretting. Kjør supabase/oppdatering-2026-12-gjenoppretting.sql i Supabase (SQL Editor) én gang.');
+    if (error) throw friendly(error);
+    return data;
   }
 
   // --- Sikkerhetskopi (administrator): alle tabellene administrator kan se, hentet 1000 rader om gangen ---
@@ -356,11 +388,14 @@ class LocalApi {
     return out;
   }
   async entries(matchId) { return this.#table(this.#db(), 'entries').filter((e) => e.match_id === matchId); }
-  async saveEntry(e) {
+  async saveEntry(e, base) {
     const db = this.#db(), rows = this.#table(db, 'entries');
     let out = rows.find((r) => r.match_id === e.match_id && r.competitor_id === e.competitor_id && r.stage_id === e.stage_id);
-    if (!out) { out = { id: this.#id(), ...e }; rows.push(out); } else out.data = e.data;
-    out.updated_at = new Date().toISOString();
+    if (out && base !== undefined && out.updated_at !== base) { if (sameData(out.data, e.data)) return out; throw new EntryConflict(out); }
+    let now = new Date().toISOString();
+    if (out && out.updated_at >= now) now = new Date(Date.parse(out.updated_at) + 1).toISOString(); // nytt tidsstempel for hver lagring
+    if (!out) { out = { id: this.#id(), match_id: e.match_id, competitor_id: e.competitor_id, stage_id: e.stage_id }; rows.push(out); }
+    Object.assign(out, { data: e.data, entered_by: this.user.id, updated_at: now });
     this.#save(db);
     return out;
   }
@@ -372,6 +407,29 @@ class LocalApi {
     return m?.match_date && m.match_date <= today ? { title: r.title, data: r.data } : null;
   }
   async backup() { return { app: CONFIG.appName || 'Ulveklubbens banebygger', format: 'nrof-backup-1', created_at: new Date().toISOString(), tables: this.#db() }; }
+  /** Samme regler som restore_backup i databasen (schema.sql). */
+  async restore(p) {
+    const db = this.#db(), sum = { added: 0, replaced: 0, results: 0, members: 0, skipped: 0 }, me = this.user.id;
+    for (const t of ['facilities', 'matches', 'stages']) for (const { _replace, ...r } of p[t] || []) {
+      const rows = this.#table(db, t), i = rows.findIndex((x) => x.id === r.id);
+      if (i < 0) {
+        if (t === 'stages' && r.match_id && !this.#table(db, 'matches').some((m) => m.id === r.match_id)) throw new Error(`Stagen «${r.title}» hører til et stevne som ikke finnes. Gjenopprett stevnet samtidig.`);
+        rows.push({ ...r, created_by: me }); sum.added++;
+      } else if (_replace) {
+        const o = rows[i], now = new Date().toISOString();
+        if (t === 'stages') this.#table(db, 'revisions').push({ stage_id: o.id, revision: o.revision, data: o.data, title: o.title, saved_at: o.updated_at, saved_by: o.updated_by });
+        rows[i] = { ...o, ...r, created_by: o.created_by, organizers: o.organizers, visibility: o.visibility, match_id: o.match_id, updated_at: now, ...(t === 'matches' ? {} : { revision: (o.revision || 1) + 1 }) };
+        sum.replaced++;
+      } else sum.skipped++;
+    }
+    for (const { _replace, ...e } of p.match_entries || []) {
+      const rows = this.#table(db, 'entries'), o = rows.find((x) => x.match_id === e.match_id && x.competitor_id === e.competitor_id && x.stage_id === e.stage_id);
+      if (!o) { rows.push(e); sum.results++; } else if (_replace && !sameData(o.data, e.data)) { o.data = e.data; o.updated_at = new Date().toISOString(); sum.results++; }
+    }
+    for (const r of p.stage_revisions || []) { const rows = this.#table(db, 'revisions'); if (!rows.some((x) => x.stage_id === r.stage_id && x.revision === r.revision)) rows.push(r); }
+    this.#save(db);
+    return sum;
+  }
 }
 
 function friendly(err) {

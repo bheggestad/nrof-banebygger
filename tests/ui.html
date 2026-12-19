@@ -351,6 +351,33 @@ try {
     click(btnText($('#page-match .outbox-note'), 'Send nå'));
     ok(await wait(() => $('#page-match .outbox-note').hidden && kari()?.textContent.includes('✓') && !kari()?.textContent.includes('⏳')), 'nettet tilbake: køen sendes, ⏳ blir ✓', kari()?.textContent);
     ok(JSON.parse(w.localStorage.getItem('nrof-outbox-v1') || '[]').length === 0, 'køen er tom etterpå'); }
+  // Samme skytter ført på to enheter: appen spør i stedet for å overskrive
+  { const DBK = 'nrof-banebygger-db-v1', kari = () => $$('#page-match .comp').find((b) => b.textContent.includes('Kari'));
+    const db = () => JSON.parse(w.localStorage.getItem(DBK));
+    const eid = db().entries.find((e) => e.data.time === 31).id, entry = () => db().entries.find((e) => e.id === eid);
+    const other = (time) => { const x = db(), e = x.entries.find((y) => y.id === eid); e.data = { ...e.data, time }; e.entered_by = 'noen-andre'; e.updated_at = new Date(Date.now() + 100).toISOString(); w.localStorage.setItem(DBK, JSON.stringify(x)); };
+    const open = async () => { click(await wait(kari)); await wait(() => $('#page-match .entry-head')?.textContent.includes('Kari')); };
+    const score = async (time) => { await open(); other(time + 10); type($('#page-match .entry input.time'), String(time)); click(btnText($('#page-match'), 'Lagre og neste')); return wait(() => $('dialog[open] [data-choice=theirs]')); };
+    ok(await score(40) && entry().data.time === 50, 'dobbel skåring: appen spør, og ingenting er overskrevet', $('dialog[open]')?.textContent);
+    click($('dialog[open] [data-choice=theirs]'));
+    ok(await wait(() => $('#toast').textContent.includes('Beholdt')) && entry().data.time === 50, 'dobbel skåring: «Behold det som er ført»', $('#toast').textContent);
+    await score(41); click($('dialog[open] [data-choice=ours]'));
+    ok(await wait(() => entry().data.time === 41), 'dobbel skåring: «Bruk mitt resultat» erstatter', String(entry().data.time));
+    // Ført uten nett mens en annen enhet førte samme skytter
+    const apiObj = (await w.eval('import(new URL("js/data/api.js", document.baseURI).href)')).api;
+    const real = Object.getPrototypeOf(apiObj).saveEntry;
+    await sleep(200); await open();
+    apiObj.saveEntry = async () => { const e = new Error('Failed to fetch'); e.network = true; throw e; };
+    type($('#page-match .entry input.time'), '42'); click(btnText($('#page-match'), 'Lagre og neste'));
+    await wait(() => kari()?.textContent.includes('⏳'));
+    apiObj.saveEntry = real; other(60);
+    click(btnText($('#page-match .outbox-note'), 'Send nå'));
+    const pickBtn = await wait(() => btnText($('#page-match .outbox-note'), 'Velg hva som gjelder'));
+    ok(pickBtn && entry().data.time === 60, 'uten nett + dobbel skåring: køen overskriver ikke, men varsler', $('#page-match .outbox-note').textContent);
+    click(pickBtn); click(await wait(() => $('dialog[open] [data-choice=ours]')));
+    ok(await wait(() => entry().data.time === 42 && $('#page-match .outbox-note').hidden), 'valget sendes, og varselet forsvinner', String(entry().data.time));
+    await open(); type($('#page-match .entry input.time'), '31'); click(btnText($('#page-match'), 'Lagre og neste'));
+    ok(await wait(() => entry().data.time === 31) && !$('dialog[open]'), 'endre et resultat man ser selv: ingen spørsmål'); }
   // Flere enheter samtidig (1A): klasse satt på en annen enhet går ikke tapt når vi setter klasse her
   { const DBK = 'nrof-banebygger-db-v1';
     const other = (fn) => { const db = JSON.parse(w.localStorage.getItem(DBK)); const mt = db.matches.find((x) => (x.competitors || []).some((c) => c.name === 'Per Hansen')); fn(mt, db); mt.updated_at = new Date(Date.now() + 50).toISOString(); w.localStorage.setItem(DBK, JSON.stringify(db)); return mt; };

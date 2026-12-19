@@ -2,7 +2,7 @@
 // Øvelser kan legges inn med bane, type og skytebaneleder før de er tegnet, og tegnes i byggeren senere.
 // Et stevne er privat eller delt med valgte medarrangører. Stager laget for stevnet er skjult
 // for resten av klubben til dagen etter stevnet (se core/matchaccess.js og supabase/schema.sql).
-import { h, esc, toast, confirmBox, modal, download, dateFmt } from './dom.js';
+import { h, esc, toast, confirmBox, choiceBox, modal, download, dateFmt } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, scoringTargets, totals, clone, newStage } from '../core/stage.js';
 import { RULE_REFS } from '../core/rules.js';
@@ -103,7 +103,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   };
   mergePending();
   /** ✓ = ført, ⏳ = ført, men ikke sendt ennå (ligger på enheten). */
-  const markOf = (stageId, cid) => { const e = entries.find((x) => x.stage_id === stageId && x.competitor_id === cid); return !e ? '' : e.pending ? ' ⏳' : ' ✓'; };
+  const markOf = (stageId, cid) => { const e = entries.find((x) => x.stage_id === stageId && x.competitor_id === cid); return !e ? '' : e.conflict ? ' ⚠' : e.pending ? ' ⏳' : ' ✓'; };
   const mine = m.created_by === user.id;
   // Bare arrangørene kan endre stevnet. Etter stevnet kan resten av klubben se det.
   const mayRun = can(user, 'run_matches') && isMember(m, user.id);
@@ -116,11 +116,14 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   // Melding om resultater som venter på nett. Oppdateres for seg selv (skåringen tegnes ikke på nytt).
   const banner = h('div.outbox-note', { role: 'status', hidden: true });
   const updBanner = () => {
-    const q = outbox.forMatch(m.id), bad = q.filter((x) => x.error), pm = outbox.pendingMatch(m.id);
-    banner.hidden = !q.length && !pm;
+    const all = outbox.forMatch(m.id), twice = all.filter((x) => x.conflict), q = all.filter((x) => !x.conflict), bad = q.filter((x) => x.error), pm = outbox.pendingMatch(m.id);
+    banner.hidden = !all.length && !pm;
     if (banner.hidden) { banner.replaceChildren(); return; }
     const parts = [q.length === 1 ? '1 resultat' : q.length ? q.length + ' resultater' : '', pm ? 'endringer i stevnet (f.eks. klasse)' : ''].filter(Boolean);
-    banner.replaceChildren(
+    const twiceNote = twice.length ? [h('span.err', { text: `⚠ ${twice.length === 1 ? '1 resultat er' : twice.length + ' resultater er'} også ført på en annen enhet: ${twice.map((x) => m.competitors.find((c) => c.id === x.competitor_id)?.name || 'ukjent').join(', ')}. Ingenting er overskrevet.` }),
+      h('button.primary', { type: 'button', text: 'Velg hva som gjelder', onclick: () => resolveTwice(twice) })] : [];
+    if (!q.length && !pm) { banner.replaceChildren(...twiceNote); return; }
+    banner.replaceChildren(...twiceNote,
       h('span', { text: `⏳ ${parts.join(' og ')} er lagret på denne enheten og sendes automatisk når nettet er tilbake. Det ligger trygt her så lenge du bruker samme nettleser.` }),
       ...(bad.length ? [h('span.err', { text: ` ${bad.length} ble avvist av serveren: ${bad[0].error}` })] : []),
       ...(pm?.error ? [h('span.err', { text: ' Endringene i stevnet ble avvist: ' + pm.error })] : []),
@@ -130,6 +133,26 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
         else toast('Alt er sendt.', 'ok');
       } }));
   };
+  /** Samme skytter og øvelse ført to steder: hvilket resultat gjelder? Gir 'theirs', 'ours' eller null (avbrutt). */
+  const askTwice = (row, cur) => {
+    const i = m.stages.findIndex((s) => s.id === row.stage_id), s = m.stages[i], c = m.competitors.find((x) => x.id === row.competitor_id);
+    const show = (d) => { const r = scoreEntry(s && !isPlanned(s) ? s.targets || [] : [], d || {}); return r.dq ? 'diskvalifisert' : r.dnf ? 'brutt øvelse' : `totaltid ${r.total != null ? r.total.toFixed(2).replace('.', ',') : '–'} (tid ${r.time != null ? r.time.toFixed(2).replace('.', ',') : '–'}, tillegg ${r.penalty.toFixed(0)} s)`; };
+    const who = cur.entered_by === user.id ? 'av deg' : members.find((x) => x.id === cur.entered_by)?.full_name ? 'av ' + members.find((x) => x.id === cur.entered_by).full_name : 'på en annen enhet';
+    return choiceBox(`${c?.name || 'Skytteren'} har allerede et resultat på øvelse ${i + 1}${s ? ` (${stageName(s, i)})` : ''}.\n\nFørt ${who}${cur.updated_at ? ' ' + dateFmt(cur.updated_at) : ''}: ${show(cur.data)}.\nDitt resultat: ${show(row.data)}.\n\nHvilket skal gjelde?`,
+      [['theirs', 'Behold det som er ført'], ['ours', 'Bruk mitt resultat']], 'Skytteren er ført to ganger');
+  };
+  const resolveTwice = async (list) => {
+    let ours = false;
+    for (const x of list) {
+      const a = await askTwice(x, x.conflict);
+      if (!a) break;
+      if (a === 'ours') ours = true;
+      else { entries = entries.filter((e) => keyOf(e) !== keyOf(x)); entries.push(x.conflict); }
+      outbox.resolve(x, a === 'ours');
+    }
+    if (ours) await outbox.flush(api);
+    render();
+  };
   /** Oppdaterer ✓/⏳ og klasse i skytterlista uten å tegne skjemaet på nytt. */
   const refreshMarks = () => {
     for (const el of page.querySelectorAll('[data-mark]')) {
@@ -138,7 +161,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
         const c = m.competitors.find((x) => x.id === cid);
         el.textContent = [c?.cls, c?.squad].filter(Boolean).join(' · ') + markOf(s, cid);
         el.closest('.comp')?.classList.toggle('done', entries.some((e) => e.stage_id === s && e.competitor_id === cid));
-      } else el.textContent = el.textContent.replace(/ [⏳✓]$/u, '') + markOf(s, cid);
+      } else el.textContent = el.textContent.replace(/ [⏳✓⚠]$/u, '') + markOf(s, cid);
     }
   };
   /** Tegner siden på nytt med det som er nytt – men ikke midt i noe brukeren skriver eller fører. */
@@ -533,21 +556,29 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   };
 
   /** Lagrer resultatet og går til neste skytter i øvelsens rekkefølge. */
-  const saveEntry = async (stage, comp, data, order) => {
+  const saveEntry = async (stage, comp, data, order, prev) => {
     if (!data.dnf && !data.dq && !(data.time > 0)) { toast('Skriv inn tiden (eller merk som brutt/DQ).', 'warn'); return; }
     // Uten nett (eller når serveren ikke svarer): resultatet legges i køen på enheten og sendes senere.
     const row = { match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data: clone(data) };
-    let saved = null;
-    if (navigator.onLine !== false) {
-      try { saved = await withTimeout(api.saveEntry(row), 12000); }
-      catch (e) { if (!isNetworkError(e)) { toast(e.message, 'err', 6000); return; } }
+    // Det som lå på serveren da skjemaet ble åpnet. Har en annen enhet ført noe siden, spør vi før noe overskrives.
+    let saved = null, kept = false;
+    row.base = prev ? (prev.pending ? prev.base ?? null : prev.updated_at) : null;
+    for (let tries = 0; navigator.onLine !== false && !saved && tries < 5; tries++) {
+      try { saved = await withTimeout(api.saveEntry(row, row.base), 12000); }
+      catch (e) {
+        if (isNetworkError(e)) break;
+        if (e.code !== 'ENTRY_CONFLICT') { toast(e.message, 'err', 6000); return; }
+        const a = await askTwice(row, e.current);
+        if (!a) return;
+        if (a === 'theirs') { saved = e.current; kept = true; } else row.base = e.current.updated_at;
+      }
     }
     if (saved) outbox.remove(row); // et eldre resultat i køen skal ikke overskrive dette
     else { outbox.add(row); saved = { id: 'local-' + keyOf(row), ...row, pending: true }; }
     entries = entries.filter((e) => e.id !== saved.id && !(e.stage_id === stage.id && e.competitor_id === comp.id));
     entries.push(saved);
     if (saved.pending) toast(`Lagret på enheten: ${comp.name}. Sendes når nettet er tilbake (${outbox.count(m.id)} venter).`, 'warn', 5000);
-    else toast(`Lagret: ${comp.name}.`);
+    else toast(kept ? `Beholdt det som var ført for ${comp.name}.` : `Lagret: ${comp.name}.`);
     const i = order.findIndex((c) => c.id === comp.id);
     state.compId = order[i + 1]?.id || null;
     render();
@@ -645,7 +676,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       h('div.sb-flags', {}, toggle(data.dnf, 'Brutt øvelse', (v) => (data.dnf = v)), toggle(data.dq, 'Diskvalifisert', (v) => (data.dq = v))),
       note,
       h('div.sb-bottom', {}, sum,
-        mayRun ? h('button.primary.sb-save', { type: 'button', text: 'Lagre og neste ▶', onclick: () => saveEntry(stage, comp, data, order) }) : null));
+        mayRun ? h('button.primary.sb-save', { type: 'button', text: 'Lagre og neste ▶', onclick: () => saveEntry(stage, comp, data, order, prev) }) : null));
   };
 
   const entryForm = (stage, comp, order) => {
@@ -712,7 +743,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       h('div.row', {}, flag('dnf', 'Brutt øvelse (6.2)'), flag('dq', 'Diskvalifisert')), note,
       out,
       mayRun ? h('div.actions', {},
-        h('button.primary', { type: 'button', text: 'Lagre og neste', onclick: () => saveEntry(stage, comp, data, order) }),
+        h('button.primary', { type: 'button', text: 'Lagre og neste', onclick: () => saveEntry(stage, comp, data, order, prev) }),
         prev ? h('button.danger', { type: 'button', text: 'Slett resultat', onclick: async () => { if (await confirmBox('Slette resultatet?', 'Slett')) { try { if (prev.pending) outbox.remove(prev); else await api.deleteEntry(prev.id); entries = entries.filter((e) => e.id !== prev.id); render(); } catch (e) { toast(e.message, 'err'); } } } }) : null) : null);
   };
 

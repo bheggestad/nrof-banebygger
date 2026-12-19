@@ -481,6 +481,9 @@ body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50
 /* Skåring uten nett: resultater som venter på å bli sendt */
 .outbox-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px; background: #fff6df; border: 1px solid #f0d58a; border-radius: 8px; font-size: 14px; }
 .outbox-note[hidden] { display: none; }
+dialog p { white-space: pre-line; }
+.restore { padding: 12px 16px; } .restore h4 { margin: 10px 0 4px; }
+.restore-row { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; } .restore-row small { display: block; }
 .outbox-note .err { color: var(--err); }
 .outbox-note button { margin-left: auto; }
 

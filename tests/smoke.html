@@ -637,6 +637,27 @@ try {
     ok(await syncStageToMatch(api, mt.id, r2, stg) === 'updated' && (await api.getMatch(mt.id)).stages[0].targets.length === 2, 'ny lagring oppdaterer stevnets kopi');
     const mid = (await api.getMatch(mt.id)).stages[0].id;
     await api.saveEntry({ match_id: mt.id, competitor_id: 'c1', stage_id: mid, data: { time: 10 } });
+    { // Gjenoppretting fra sikkerhetskopi
+      const R = await import('../js/core/restore.js'), KEY = 'nrof-banebygger-db-v1', keep = localStorage.getItem(KEY);
+      ok(R.sameData({ a: 1, b: [1, { c: 2, d: undefined }] }, { b: [1, { c: 2 }], a: 1 }) && !R.sameData({ a: 1 }, { a: 2 }), 'sammenligning uavhengig av feltrekkefølge');
+      let bad = ''; try { R.readBackup('{"items":[]}'); } catch (e) { bad = e.message; }
+      ok(bad.includes('ikke en sikkerhetskopi'), 'feil fil gir forståelig melding', bad);
+      const bk = R.readBackup(JSON.stringify(await api.backup())), now = async () => R.tablesOf(await api.backup());
+      ok(bk.matches.length > 0 && R.planRestore(bk, await now()).every((r) => r.status === 'same'), 'samme innhold: ingenting å gjenopprette');
+      const db = JSON.parse(keep); db.matches = []; db.entries = []; db.stages = []; localStorage.setItem(KEY, JSON.stringify(db));
+      const rows = R.planRestore(bk, await now());
+      ok(rows.filter((r) => r.status === 'missing').length === bk.stages.length + bk.matches.length, 'tapte stager og stevner vises som manglende');
+      ok(bk.stages.filter((r) => r.match_id).length === rows.filter((r) => r.needs || r.blocked).length, 'en stevnestage krever at stevnet tas med');
+      for (const p of R.restoreParts(bk, rows)) await api.restore(p);
+      ok(R.planRestore(bk, await now()).every((r) => r.status === 'same' || r.blocked), 'alt er tilbake etter gjenoppretting');
+      const db2 = JSON.parse(localStorage.getItem(KEY)); db2.entries.find((e) => e.match_id === mt.id).data = { time: 99 }; localStorage.setItem(KEY, JSON.stringify(db2));
+      const r2 = R.planRestore(bk, await now()).filter((r) => r.status === 'changed');
+      ok(r2.length === 1 && r2[0].kind === 'match' && r2[0].note.includes('1 resultat er endret'), 'endret resultat vises på stevnet', r2.map((r) => r.note).join());
+      for (const p of R.restoreParts(bk, r2)) await api.restore(p);
+      ok((await now()).entries.find((e) => e.match_id === mt.id).data.time === 10, 'erstattet stevne får resultatene fra kopien');
+      const mem = R.missingMembers({ allowed: [{ email: 'A@x.no' }, { email: 'b@x.no' }, { email: 'c@x.no' }], users: [{ email: 'c@x.no', active: false }] }, { allowed: [], users: [{ email: 'a@x.no' }] });
+      ok(mem.length === 1 && mem[0].email === 'b@x.no', 'medlemslisten: bare de som mangler, aldri sperrede');
+      localStorage.setItem(KEY, keep); }
     ok(await syncStageToMatch(api, mt.id, r2, stg) === 'scored', 'kopien endres ikke når det er ført skåring');
     // Klubbibliotek og privat bibliotek. Stager i et stevne er aldri private.
     const inM = await api.saveStage({ stage: stg, matchId: mt.id, visibility: 'private' });

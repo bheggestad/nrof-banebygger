@@ -41,10 +41,16 @@ export const outbox = {
   /** Legger resultatet i køen (erstatter et eldre for samme skytter og øvelse). */
   add(row) {
     const list = read().filter((x) => !same(x, row));
-    list.push({ match_id: row.match_id, competitor_id: row.competitor_id, stage_id: row.stage_id, data: row.data, queued_at: new Date().toISOString() });
+    // base = det som lå på serveren da resultatet ble ført (null = ingenting), så vi ser om noen andre har ført noe siden.
+    list.push({ match_id: row.match_id, competitor_id: row.competitor_id, stage_id: row.stage_id, data: row.data, base: row.base ?? null, queued_at: new Date().toISOString() });
     write(list);
   },
   remove(row) { const list = read(); const next = list.filter((x) => !same(x, row)); if (next.length !== list.length) write(next); },
+  /** Samme skytter ført på to enheter: bruk vårt resultat (sendes på nytt) eller behold det som ligger på serveren. */
+  resolve(row, useOurs) {
+    if (!useOurs) return this.remove(row);
+    write(read().map((x) => { if (!same(x, row) || !x.conflict) return x; const { conflict, error, ...rest } = x; return { ...rest, base: conflict.updated_at, queued_at: new Date().toISOString() }; }));
+  },
   /** Stevneendring som venter (base = serverens versjon vi endret fra, local = med våre endringer). */
   pendingMatch: (matchId) => readM()[matchId] || null,
   queueMatch(matchId, base, local) {
@@ -80,14 +86,16 @@ export const outbox = {
       }
       for (const item of read()) {
         try {
-          const saved = await withTimeout(api.saveEntry(item), 15000);
+          const saved = await withTimeout(api.saveEntry(item, item.base ?? null), 15000);
           // Bare fjern hvis det ikke er lagt inn et nyere resultat for samme skytter mens vi sendte.
           const cur = read().find((x) => same(x, item));
           if (cur && cur.queued_at === item.queued_at) outbox.remove(item);
           sent.push(saved);
         } catch (e) {
           if (isNetworkError(e)) break;
-          write(read().map((x) => (same(x, item) ? { ...x, error: e.message } : x)));
+          // Ført på en annen enhet i mellomtiden: ikke overskriv – brukeren velger (meldingen øverst i stevnet).
+          const extra = e.code === 'ENTRY_CONFLICT' ? { conflict: e.current, error: undefined } : { error: e.message, conflict: undefined };
+          write(read().map((x) => (same(x, item) && x.queued_at === item.queued_at ? { ...x, ...extra } : x)));
         }
       }
       return sent;
