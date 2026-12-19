@@ -20,7 +20,7 @@ export const BRIEF_FIELDS = [
 export function newStage(overrides = {}) {
   return {
     format: FORMAT,
-    meta: { title: '', stageNo: '', facility: '', range: '', description: '', tags: [] },
+    meta: { title: '', stageNo: '', facility: '', range: '', rso: '', rsoAss: '', description: '', tags: [] }, // rso/rsoAss: skytebaneleder og assisterende
     mode: 'rifle',
     site: { width: 30, depth: 30, gridStep: 1, showGrid: true, layout: 'none', bermH: 3 },
     facility: null, // { id, name, revision } når stagen bygger på en banemal
@@ -434,7 +434,7 @@ export function normalizeStage(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('Ugyldig stage-fil.');
   if (raw.format !== FORMAT) throw new Error('Ukjent format: ' + String(raw.format || 'mangler') + '. Bruk «Importer gammel stage» for filer fra den gamle banebyggeren.');
   const s = newStage();
-  s.meta = { title: str(raw.meta?.title, 120), stageNo: str(raw.meta?.stageNo, 20), facility: str(raw.meta?.facility, 100), range: str(raw.meta?.range, 80), description: str(raw.meta?.description, 1500), tags: Array.isArray(raw.meta?.tags) ? raw.meta.tags.map((t) => str(t, 40)).filter(Boolean).slice(0, 20) : [] };
+  s.meta = { title: str(raw.meta?.title, 120), stageNo: str(raw.meta?.stageNo, 20), facility: str(raw.meta?.facility, 100), range: str(raw.meta?.range, 80), rso: str(raw.meta?.rso, 80), rsoAss: str(raw.meta?.rsoAss, 120), description: str(raw.meta?.description, 1500), tags: Array.isArray(raw.meta?.tags) ? raw.meta.tags.map((t) => str(t, 40)).filter(Boolean).slice(0, 20) : [] };
   s.mode = ['rifle', 'pistol', 'combined'].includes(raw.mode) ? raw.mode : 'rifle';
   s.site = {
     width: num(raw.site?.width, 5, 500, 30), depth: num(raw.site?.depth, 5, 500, 30), gridStep: num(raw.site?.gridStep, 0.25, 50, 1), showGrid: raw.site?.showGrid !== false,

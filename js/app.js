@@ -141,7 +141,7 @@ function renderSide() {
   renderChecks(document.createElement('div'), store, $('#checkBadge')); // bare merket i fanen
   if (typing) return;
   if (rightTab === 'props') renderProps(host, store, editor);
-  else if (rightTab === 'stage') { renderStagePanel(host, store, { onSiteChanged: fitAll }); const mb = matchBox(); if (mb) host.prepend(mb); }
+  else if (rightTab === 'stage') { renderStagePanel(host, store, { onSiteChanged: fitAll, fillPeople }); const mb = matchBox(); if (mb) host.prepend(mb); }
   else if (rightTab === 'targets') renderTargets(host, store);
 }
 // ---------- Stevne ↔ stage ----------
@@ -420,6 +420,13 @@ async function showPage(p) {
   if (p === 'match') view3d?.setActive(false);
 }
 
+/** Navneforslag til skytebaneleder: medlemmene brukeren kan se (hentes én gang). */
+let people = null;
+function fillPeople(list) {
+  people ||= api.members().then((r) => [...new Set(r.map((p) => p.full_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'nb'))).catch(() => { people = null; return []; });
+  people.then((names) => list.replaceChildren(...names.map((n) => h('option', { value: n }))));
+}
+
 /** Stevnesiden kan tegne en planlagt øvelse i byggeren og åpne stevnets stager. */
 const matchCtx = {
   // Planlagt øvelse → «Ny stage» med navn, nummer, type, banemal og magasinkrav fra øvelsen. Lagres den, kobles den til øvelsen.
@@ -430,9 +437,9 @@ const matchCtx = {
     await showPage('editor'); await loadMatches();
     newStageFlow({ match: m, slot, stageNo: no, title: slot.title, mode: slot.mode, rules: slot.rules, facility, skipGuard: true });
   },
-  openStage: async (id) => {
+  openStage: async (id, rso = '') => {
     if (!(await guardDirty())) return;
-    try { const row = await api.getStage(id); await showPage('editor'); await loadMatches(); openFromLibrary(row, normalizeStage(row.data), { skipGuard: true }); } catch (e) { toast(e.message, 'err'); }
+    try { const row = await api.getStage(id); await showPage('editor'); await loadMatches(); openFromLibrary(row, normalizeStage(row.data), { skipGuard: true, rso }); } catch (e) { toast(e.message, 'err'); }
   },
 };
 
@@ -516,6 +523,7 @@ async function newStageFlow(opts = {}) {
     s.site.width = W; s.site.depth = D;
     if (!facility) applySite(s);
     if (opts.stageNo) s.meta.stageNo = String(opts.stageNo);
+    if (opts.slot?.rso) s.meta.rso = opts.slot.rso;
     if (opts.rules) for (const k of ['allMagsCarried', 'forcedMagChange']) s.rules[k] = !!opts.rules[k];
     store.load(s, opts.match ? withMatchFlag({ id: null, kind: 'stage', match_id: opts.match.id, match_slot: opts.slot?.id || null }) : null);
     m.close();
@@ -539,8 +547,11 @@ function openFromLibrary(row, stage, opts = {}) {
     let doc = row ? docOf(row) : null;
     // En kopi av en stage i et stevne blir i samme stevne (skal ikke lekke ut i klubbens bibliotek).
     if (opts.asCopy) { doc = row?.match_id ? withMatchFlag({ id: null, kind: 'stage', match_id: row.match_id }) : null; stage.meta.title = stage.meta.title.endsWith(')') ? stage.meta.title : (stage.meta.title || 'Stage') + ' (kopi)'; }
+    // Skytebanelederen fra stevnets tabell tas med, så briefen får riktig navn (lagres når stagen lagres).
+    const newRso = !!opts.rso && opts.rso !== stage.meta.rso;
+    if (newRso) stage.meta.rso = opts.rso;
     store.load(stage, doc);
-    store.dirty = !!opts.asCopy;
+    store.dirty = !!opts.asCopy || (newRso && !isReadOnly());
     updateTitle();
     plan.fit();
     if (view3d?.active) view3d.frame();

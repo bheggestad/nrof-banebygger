@@ -378,6 +378,8 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet header h1 { margin: 0; font-size: 18pt; }
 .sheet header p { margin: 1mm 0 0; color: #444; }
 .sheet.has-qr header { position: relative; padding-right: 27mm; min-height: 22mm; }
+.sheet header .staff { color: #111; } .sheet header .staff span { margin-right: 5mm; display: inline-block; }
+.sheet.has-qr header .staff { padding-right: 26mm; }
 .sheet header .qr { position: absolute; right: 0; top: 0; width: 24mm; text-align: center; font-size: 7pt; line-height: 1.15; color: #333; }
 .sheet header .qr svg { width: 22mm; height: 22mm; display: block; margin: 0 auto 0.5mm; }
 .sv-brief .sheet header .qr { display: none; }

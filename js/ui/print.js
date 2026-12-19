@@ -25,6 +25,9 @@ export function landscapeFor(orient, aspect) { return orient === 'landscape' || 
 
 const titleOf = (stage) => [stage.meta.stageNo ? 'Øvelse ' + stage.meta.stageNo : '', stage.meta.title].filter(Boolean).join(' – ') || 'Uten navn';
 const subOf = (stage, extra = []) => [stage.meta.facility, stage.meta.range ? 'Bane ' + stage.meta.range : '', MODE[stage.mode], ...extra].filter(Boolean).join(' · ');
+/** Skytebaneleder (SBL) og assisterende SBL – bare det som er fylt ut. */
+const staffOf = (stage) => [['Skytebaneleder', stage.meta.rso], ['Ass. SBL', stage.meta.rsoAss]].filter(([, v]) => String(v || '').trim());
+const staffHtml = (stage) => { const l = staffOf(stage); return l.length ? `<p class="staff">${l.map(([k, v]) => `<span><strong>${k}:</strong> ${esc(v)}</span>`).join(' ')}</p>` : ''; };
 const footer = (text = 'NROF Banebygger · Skytereglement 2026 del II nivå 3') => `<footer>${esc(text)} · ${new Date().toLocaleDateString('nb-NO')}</footer>`;
 const isTask = (o) => o.type === 'transport' || o.type === 'ammo' || !!CATALOG[o.type]?.taskPoint;
 
@@ -62,7 +65,7 @@ export function briefHtml(stage, planSvg, opts = {}) {
   }).join('');
   const issues = checkStage(stage).filter((r) => r.level === 'error');
   return `<article class="sheet brief${opts.qr ? ' has-qr' : ''}">
-    <header><h1>${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, ['NROF nivå 3']))}</p>${opts.qr ? `<div class="qr">${opts.qr}<span>Skann: 2D og 3D på mobil</span></div>` : ''}</header>
+    <header><h1>${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, ['NROF nivå 3']))}</p>${staffHtml(stage)}${opts.qr ? `<div class="qr">${opts.qr}<span>Skann: 2D og 3D på mobil</span></div>` : ''}</header>
     ${summaryHtml(stage)}
     ${planSvg ? `<div class="map">${planSvg}</div>` : ''}
     ${opts.view3d ? `<img class="snap3d" src="${opts.view3d}" alt="3D-visning av stagen">` : ''}
@@ -105,7 +108,7 @@ export function scoreSheetHtml(stage, competitors = [], opts = {}) {
   const names = competitors.length ? competitors : Array.from({ length: blank }, () => ({ name: '', cls: '' }));
   const body = names.map((c) => `<tr><td class="nm">${esc(c.name || '')}</td><td class="cls">${c.cls ? esc(c.cls) : '<span class="cls-opt">T1 · T2 · Åpen</span>'}</td><td class="tm"></td><td class="tm"></td><td class="tm"></td><td class="tm"></td></tr>`).join('');
   return `<article class="sheet score${opts.land ? ' land' : ''}">
-    <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, opts.extra || []))}</p></header>
+    <header><h1>Skåringsskjema · ${esc(titleOf(stage))}</h1><p>${esc(subOf(stage, opts.extra || []))}</p>${staffHtml(stage)}</header>
     ${opts.noSummary ? '<p class="key">Øvelsen er ikke tegnet i banebyggeren. Før tillegg for treff, bom og NS i «Tillegg».</p>' : summaryHtml(stage)}
     <table class="stable"><thead><tr><th>Skytter</th><th>Klasse</th><th>Tid (s)</th><th>Tillegg (s)</th><th>Prosedyrefeil (s)</th><th>Totaltid (s)</th></tr></thead><tbody>${body}</tbody></table>
     <p class="key">Tillegg (6.2): B = 1 s · C = 3 s · bom = 10 s per skudd. To beste treff teller per pappskive (5.3). Stål/selvanviser som ikke faller = 10 s. NS truffet = 10 s per figur. Prosedyrefeil: før tidstillegget i sekunder (10 s per feil). Totaltid = tid + tillegg + prosedyrefeil.${tasks.length ? ' Oppgaver: ' + esc(tasks.join(' · ')) + '.' : ''}</p>

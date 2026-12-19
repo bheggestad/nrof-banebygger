@@ -35,6 +35,15 @@ function stageEntry(row, stage) {
 }
 
 /**
+ * Skytebaneleder når kopien av stagen oppdateres: er navnet endret i byggeren siden sist, gjelder det;
+ * ellers beholdes det som står i stevnets tabell.
+ */
+function keepRso(s, stage) {
+  const now = stage.meta.rso || '', before = s.stage?.meta?.rso || '';
+  return now && (now !== before || !s.rso) ? now : s.rso || '';
+}
+
+/**
  * Etter lagring av en stage som hører til et stevne: legg den inn i stevnet, eller oppdater kopien
  * hvis ingen har ført skåring på den ennå. slotId: øvelsen stagen ble tegnet for (planlagt øvelse i stevnet).
  * Returnerer 'added' | 'linked' | 'updated' | 'scored'.
@@ -54,10 +63,11 @@ async function syncOnce(api, matchId, row, stage, slotId) {
   const link = i < 0 && slotId ? m.stages.findIndex((x) => x.id === slotId && isPlanned(x)) : -1;
   if (link >= 0) i = link;
   if (i >= 0 && (await api.entries(matchId)).some((e) => e.stage_id === m.stages[i].id)) return 'scored';
-  if (i < 0) m.stages.push({ id: uid('s'), ...stageEntry(row, stage) });
+  if (i < 0) m.stages.push({ id: uid('s'), ...stageEntry(row, stage), rso: stage.meta.rso || '' });
   else {
     const s = m.stages[i];
-    // Planen (navn, banemal, type, magasiner) erstattes av den tegnede stagen. Skytebaneleder beholdes.
+    // Planen (navn, banemal, type, magasiner) erstattes av den tegnede stagen.
+    s.rso = keepRso(s, stage);
     for (const k of ['planned', 'facilityId', 'facilityName', 'mode', 'rules']) delete s[k];
     Object.assign(s, stageEntry(row, stage));
   }
@@ -65,7 +75,7 @@ async function syncOnce(api, matchId, row, stage, slotId) {
   return link >= 0 ? 'linked' : i < 0 ? 'added' : 'updated';
 }
 
-/** ctx (valgfritt): { buildStage(match, øvelse, nr), openStage(id) } – kobler stevnesiden til byggeren. */
+/** ctx (valgfritt): { buildStage(match, øvelse, nr), openStage(id, skytebaneleder) } – kobler stevnesiden til byggeren. */
 export async function renderMatches(host, api, ctx = {}) {
   const user = api.user;
   outbox.start(api);
@@ -274,17 +284,18 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   const orderAt = (i) => stageOrder(m.competitors, i, m.stages.length, !!m.sameOrder);
   const named = (list) => list.filter((c) => String(c.name || '').trim());
   const stageName = (s, i) => s.title || `Øvelse ${i + 1}`;
+  /** Stevnets kopi av stagen, med skytebanelederen som står i stevnets tabell. */
+  const withRso = (s) => ({ ...s.stage, meta: { ...s.stage.meta, rso: s.rso || s.stage.meta.rso || '' } });
   /** Brief, skisse og 3D for skytebaneleder (fullskjerm, også på mobil). Bruker stevnets kopi av stagen. */
-  const viewStage = async (s) => { const i = m.stages.indexOf(s); const { openStageViewer } = await import('./stageview.js'); openStageViewer(s.stage, { title: `${i + 1}. ${stageName(s, i)}` }); };
+  const viewStage = async (s) => { const i = m.stages.indexOf(s); const { openStageViewer } = await import('./stageview.js'); openStageViewer(withRso(s), { title: `${i + 1}. ${stageName(s, i)}` }); };
   const viewBtn = (s, text = '👁 Vis stagen') => (isPlanned(s) || !s.stage ? null : h('button.view-stage', { type: 'button', text, title: 'Brief, 2D-skisse og 3D – også på mobil og nettbrett', onclick: () => viewStage(s) }));
   /** Skåringsskjema for øvelse nr. i, med skytterne i øvelsens rekkefølge. */
   const sheetFor = (s, i) => {
-    const extra = s.rso ? ['Skytebaneleder: ' + s.rso] : [];
-    if (!isPlanned(s)) return scoreSheetHtml(s.stage, orderAt(i), { extra });
+    if (!isPlanned(s)) return scoreSheetHtml(withRso(s), orderAt(i));
     const st = newStage();
-    Object.assign(st.meta, { title: s.title || '', stageNo: String(i + 1), facility: s.facilityName || '' });
+    Object.assign(st.meta, { title: s.title || '', stageNo: String(i + 1), facility: s.facilityName || '', rso: s.rso || '' });
     st.mode = stageMode(s);
-    return scoreSheetHtml(st, orderAt(i), { extra, noSummary: true });
+    return scoreSheetHtml(st, orderAt(i), { noSummary: true });
   };
   const setup = () => {
     const wrap = h('div.match-setup');
@@ -333,10 +344,10 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       const acts = h('div.actions.tight', {},
         planned && mayRun && can(user, 'create_stages') && ctx.buildStage ? h('button.primary', { type: 'button', text: '✏ Tegn i byggeren', title: 'Åpner «Ny stage» med navn, type og banemal fra øvelsen. Når du lagrer, kobles stagen til øvelsen.', onclick: () => ctx.buildStage(m, s, i + 1) }) : null,
         viewBtn(s, '👁 Vis'),
-        !planned && src && ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(src.id) }) : null,
+        !planned && src && ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(src.id, s.rso) }) : null,
         !planned && mayRun && src && src.revision > (s.sourceRevision || 0) ? h('button', { type: 'button', text: `Oppdater til versjon ${src.revision}`, title: 'Stagen er endret etter at den ble lagt inn i stevnet.', onclick: async () => {
           if (scored && !(await confirmBox('Det er ført skåring på denne øvelsen. Oppdatere kopien likevel? Målene kan ha endret seg.', 'Oppdater'))) return;
-          try { const full = await api.getStage(src.id); Object.assign(s, stageEntry(full, normalizeStage(full.data))); await saveMatch(); render(); toast('Øvelsen er oppdatert.'); } catch (e) { toast(e.message, 'err'); }
+          try { const full = await api.getStage(src.id); const fresh = normalizeStage(full.data); s.rso = keepRso(s, fresh); Object.assign(s, stageEntry(full, fresh)); await saveMatch(); render(); toast('Øvelsen er oppdatert.'); } catch (e) { toast(e.message, 'err'); }
         } }) : null,
         h('button.icon', { type: 'button', text: '🖨', title: 'Skåringsskjema for øvelsen (skytterne i øvelsens rekkefølge)', onclick: () => doPrint(sheetFor(s, i)) }),
         mayRun ? h('button.icon', { type: 'button', title: 'Flytt opp', text: '↑', disabled: !i, onclick: () => { m.stages.splice(i - 1, 0, m.stages.splice(i, 1)[0]); saveMatch(); render(); } }) : null,
@@ -509,7 +520,8 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   const addFromLibrary = async (r) => {
     try {
       const full = await api.getStage(r.id);
-      m.stages.push({ id: uid('s'), ...stageEntry(full, normalizeStage(full.data)) });
+      const st = normalizeStage(full.data);
+      m.stages.push({ id: uid('s'), ...stageEntry(full, st), rso: st.meta.rso || '' });
       await saveMatch(); render();
       return true;
     } catch (e) { toast(e.message, 'err'); return false; }

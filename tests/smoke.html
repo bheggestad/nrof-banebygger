@@ -530,6 +530,12 @@ try {
   ok(scoreEntry([tT], { time: 20, hits: { [tT.key]: { notDone: true } } }).penalty === 15 && scoreEntry([tT], { time: 20, hits: {} }).penalty === 0, 'ikke utført oppgave gir tidstillegget');
   const backM = S.normalizeItem(JSON.parse(JSON.stringify(m72)));
   ok(backM.penalty === 15 && backM.note.includes('Simuler'), 'oppgavens tidstillegg og tekst lagres');
+  { // Skytebaneleder og assisterende SBL på brief og skåringsskjema
+    const sb = S.newStage(); ok(!briefHtml(sb, null).includes('class="staff"'), 'brief uten skytebaneleder: ingen tom linje');
+    Object.assign(sb.meta, { rso: 'Kari <b>', rsoAss: 'Per, Ola' });
+    const n = S.normalizeStage(JSON.parse(JSON.stringify(sb)));
+    ok(n.meta.rso === 'Kari <b>' && n.meta.rsoAss === 'Per, Ola', 'skytebaneleder og ass. SBL lagres med stagen');
+    for (const html of [briefHtml(n, null), scoreSheetHtml(n)]) ok(html.includes('Skytebaneleder:</strong> Kari &lt;b&gt;') && html.includes('Ass. SBL:</strong> Per, Ola'), 'skytebaneleder og ass. SBL står på utskriften'); }
   const bh = briefHtml(sD, '<svg></svg>'), sh = scoreSheetHtml(sD);
   ok(bh.includes('Simuler avfyring') && bh.includes('+15 s') && sh.includes('ikke utført = 15 s'), 'brief og skåringsskjema viser oppgaven');
   {
