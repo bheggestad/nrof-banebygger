@@ -16,6 +16,7 @@
 <body>
 <div id="v" class="view v3d"></div>
 <div id="pick"></div>
+<script>window.__e = []; addEventListener('error', (e) => __e.push(e.message + ' ' + (e.error?.stack || ''))); addEventListener('unhandledrejection', (e) => __e.push(String(e.reason?.stack || e.reason))); for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { __e.push(a.join(' ').slice(0, 1500)); f.apply(console, a); }; }</script>
 <script type="module">
 // Eksempelstagen pluss alt utstyr (?ghost=60 gir gjennomsiktige vegger), med faste kameravinkler: ?cam=oversikt|skytter|bil|volvo|gwagen|barrikade|mal|ns|kjegler|utstyr|trekasse|mikke|voll
 const { store } = await import('../js/core/store.js');
@@ -117,6 +118,7 @@ const CAMS = {
 if (q.has('noshadow')) { v.renderer.shadowMap.enabled = false; v.scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; }); }
 (CAMS[q.get('cam')] || CAMS.oversikt)();
 if (q.get('from')) look(q.get('from').split(',').map(Number), q.get('at').split(',').map(Number));
+Object.assign(window, { v3: v, look, CAMS }); // til skjermbilder fra konsollen
 const pick = document.getElementById('pick');
 for (const k of Object.keys(CAMS)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => CAMS[k](); pick.append(b); }
 </script>

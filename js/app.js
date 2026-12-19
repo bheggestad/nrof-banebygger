@@ -60,6 +60,7 @@ async function warmCache() {
   const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]).filter((u) => own(u) || u.startsWith('https://cdn.jsdelivr.net/')));
   for (const u of urls) { try { await fetch(u, { cache: 'no-cache' }); } catch { /* prøves neste gang */ } }
   for (const p of ['./view/view3d.js', './ui/stageview.js', './ui/match.js', './ui/print.js', './ui/library.js', './core/xlsx.js']) { try { await import(p); } catch { /* ignorer */ } }
+  try { for (const u of (await import('./view/photo.js')).TEXTURE_URLS) await fetch(u); } catch { /* 3D bruker jevne flater uten teksturene */ }
   window.dispatchEvent(new Event('nrof-offline-ready'));
 }
 
@@ -317,6 +318,9 @@ function renderViewMenu() {
   mode.value = s.view.labels || 'auto';
   // Nytt hovedvalg: valgene per type nullstilles (objektenes egne valg beholdes).
   mode.addEventListener('change', () => { upd((st) => { if (mode.value === 'auto') delete st.view.labels; else st.view.labels = mode.value; delete st.view.labelTypes; }); renderTypeList(); });
+  // Gjelder denne nettleseren, ikke stagen (samme nøkkel som i view3d.js).
+  const wood = h('input#sceneryOn', { type: 'checkbox', checked: localStorage.getItem('nrof-3d-skog') !== '0' });
+  wood.addEventListener('change', () => { localStorage.setItem('nrof-3d-skog', wood.checked ? '1' : '0'); view3d?.setScenery(wood.checked); });
   const slider = (key, min, max, label) => {
     const out = h('output', { text: Math.round(s.view[key] * 100) + ' %' });
     const r = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: s.view[key], 'aria-label': label });
@@ -349,6 +353,7 @@ function renderViewMenu() {
   renderTypeList();
   host.replaceChildren(
     h('div.vm-row', {}, h('label.check', {}, grid, ' Rutenett'), h('label.vm-step', {}, step, ' m')),
+    h('div.vm-row', {}, h('label.check', { title: 'Skog, åser og himmel rundt banen i 3D. Slå av for enkel bakgrunn, f.eks. på en treg maskin eller for å spare blekk.' }, wood, ' Skog og himmel i 3D')),
     h('div.vm-field', {}, h('span', { text: 'Navn i skissen' }), mode),
     h('details.vm-details', {}, h('summary', { text: 'Velg per objekttype' }), types),
     slider('symbolScale', 0.4, 5, 'Symbolstørrelse'),
@@ -643,6 +648,7 @@ async function importJson() {
 }
 
 async function printFlow() {
+  if (view3d?.ready) await view3d.texturesReady(); // 3D-bildene skal ha ferdig lastede flater
   // Smalere «virtuell bredde» gir større symboler og tekst på A4 (minstestørrelsene regnes i piksler).
   const plan2d = (o) => plan.exportSvg(640, o);
   // QR-kode: lenke som åpner stagen (brief, 2D og 3D) på mobilen etter innlogging. Bare for lagrede stager.

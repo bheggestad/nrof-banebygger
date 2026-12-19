@@ -423,6 +423,7 @@ try {
     const vm = await wait(() => $('#viewMenu.open .view-menu select'));
     ok(!!vm && [...vm.options].map((o) => o.text).join(',') === 'Mål, NS og skilt,Alle objekter,Ingen', 'Visning ▾: navn i skissen (mål, NS og skilt / alle / ingen)');
     ok(!!$('#viewMenu .view-menu input[type=range][aria-label="Tekststørrelse"]') && !!$('#viewMenu .view-menu input[type=range][aria-label="Symbolstørrelse"]') && $('#viewMenu .view-menu').textContent.includes('Rutenett'), 'Visning ▾: rutenett, symbol- og tekststørrelse');
+    { const sv = $('#sceneryOn'); ok(sv?.checked === true, 'Visning ▾: «Skog og himmel i 3D» er på som standard'); if (sv) { sv.click(); const off = w.localStorage.getItem('nrof-3d-skog'); sv.click(); ok(off === '0' && w.localStorage.getItem('nrof-3d-skog') === '1', 'Visning ▾: skog og himmel kan slås av og på'); } }
     ok($('#viewMenu .view-menu input[aria-label="Symbolstørrelse"]')?.max === '5', 'Visning ▾: symbolstørrelsen går opp til 500 %');
     vm.value = 'none'; vm.dispatchEvent(new w.Event('change')); await sleep(80);
     ok(!lbl(fig) && !!lbl(barrel), '«Ingen» skjuler navnene, men objektets eget «vis alltid» gjelder');

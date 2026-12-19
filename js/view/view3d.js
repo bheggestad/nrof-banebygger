@@ -8,14 +8,20 @@
 //   C huker, X ligger, Q/E lener, midtre knapp + dra flytter hodet litt (se gjennom åpninger).
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { CATALOG, dims, figureBoard } from '../core/catalog.js';
+import { CATALOG, dims, figureBoard, feetDepth } from '../core/catalog.js';
 import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes, terrainAt, labelShown } from '../core/stage.js';
-import { buildObject, buildLine, gravelTexture } from './models3d.js';
+import { buildObject, buildLine } from './models3d.js';
+import { Scenery } from './scenery.js';
+import { photoEvents, photosReady } from './photo.js';
+import { offsetPolyline, frontSign } from '../core/track.js';
 import { DEG, dist, bounds, toWorld, normAngle } from '../core/geometry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const EYE = { stand: 1.7, crouch: 1.05, prone: 0.35 };
 const DRAG_PX = 4;
+const SCENERY_KEY = 'nrof-3d-skog';
+/** Skog og himmel i 3D av/på (huskes i nettleseren). */
+export const sceneryPref = () => localStorage.getItem(SCENERY_KEY) !== '0';
 
 // Massive flater stopper sikten; nett, gjerder, glass og påmalte tall/bokstaver gjør det ikke.
 function blocksSight(m) {
@@ -54,9 +60,11 @@ export class View3D {
 
   #init() {
     const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
-    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const lite = matchMedia('(pointer: coarse)').matches; // mobil og nettbrett: lettere skog og skygger
+    r.setPixelRatio(Math.min(lite ? 1.5 : 2, window.devicePixelRatio || 1));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap; // med radius: myke skygger som i overskyet vær
+    r.shadowMap.autoUpdate = false; // skyggene regnes bare på nytt når stagen endres (sync)
     this.renderer = r;
     this.host.append(r.domElement);
     r.domElement.tabIndex = 0;
@@ -67,26 +75,28 @@ export class View3D {
     this.#hudInit();
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#c6dcec');
-    scene.fog = new THREE.Fog('#c6dcec', 140, 520);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.03, 3000);
     this.camera.position.set(15, 25, 50);
     this.camera.lookAt(15, 0, 15);
 
-    scene.add(new THREE.HemisphereLight('#eaf3ff', '#8a826c', 1.15));
-    const sun = new THREE.DirectionalLight('#fffaf0', 1.7);
+    // Himmelen gir det meste av lyset (Scenery); sola bak skydekket gir retning og myke skygger.
+    const sun = new THREE.DirectionalLight('#fff6e8', 1.75);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(Math.min(lite ? 2048 : 4096, r.capabilities.maxTextureSize));
     sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    sun.shadow.radius = lite ? 2 : 3.5;
     this.sun = sun;
     scene.add(sun, sun.target);
 
-    this.groundTex = gravelTexture('#b4ad9b', 1, 4);
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', map: this.groundTex, roughness: 1 }));
-    this.ground.rotation.x = -Math.PI / 2;
-    this.ground.receiveShadow = true;
-    scene.add(this.ground);
+    this.scenery = new Scenery(scene, r, { lite });
+    this.scenery.setOn(sceneryPref());
+    this.scenery.onChange = () => this.redraw();
+    this.ground = this.scenery.ground;
+    photoEvents.addEventListener('load', () => this.redraw(true));
+    this.contact = new THREE.Group(); // mørkning der ting står på bakken
+    scene.add(this.contact);
     this.gridGroup = new THREE.Group();
     scene.add(this.gridGroup);
     this.world = new THREE.Group();
@@ -142,6 +152,7 @@ export class View3D {
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.redraw();
   }
 
   // ---------- Scene fra stage ----------
@@ -185,9 +196,79 @@ export class View3D {
     }
     for (const [id, c] of this.cache) if (!seen.has(id)) { this.#dispose(c.obj); if (c.label) c.label.removeFromParent(); this.cache.delete(id); }
     this.#site();
+    if (!this.g) this.#surroundings(s); // ikke midt i en dra-bevegelse
+    this.#contacts(s);
     this.#ropes(s);
     this.#highlight();
     this.#drawPreview();
+    this.redraw(true);
+  }
+
+  /** Tegn bildet på nytt (ellers tegnes det sjeldnere når ingenting skjer). shadows: regn skyggene på nytt. */
+  redraw(shadows = false) {
+    this.drawUntil = performance.now() + 400;
+    if (shadows && this.renderer) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Skog, åser og himmel av/på. */
+  setScenery(on) {
+    localStorage.setItem(SCENERY_KEY, on ? '1' : '0');
+    if (!this.ready) return;
+    this.scenery.setOn(on);
+    if (this.active) this.sync();
+  }
+
+  /** Fototeksturene er lastet (brukes før utskrift). */
+  texturesReady() { return photosReady(); }
+
+  #surroundings(s) {
+    const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
+    for (const o of s.items) pts.push(...extentPoints(s, o));
+    this.scenery.update(s, bounds(pts));
+  }
+
+  /** Myk mørkning under alt som står på bakken og langs trekassen – det som får ting til å «stå» i grusen. */
+  #contacts(s) {
+    if (!this.contactMat) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const x = c.getContext('2d'), im = x.createImageData(64, 64);
+      for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+        const u = Math.abs(i - 31.5) / 32, v = Math.abs(j - 31.5) / 32, d = Math.min(1, (u ** 3 + v ** 3) ** (1 / 3)), k = 1 - d;
+        im.data[4 * (j * 64 + i) + 3] = 255 * k * k * (3 - 2 * k);
+      }
+      x.putImageData(im, 0, 0);
+      const map = new THREE.CanvasTexture(c);
+      this.contactMat = new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, opacity: .55, depthWrite: false });
+      this.contactGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    }
+    for (const m of this.contact.children) if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose();
+    this.contact.clear();
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), list = [];
+    for (const o of s.items) {
+      if (o.points) {
+        // Langs foten av trekassen og tegnede vegger: smale striper på hver side.
+        const t = o.type === 'holderTrack', wall = o.type === 'wallLine';
+        if ((!t && !wall) || o.points.length < 2) continue;
+        const d = dims(o).d / 2, pts = o.closed ? [...o.points, o.points[0]] : o.points;
+        for (const side of t ? [frontSign(o)] : [1, -1]) {
+          const A = offsetPolyline(pts, side * (d - .25)), B = offsetPolyline(pts, side * (d + .5)), pos = [], uv = [], idx = [];
+          A.forEach((p, i) => { pos.push(p.x, .007, p.y, B[i].x, .007, B[i].y); uv.push(.5, .5, .5, 1); if (i) { const j = 2 * i; idx.push(j - 2, j - 1, j, j, j - 1, j + 1, j - 2, j, j - 1, j, j + 1, j - 1); } });
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+          this.contact.add(new THREE.Mesh(g, this.contactMat));
+        }
+        continue;
+      }
+      const { w, d, h } = dims(o);
+      if (o.parent || h < .08 || ['text', 'start', 'ao'].includes(o.type) || elevation(s, o) > .03) continue;
+      const p = pose(s, o), m = Math.min(.35, .1 + h * .2);
+      list.push(M.compose(new THREE.Vector3(p.x, .006, p.y), Q.setFromAxisAngle(UP, -(p.rot || 0) * DEG), new THREE.Vector3(w + m, 1, Math.max(d, feetDepth(o)) + m)).clone());
+    }
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(this.contactGeo, this.contactMat, list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m));
+    im.frustumCulled = false;
+    this.contact.add(im);
   }
 
   /** Snorer fra utløser til bevegelige mål: ligger slakk på terrenget (kasse, bakvegg, voll) mellom festene. */
@@ -256,10 +337,6 @@ export class View3D {
     if (key === this.siteKey) return;
     this.siteKey = key;
     const { width: W, depth: D, gridStep } = s.site;
-    const size = Math.max(W, D) + 220;
-    this.ground.scale.set(size, size, 1);
-    this.ground.position.set(W / 2, 0, D / 2);
-    this.groundTex.repeat.set(size / 3, size / 3);
     this.gridGroup.clear();
     if (s.site.showGrid) {
       const pts = [];
@@ -268,7 +345,7 @@ export class View3D {
       for (let y = 0; y <= D + 1e-6; y += step) pts.push(0, .003, y, W, .003, y);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      this.gridGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#6f6a5c', transparent: true, opacity: .22 })));
+      this.gridGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#3d3f3c', transparent: true, opacity: .2 })));
     }
     const R = Math.max(W, D) + 20;
     this.sun.position.set(W / 2 - R * .6, R * 1.4, D / 2 + R * .9);
@@ -279,6 +356,7 @@ export class View3D {
   }
 
   #highlight() {
+    this.redraw();
     this.helpers.clear();
     for (const id of this.store.selection) {
       const c = this.cache.get(id);
@@ -314,6 +392,7 @@ export class View3D {
   }
 
   #drawPreview() {
+    this.redraw();
     this.preview.clear();
     const t = this.editor.tool;
     const pts = t.kind === 'draw' ? [...t.points, ...(this.hoverPt ? [this.hoverPt] : [])] : t.kind === 'measure' && t.a ? [t.a, t.b || this.hoverPt].filter(Boolean) : [];
@@ -804,6 +883,7 @@ export class View3D {
 
   #marker(p) {
     if (!this.snapMarker) return;
+    this.redraw();
     this.snapMarker.visible = !!p;
     if (p) this.snapMarker.position.set(p.x, .02, p.y);
   }
@@ -827,7 +907,7 @@ export class View3D {
       const lean = (k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0);
       fp.lean += (lean - fp.lean) * Math.min(1, dt * 10);
       const side = fp.head.x + fp.lean * 0.3;
-      const eye = new THREE.Vector3(fp.x - sy * side, Math.max(0.15, fp.eye + fp.jump + fp.head.y), fp.y + cy * side);
+      const eye = new THREE.Vector3(fp.x - sy * side, this.scenery.heightAt(fp.x, fp.y) + Math.max(0.15, fp.eye + fp.jump + fp.head.y), fp.y + cy * side);
       const dir = new THREE.Vector3(cy * Math.cos(fp.pitch), Math.sin(fp.pitch), sy * Math.cos(fp.pitch));
       this.camera.up.copy(UP);
       this.camera.position.copy(eye);
@@ -835,8 +915,33 @@ export class View3D {
       if (Math.abs(fp.lean) > 0.01) this.camera.rotateZ(-fp.lean * 0.12);
     }
     if (this.mode === 'shooter' ? t - (this.sightT || 0) > 120 : this.sightT) this.updateSight(t);
-    this.renderer.render(this.scene, this.camera);
+    // Står alt stille, tegnes bildet bare noen ganger i sekundet (sparer batteri og vifte).
+    const cam = this.camera, v = this.seen ||= { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), fov: 0 };
+    if (!v.p.equals(cam.position) || !v.q.equals(cam.quaternion) || v.fov !== cam.fov || this.g) { v.p.copy(cam.position); v.q.copy(cam.quaternion); v.fov = cam.fov; this.redraw(); }
+    if (t > (this.drawUntil || 0) && t - (this.drawnAt || 0) < 250) { this.slow = null; return; }
+    this.#pace(t - (this.drawnAt || t));
+    this.drawnAt = t;
+    this.#render();
     this.labels.render(this.scene, this.camera);
+  }
+
+  /** Treg maskin: går tegningen under ca. 22 bilder i sekundet over tid, senkes oppløsningen og detaljene trinnvis. */
+  #pace(ms) {
+    if (ms > 600 || ms <= 0) { this.slow = null; return; }
+    const s = this.slow ||= { n: 0, sum: 0 };
+    s.n++; s.sum += ms;
+    if (s.n < 30) return;
+    const avg = s.sum / s.n; this.slow = null;
+    if (avg < 45 || (this.paceStep || 0) >= 3) return;
+    this.paceStep = (this.paceStep || 0) + 1;
+    const r = this.renderer;
+    if (this.paceStep === 2) this.scenery.lighten();
+    else { r.setPixelRatio(Math.min(r.getPixelRatio(), this.paceStep === 1 ? 1 : .75)); this.#resize(); }
+  }
+
+  #render() {
+    this.scenery.tick(this.camera, this.mode !== 'shooter');
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Skytterens øye: merker som skjules av vegger, voll o.l. vises ikke. I oversikt vises alle merker. */
@@ -900,6 +1005,7 @@ export class View3D {
     }
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+    this.scenery.tick(this.camera, cam ? cam.pitch > .12 : this.mode !== 'shooter');
     this.renderer.render(this.scene, this.camera);
     const url = this.renderer.domElement.toDataURL('image/png');
     if (c0) { this.camera.position.copy(c0.p); this.camera.quaternion.copy(c0.q); this.camera.up.copy(c0.up); this.camera.fov = c0.fov; this.camera.updateMatrixWorld(); }
