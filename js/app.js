@@ -17,6 +17,7 @@ import { openLibrary, facilityInto, saveFacilityFlow, listBanemaler, getBanemal,
 import { LAYOUTS, applySite } from './core/site.js';
 import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
+import { iconize, setText } from './ui/icons.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
 let editor, plan, view3d = null, view3dLoading = null;
@@ -28,6 +29,7 @@ let myMatches = []; // stevner brukeren kan se (for kobling stage ↔ stevne)
 // ======================= Oppstart =======================
 async function boot() {
   document.title = CONFIG.appName;
+  iconize(document.body); // knappene i index.html
   rememberDeepLink();
   window.addEventListener('hashchange', () => { if (api.user?.active && !$('#app').hidden) openDeepLink(); else openDeepLinkAnon(); });
   registerOffline();
@@ -88,9 +90,9 @@ function showApp() {
 
 function updateUserUi() {
   const u = api.user;
-  $('#userMenuBtn').textContent = '👤 ' + (u.full_name || u.email || 'Konto') + ' ▾';
+  setText($('#userMenuBtn'), '👤 ' + (u.full_name || u.email || 'Konto') + ' ▾');
   $('#adminBtn').hidden = !can(u, 'manage_users') && !can(u, 'invite_members');
-  $('#adminBtn').textContent = can(u, 'manage_users') ? '⚙ Admin – medlemmer og tilganger …' : '⚙ Medlemmer …';
+  setText($('#adminBtn'), can(u, 'manage_users') ? '⚙ Admin – medlemmer og tilganger …' : '⚙ Medlemmer …');
   $('#logoutBtn').hidden = $('#logoutSep').hidden = api.mode !== 'supabase';
   const fac = $('#saveFacBtn');
   fac.disabled = !can(u, 'manage_facilities');
@@ -192,7 +194,7 @@ function setRightTab(t) {
 function updateTitle() {
   const s = store.stage, d = store.doc;
   const name = s.meta.title || 'Ny stage';
-  $('#docTitle').textContent = (d?.match_id ? '🔒 ' : d?.visibility === 'private' ? 'Privat: ' : '') + name;
+  setText($('#docTitle'), (d?.match_id ? '🔒 ' : d?.visibility === 'private' ? 'Privat: ' : '') + name);
   $('#docState').textContent = store.dirty ? '● ikke lagret' : d?.id ? 'lagret' : '';
   $('#docState').className = store.dirty ? 'dirty' : 'clean';
   $('#readOnly').hidden = !isReadOnly();
@@ -271,7 +273,7 @@ function updateToolUi() {
   const t = editor.tool.kind;
   $$('[data-act="select"]').forEach((b) => b.classList.toggle('on', t === 'select'));
   $$('[data-act="measure"]').forEach((b) => b.classList.toggle('on', t === 'measure'));
-  $$('[data-act="snap"]').forEach((b) => { b.classList.toggle('on', editor.snapOn); b.textContent = '🧲 Snapping: ' + (editor.snapOn ? 'på' : 'av'); b.title = 'Snapping ' + (editor.snapOn ? 'på' : 'av') + ' (S). Hold Alt for å slå av midlertidig.'; });
+  $$('[data-act="snap"]').forEach((b) => { b.classList.toggle('on', editor.snapOn); setText(b, '🧲 Snapping: ' + (editor.snapOn ? 'på' : 'av')); b.title = 'Snapping ' + (editor.snapOn ? 'på' : 'av') + ' (S). Hold Alt for å slå av midlertidig.'; });
   $('#views').dataset.tool = t;
 }
 
@@ -378,6 +380,16 @@ function bindPanels() {
   $('#palToggle').addEventListener('click', () => flip('nrof-hide-pal'));
   $('#sideToggle').addEventListener('click', () => flip('nrof-hide-side'));
   apply();
+  // Mobil: paletten og sidepanelet åpnes nedenfra med knappene i bunnen (samme knapp lukker igjen).
+  const sheet = (k) => {
+    for (const x of ['pal', 'side']) ed.classList.toggle('mob-' + x, x === k && !ed.classList.contains('mob-' + x));
+    $$('.mob-bar [data-mob]').forEach((b) => b.classList.toggle('on', ed.classList.contains('mob-' + b.dataset.mob)));
+  };
+  $$('.mob-bar [data-mob]').forEach((b) => b.addEventListener('click', () => sheet(b.dataset.mob)));
+  // Et objekt er lagt inn fra paletten: lukk den, så det synes i skissen.
+  const closePal = () => { if (ed.classList.contains('mob-pal')) sheet('pal'); };
+  $('#palette').addEventListener('click', (e) => { if (e.target.closest('.pal') && matchMedia('(max-width: 620px)').matches) setTimeout(closePal, 60); });
+  document.addEventListener('paldrop', () => setTimeout(closePal, 60));
 }
 
 // ---------- Menyer ----------
@@ -452,7 +464,7 @@ async function guardDirty() {
 }
 
 /** Felles for biblioteket: åpne stage, eller lage ny stage på en banemal. */
-function libCtx() { return { api, store, open: openFromLibrary, newFromFacility: (fac) => newStageFlow({ facility: fac }) }; }
+function libCtx() { return { api, store, open: openFromLibrary, newFromFacility: (fac) => newStageFlow({ facility: fac }), newStage: () => newStageFlow() }; }
 
 function fitAll() { requestAnimationFrame(() => { plan.fit(); if (view3d?.active) view3d.frame(); }); }
 

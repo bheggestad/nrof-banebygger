@@ -142,8 +142,11 @@ body.pal-dragging, body.pal-dragging * { cursor: grabbing !important; }
 .plan2d .hv, .plan2d .hnum { cursor: grab; } .plan2d .hmid { cursor: copy; } .plan2d .hrot { cursor: alias; }
 .view3d-canvas { display: block; width: 100%; height: 100%; outline: none; }
 .labels3d { position: absolute; inset: 0; pointer-events: none; z-index: 1; } /* egen stabel: merkene havner under hjelpetekstene */
-.lbl3d { font: 600 12px system-ui, sans-serif; color: #102a22; background: #ffffffd0; padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
-.lbl3d.sel { background: #0b7bd6; color: #fff; }
+/* Navn i 3D: punktet sitter på toppen av objektet; skiltet står litt over, med en tynn strek ned (løftes mer når skilt ville ha overlappet). */
+.lbl3d { width: 0; height: 0; }
+.lbl3d > span { position: absolute; left: 0; bottom: 12px; transform: translateX(-50%); font: 600 11px/1.25 system-ui, sans-serif; color: #102a22; background: #ffffffe0; padding: 0 4px; border-radius: 3px; white-space: nowrap; box-shadow: 0 1px 2px #0003; }
+.lbl3d > i { position: absolute; left: -0.5px; bottom: 0; width: 1px; height: 12px; background: #ffffffd0; box-shadow: 0 0 1px #0007; }
+.lbl3d.sel > span { background: #0b7bd6; color: #fff; } .lbl3d.sel > i { background: #0b7bd6; }
 .fp-help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: #102a22d0; color: #fff; padding: 6px 12px; border-radius: 6px; z-index: 5; font-size: 12.5px; pointer-events: none; max-width: calc(100% - 20px); text-align: center; }
 .fp-help b, .nav-help b { color: #ffd27a; font-weight: 600; }
 /* 3D: hjelpelinje i oversikt, sikte og startskilt i skytterens øye */
@@ -402,6 +405,14 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .print-preview > .sheet.map-page, .print-preview > .sheet.view3d-page { height: 297mm; }
 .print-preview > .sheet.map-page.land, .print-preview > .sheet.view3d-page.land { height: 210mm; padding: 8mm; }
 /* Briefsiden krympes litt om nødvendig, så alt får plass på én stående side. */
+/* Mye plass igjen på siden: større skrift (fitBrief velger det største trinnet som får plass). */
+.sheet.brief.grow1 { font-size: 12pt; gap: 5mm; } .sheet.brief.grow1 header h1 { font-size: 20pt; } .sheet.brief.grow1 .brow strong { font-size: 9.5pt; }
+.sheet.brief.grow1 .sumtable, .sheet.brief.grow1 .ttable, .sheet.brief.grow1 .legend { font-size: 10pt; } .sheet.brief.grow1 .bgrid { gap: 3mm 6mm; }
+.sheet.brief.grow2 { font-size: 13.5pt; gap: 6mm; } .sheet.brief.grow2 header h1 { font-size: 22pt; } .sheet.brief.grow2 .brow strong { font-size: 10.5pt; }
+.sheet.brief.grow2 .sumtable, .sheet.brief.grow2 .ttable, .sheet.brief.grow2 .legend { font-size: 11pt; } .sheet.brief.grow2 .bgrid { gap: 4mm 7mm; }
+.sheet.brief.grow3 { font-size: 15pt; gap: 7mm; } .sheet.brief.grow3 header h1 { font-size: 24pt; } .sheet.brief.grow3 .brow strong { font-size: 11.5pt; }
+.sheet.brief.grow3 .sumtable, .sheet.brief.grow3 .ttable, .sheet.brief.grow3 .legend { font-size: 12pt; } .sheet.brief.grow3 .bgrid { gap: 5mm 8mm; }
+.sheet.brief[class*=grow] .sumtable th, .sheet.brief[class*=grow] .sumtable td { padding: 1mm 3mm; }
 .sheet.brief.fit1 { font-size: 9.5pt; gap: 3mm; }
 .sheet.brief.fit1 .bgrid { gap: 1.5mm 4mm; }
 .sheet.brief.fit1 header h1 { font-size: 16pt; }
@@ -428,6 +439,7 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet .stable td.cls { width: 26mm; white-space: nowrap; }
 .sheet .stable .cls-opt { font-size: 7.5pt; color: #555; letter-spacing: .2mm; }
 .sheet .key { font-size: 8.5pt; color: #333; }
+.sheet .brow.key { font-size: .85em; } /* følger skriftstørrelsen på briefen */
 .sheet table.results th, .sheet table.results td { border: .2mm solid #999; padding: 1mm 2mm; }
 
 #toast { position: fixed; left: 50%; bottom: 40px; transform: translate(-50%, 30px); background: #1d2a24; color: #fff; padding: 9px 16px; border-radius: 8px; box-shadow: 0 6px 20px #0004; opacity: 0; pointer-events: none; transition: .2s; z-index: 1000; max-width: min(600px, 92vw); }
@@ -436,6 +448,19 @@ body.on-match:has(#page-match .sb-bottom) #toast { bottom: auto; top: 70px; tran
 body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50%, 0); }
 #toast.err { background: var(--err); } #toast.warn { background: #8a5a00; } #toast.ok { background: var(--ok); }
 #printRoot { display: none; }
+
+/* Ikoner (js/ui/icons.js) – tegnes med tekstfargen */
+.ico { width: 1.15em; height: 1.15em; vertical-align: -.22em; margin-right: .38em; flex: none; }
+button.icon .ico { margin-right: 0; }
+h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-align: -.12em; color: #6b5a2a; }
+#docTitle .ico { color: #ffd27a; }
+.mob-bar { display: none; }
+
+/* Tomme sider: hva som hører hjemme her, og en tydelig knapp */
+.empty-state { text-align: center; padding: 28px 20px; margin: 18px auto; max-width: 540px; background: #fff; border: 1px dashed #b9c7bc; border-radius: 12px; }
+.empty-state h3 { margin: 0 0 6px; font-size: 17px; color: var(--brand); }
+.empty-state p { margin: 0 auto 14px; color: var(--muted); line-height: 1.45; max-width: 460px; }
+.empty-state button.primary { font-size: 15px; padding: 8px 18px; }
 
 /* ---------- Smale skjermer ---------- */
 @media (max-width: 1100px) { .editor { --pal-w: 180px; --side-w: 290px; } .pal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -449,13 +474,27 @@ body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50
   .toolbar { gap: 6px; padding: 5px 6px; }
 }
 @media (max-width: 620px) {
-  .editor { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .editor > .palette, .editor > .center, .editor > .side { grid-column: auto; }
-  .edge-toggle { display: none; }
-  .editor.hide-pal > .palette { display: block; } .editor.hide-side > .side { display: flex; }
-  .palette { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .pal-grid { grid-template-columns: repeat(6, 1fr); }
-  .side { max-height: 40vh; }
+  /* Skissen fyller skjermen. Paletten og egenskapene åpnes som ark nedenfra (knappene i bunnen). */
+  .editor { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .editor > .center { grid-column: 1; grid-row: 1; }
+  .edge-toggle, .statusbar { display: none; }
+  .editor > .palette, .editor > .side { display: none !important; position: fixed; left: 0; right: 0; bottom: 58px; z-index: 40; max-height: 62vh; border: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px #0003; }
+  .editor.mob-pal > .palette { display: block !important; overflow: hidden auto; }
+  .editor.mob-side > .side { display: flex !important; height: 62vh; }
+  .pal-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .mob-bar { display: flex; grid-column: 1; grid-row: 2; gap: 8px; padding: 7px 8px; background: #f8faf7; border-top: 1px solid var(--line); }
+  .mob-bar button { flex: 1; min-height: 44px; font-size: 15px; font-weight: 600; }
+  .mob-bar button.on { background: var(--brand2); border-color: var(--brand2); color: #fff; }
+  /* Toppfelt og verktøylinje: bare ikonene der det finnes et ikon, så alt får plass på én–to linjer. */
+  .topbar { gap: 6px; padding: 5px 6px; }
+  .brand .app-name { display: none; }
+  .doc { order: 9; flex-basis: 100%; font-size: 13px; }
+  .topbar .menus > button:has(.ico), .topbar .menu > button:has(.ico), .toolbar button:has(.ico), .v3d-bar button:has(.ico) { font-size: 0; padding-left: 9px; padding-right: 9px; }
+  .topbar .menus > button .ico, .topbar .menu > button .ico, .toolbar button .ico, .v3d-bar button .ico { width: 19px; height: 19px; margin: 0; vertical-align: middle; }
+  .topbar .lbl, .toolbar .lbl { display: none; }
+  .toolbar { gap: 4px; padding: 4px 5px; }
+  .toolbar button { min-height: 34px; }
+  .v3d-bar .ghost-pct input { width: 60px; }
   .score-layout { grid-template-columns: 1fr; }
   .views[data-mode="split"] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }

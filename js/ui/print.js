@@ -116,16 +116,21 @@ export function scoreSheetHtml(stage, competitors = [], opts = {}) {
   </article>`;
 }
 
-/** Gjør skriften på briefsiden mindre til alt får plass på én stående A4 (så langt det går). */
+/**
+ * Skriften på briefsiden: så stor som mulig mens alt får plass på én stående A4. Er det god plass, blir den
+ * større (grow1–3, lettere å lese på avstand); er det trangt, mindre (fit1–2).
+ */
+export const FIT_STEPS = ['grow3', 'grow2', 'grow1', '', 'fit1', 'fit2'];
 export function fitBrief(root) {
   const el = root.querySelector('.sheet.brief');
   if (!el?.isConnected) return;
   const over = () => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height / r.width > 297 / 210 + 0.004; };
-  el.classList.remove('fit1', 'fit2');
-  if (!over()) return;
-  el.classList.add('fit1');
-  if (!over()) return;
-  el.classList.replace('fit1', 'fit2');
+  el.classList.remove(...FIT_STEPS.filter(Boolean));
+  for (const c of FIT_STEPS) {
+    if (c) el.classList.add(c);
+    if (!over() || c === 'fit2') return;
+    if (c) el.classList.remove(c);
+  }
 }
 
 // Valgene huskes til neste utskrift: de generelle for alle stager, utsnitt og 3D-perspektiv bare for samme stage.

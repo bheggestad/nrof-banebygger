@@ -100,7 +100,10 @@ export async function openLibrary(ctx, startTab = 'club') {
       const shown = facs.filter(bySiteRange)
         .filter((f) => !q || [f.name, f.site_name, f.range_name, f.description].join(' ').toLowerCase().includes(q))
         .sort(sorters[sortSel.value] || sorters.created);
-      if (!shown.length) list.append(h('p.muted.pad', { text: 'Ingen banemaler funnet.' }));
+      if (!facs.length) list.append(emptyBox('Ingen banemaler ennå', can(user, 'manage_facilities')
+        ? 'En banemal er de faste tingene på en bane: voll, trekasse, venstre- og høyrebegrensning. Tegn dem én gang og velg 💾 Lagre ▾ → «Lagre som banemal». Så kan alle bygge stager oppå.'
+        : 'En banemal er de faste tingene på en bane: voll, trekasse, venstre- og høyrebegrensning. Banemester og administrator lager banemaler.'));
+      else if (!shown.length) list.append(h('p.muted.pad', { text: 'Ingen banemaler funnet.' }));
       for (const f of shown) list.append(facCard(f));
       return;
     }
@@ -111,10 +114,20 @@ export async function openLibrary(ctx, startTab = 'club') {
       .filter(bySiteRange)
       .filter((r) => !q || [r.title, r.summary?.facility, r.summary?.range, r.summary?.description, r.summary?.stageNo, (r.tags || []).join(' '), api.name(r.created_by), matches.get(r.match_id)?.name].join(' ').toLowerCase().includes(q))
       .sort(sorters[sortSel.value] || sorters.created);
-    if (!shown.length && !(tab === 'archive' && facsArchived.length)) list.append(h('p.muted.pad', { text: tab === 'private' ? 'Ingen private stager. Velg «Privat bibliotek» når du lagrer.' : 'Ingen treff.' }));
+    const none = !stageRows(tab).length && !(tab === 'archive' && facsArchived.length);
+    if (none) list.append({
+      club: () => emptyBox('Klubbiblioteket er tomt', 'Her havner stagene som deles med hele klubben. Tegn en stage og velg 💾 Lagre → klubbiblioteket.', true),
+      private: () => emptyBox('Ingen private stager ennå', 'Velg «Privat bibliotek» når du lagrer, så ser bare du stagen. Du kan flytte den til klubbiblioteket når den er klar.', true),
+      archive: () => emptyBox('Arkivet er tomt', 'Stager og banemaler du arkiverer, havner her. Herfra kan de gjenopprettes.'),
+    }[tab]());
+    else if (!shown.length && !(tab === 'archive' && facsArchived.length)) list.append(h('p.muted.pad', { text: 'Ingen treff.' }));
     for (const r of shown) list.append(card(r));
     if (tab === 'archive') for (const f of facsArchived.filter((f) => !q || [f.name, f.site_name, f.range_name].join(' ').toLowerCase().includes(q))) list.append(facCard(f));
   };
+
+  /** Tom fane: hva som hører hjemme her, og (for stager) en knapp som lager en ny. */
+  const emptyBox = (title, text, withNew = false) => h('div.empty-state', {}, h('h3', { text: title }), h('p', { text }),
+    withNew && ctx.newStage && can(user, 'create_stages') ? h('button.primary', { type: 'button', text: '＋ Ny stage', onclick: () => { m.close(); ctx.newStage(); } }) : null);
 
   /** Bare administrator: velg hvem som skal stå som eier av stagen. */
   const changeOwner = async (r) => {

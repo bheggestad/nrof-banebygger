@@ -551,6 +551,15 @@ try {
     { const sh3 = scoreSheetHtml(sP, [{ name: 'Ola', cls: 'T2' }, { name: 'Kari', cls: '' }, { name: '', cls: '' }]);
       ok(sh3.includes('<td class="cls">T2</td>') && (sh3.match(/T1 · T2 · Åpen/g) || []).length === 2, 'skåringsskjema: klassen står der den er satt, ellers T1 · T2 · Åpen å ringe rundt'); }
     ok(!bh2.includes('ttable') && briefHtml(sP, '<svg></svg>', { targets: true }).includes('ttable'), 'måloversikten er et tillegg');
+    { // Skriften på briefen: større når det er god plass, mindre når det er trangt
+      const { fitBrief } = await import('../js/ui/print.js');
+      const wrap = document.createElement('div'); wrap.className = 'print-preview'; wrap.style.cssText = 'position:absolute;left:-3000px;top:0;width:900px';
+      document.body.append(wrap);
+      wrap.innerHTML = briefHtml(sP, null); fitBrief(wrap); const c1 = wrap.firstElementChild.className;
+      const ex = sP.brief.extra; sP.brief.extra = 'Lang tekst om gjennomføringen. '.repeat(260);
+      wrap.innerHTML = briefHtml(sP, null); fitBrief(wrap); const c2 = wrap.firstElementChild.className;
+      sP.brief.extra = ex; wrap.remove();
+      ok(/grow\d/.test(c1) && /fit\d/.test(c2), 'briefen: større skrift når det er plass, mindre når det er trangt', c1 + ' | ' + c2); }
     const PRm = await import('../js/ui/print.js');
     ok(PRm.mapPageHtml(sP, '<svg></svg>', { land: true }).includes('sheet map-page land') && !PRm.mapPageHtml(sP, '<svg></svg>').includes(' land'), 'egen side med 2D-skisse, stående eller liggende');
     ok(PRm.view3dPageHtml(sP, 'data:image/png;base64,x', { land: true }).includes('sheet view3d-page land'), 'egen side med stort 3D-bilde');
@@ -771,6 +780,12 @@ try {
     const hd = T.holderList(tk());
     ok(!!hEl && hd[14].n === 15 && hd[14].lock && near(hd[14].s, 33, 0.06) && near(hd[12].s, s10 + (hd[14].s - s10) * 3 / 5, 0.002), 'nummer som dras i 2D låses, og numrene mellom låste fordeles jevnt', hd.slice(9, 16).map((q) => q.n + '@' + q.s.toFixed(2) + (q.lock ? '🔒' : '')).join(' '));
     ok(!!plan.svg.querySelector('.hnum.locked'), 'låste numre er merket i skissen');
+    { // Holdernumrene dekkes ikke av navn, og høydetall vises ikke
+      const ov = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const nums = [...plan.svg.querySelectorAll('.holder-nums text')].map((t) => t.getBoundingClientRect()), lbls = [...plan.svg.querySelectorAll('.lbl')];
+      const hit = lbls.filter((l) => nums.some((n) => ov(l.getBoundingClientRect(), n))).map((l) => l.textContent);
+      ok(nums.length > 0 && !hit.length, 'navn i 2D legges ikke oppå holdernumrene', hit.join(', '));
+      ok(![...plan.svg.querySelectorAll('text')].some((t) => /^\+\d/.test(t.textContent)), 'ingen høydetall i 2D'); }
     store.clearSelection();
   }
 

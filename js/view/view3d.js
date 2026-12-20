@@ -292,13 +292,46 @@ export class View3D {
     if (!c.label) {
       const div = document.createElement('div');
       div.className = 'lbl3d';
+      div.append(document.createElement('span'), document.createElement('i'));
       c.label = new CSS2DObject(div);
+      c.label.userData = { lift: -1, w: 0 };
       this.scene.add(c.label);
     }
-    c.label.element.textContent = o.label;
+    const txt = c.label.element.firstChild;
+    if (txt.textContent !== o.label) { txt.textContent = o.label; c.label.userData.w = 0; }
     c.label.element.classList.toggle('sel', this.store.selection.has(o.id));
     const s = this.store.stage, p = pose(s, o);
-    c.label.position.set(p.x, elevation(s, o) + dims(o).h + .15, p.y);
+    c.label.position.set(p.x, elevation(s, o) + dims(o).h + .05, p.y);
+  }
+
+  /**
+   * Navneskiltene skal ikke dekke hverandre: det nærmeste (lengst ned på skjermen) står nærmest objektet,
+   * de andre løftes trinnvis til de står fritt. Streken ned viser hvilket objekt skiltet hører til.
+   */
+  #declutter() {
+    const { width: W, height: H } = this.labels.getSize(), v = this.tmpV ||= new THREE.Vector3(), list = [];
+    for (const c of this.cache.values()) {
+      const l = c.label;
+      if (!l || !l.visible || l.element.style.display === 'none') continue;
+      v.copy(l.position).project(this.camera);
+      if (v.z > 1) continue;
+      if (!l.userData.w) l.userData.w = l.element.firstChild.offsetWidth || 40;
+      list.push({ l, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H });
+    }
+    list.sort((a, b) => b.y - a.y);
+    const placed = [], LH = 17, BASE = 12;
+    for (const q of list) {
+      const hw = q.l.userData.w / 2 + 2;
+      let lift = BASE;
+      const free = (y1) => !placed.some((r) => q.x - hw < r[2] && q.x + hw > r[0] && y1 - LH < r[3] && y1 > r[1]);
+      for (let i = 0; i < 8 && !free(q.y - lift); i++) lift += LH;
+      placed.push([q.x - hw, q.y - lift - LH, q.x + hw, q.y - lift]);
+      if (q.l.userData.lift !== lift) {
+        q.l.userData.lift = lift;
+        q.l.element.firstChild.style.bottom = lift + 'px';
+        q.l.element.lastChild.style.height = lift + 'px';
+      }
+    }
   }
 
   /** Gjennomsiktige vegger av/på, og hvor gjennomsiktige (prosent). */
@@ -414,13 +447,36 @@ export class View3D {
   }
 
   frame() {
-    const s = this.store.stage;
-    const pts = [{ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth }];
-    for (const o of s.items) pts.push(...extentPoints(s, o));
-    const b = bounds(pts);
-    const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, R = Math.max(b.maxX - b.minX, b.maxY - b.minY);
     this.setMode('orbit');
-    this.#look(new THREE.Vector3(cx, 0, cy), new THREE.Vector3(cx, R * .75, b.maxY + R * .65));
+    const f = this.#fit(this.camera.aspect || 1.5);
+    this.#look(f.t, f.p);
+  }
+
+  /**
+   * Oversikt skrått bakfra (fra skytterens side), så nær at det som er tegnet fyller bildet.
+   * Vollene og vollen bak trekassen regnes ikke med; de får stikke ut av bildet.
+   */
+  #fit(aspect, fov = 55) {
+    const s = this.store.stage, pts = [];
+    for (const o of s.items) {
+      if (o.type === 'berm') continue;
+      if (o.type === 'holderTrack' && o.points?.length) { const r = (dims(o).d || 0.5) / 2 + 0.6; for (const q of o.points) pts.push({ x: q.x - r, y: q.y - r }, { x: q.x + r, y: q.y + r }); continue; }
+      pts.push(...extentPoints(s, o));
+    }
+    if (pts.length < 2) pts.push({ x: 0, y: 0 }, { x: s.site.width, y: s.site.depth });
+    const b = bounds(pts), cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+    const corners = [];
+    for (const x of [b.minX, b.maxX]) for (const y of [b.minY, b.maxY]) for (const z of [0, 1.8]) corners.push(new THREE.Vector3(x, z, y));
+    const t = new THREE.Vector3(cx, 0, cy), pitch = 34 * DEG, dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
+    const cam = this.fitCam ||= new THREE.PerspectiveCamera();
+    cam.fov = fov; cam.aspect = aspect; cam.near = 0.1; cam.far = 5000; cam.updateProjectionMatrix();
+    const fits = (d) => {
+      cam.position.copy(t).addScaledVector(dir, d); cam.up.copy(UP); cam.lookAt(t); cam.updateMatrixWorld();
+      return corners.every((c) => { const q = c.clone().project(cam); return q.z < 1 && Math.abs(q.x) <= 0.9 && Math.abs(q.y) <= 0.86; });
+    };
+    let lo = 2, hi = 3000;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+    return { t, p: t.clone().addScaledVector(dir, hi) };
   }
 
   topView() {
@@ -923,6 +979,7 @@ export class View3D {
     this.drawnAt = t;
     this.#render();
     this.labels.render(this.scene, this.camera);
+    this.#declutter();
   }
 
   /** Treg maskin: går tegningen under ca. 22 bilder i sekundet over tid, senkes oppløsningen og detaljene trinnvis. */
@@ -974,7 +1031,7 @@ export class View3D {
       const off = p.clone().sub(t), d = off.length() || 1;
       return { t: [t.x, t.y, t.z], yaw: Math.atan2(off.x, off.z), pitch: Math.asin(Math.max(-1, Math.min(1, off.y / d))), dist: d, fov };
     };
-    if (preset === 'overview') return from(new THREE.Vector3(cx, 0, cy), new THREE.Vector3(cx, R * .75, b.maxY + R * .65));
+    if (preset === 'overview') { const f = this.#fit(1.6); return from(f.t, f.p); }
     if (preset === 'top') return { t: [cx, 0, cy], yaw: 0, pitch: 89.5 * DEG, dist: R * 1.25, fov: 55 };
     if (preset === 'shooter') {
       const st = s.items.find((o) => o.type === 'start'), ao = s.items.find((o) => o.type === 'ao');

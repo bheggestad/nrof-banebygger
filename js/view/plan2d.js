@@ -95,7 +95,8 @@ export class Plan2D {
     for (const o of items) if (o.points && CATALOG[o.type]?.supports) out.push(this.#holderNumbers(o));
     // Navnene: først de som står fast (linjer og navn som er dratt for hånd), så resten – som flyttes
     // automatisk til en ledig plass når de ville ha overlappet et annet navn eller symbol.
-    const lbl = { placed: [], obstacles: this.#iconBoxes(s, items) };
+    // Holdernumrene på trekassen telles som navn som står fast, så målnavnene ikke legges oppå dem.
+    const lbl = { placed: items.filter((o) => o.points && CATALOG[o.type]?.supports).flatMap((o) => this.#holderNumberBoxes(o)), obstacles: this.#iconBoxes(s, items) };
     this.autoLbl = new Map();
     const fixed = (o) => !!(o.points || o.labelDx || o.labelDy || o.parent);
     for (const o of items) if (fixed(o)) out.push(this.#labelSvg(s, o, sel.has(o.id), lbl));
@@ -198,6 +199,15 @@ export class Plan2D {
       s += `<text x="${q.wx + q.nx * off}" y="${q.wy + q.ny * off + fs * .35}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#244222" stroke-width="${2.5 * p}" paint-order="stroke">${q.n}</text>`;
     }
     return `<g class="holder-nums" pointer-events="none">${s}</g>`;
+  }
+
+  /** Plassen holdernumrene tar: [minX, minY, maxX, maxY]. */
+  #holderNumberBoxes(o) {
+    const p = this.px(1), { d } = dims(o), fs = Math.max(d * .55, 11 * p), off = d / 2 + fs * .55;
+    return holderPositions(o).map((q) => {
+      const x = q.wx + q.nx * off, y = q.wy + q.ny * off, hw = String(q.n).length * fs * .32 + fs * .1;
+      return [x - hw, y - fs * .5, x + hw, y + fs * .5];
+    });
   }
 
   /** Trafikkstolpe sett ovenfra: svart gummifot og oransje stolpe med ring. */
@@ -429,8 +439,6 @@ export class Plan2D {
       // Vegg med vindu/dør (og alpingjerde med luke): veggen sett forfra, med åpningene der de sitter (som barrikaden).
       out += `<g transform="translate(${ps.x} ${ps.y}) rotate(${normAngle(ps.rot || 0)})${ps.mirror ? ' scale(-1 1)' : ''}" class="icon">${this.#wallFront(o, size)}</g>`;
     }
-    const z = elevation(s, o);
-    if (z > 0 && !o.points) out += `<text x="${ps.x - size * 0.5}" y="${ps.y - size * 0.35}" font-size="${size * 0.2}" fill="#70573d">+${round(z)}</text>`;
     return out + '</g>';
   }
 

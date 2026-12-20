@@ -1,4 +1,5 @@
 // Små DOM-hjelpere.
+import { iconize, hasEmoji } from './icons.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -12,8 +13,8 @@ export function h(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
     if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'html') el.innerHTML = v;
-    else if (k === 'text') el.textContent = v;
+    else if (k === 'html') { el.innerHTML = v; if (hasEmoji(v)) iconize(el); }
+    else if (k === 'text') { el.textContent = v; if (hasEmoji(v)) iconize(el); }
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -27,6 +28,7 @@ export function toast(text, kind = 'info', ms = 3800) {
   let t = $('#toast');
   if (!t) { t = h('div#toast', { role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
   t.textContent = text;
+  if (hasEmoji(text)) iconize(t);
   t.className = 'show ' + kind;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = ''), ms);

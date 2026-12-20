@@ -38,7 +38,9 @@ try {
 
   // Toppmenyen: «Hent» og «Lagre» som menyer, Skriv ut, Hjelp og brukermenyen med Admin (1B)
   ok($('#hentMenu')?.textContent.includes('Hent') && $('#lagreMenu')?.textContent.includes('Lagre') && $('#userMenu #adminBtn') && !$('.menus > #adminBtn'), 'toppmenyen: Hent ▾, Lagre ▾, Skriv ut, Hjelp og brukermenyen med Admin');
-  ok([...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | ') === '＋ Ny stage … | 📚 Banebibliotek … | 📄 Importer fil (json) …', 'Hent-menyen: Ny stage, Banebibliotek og Importer fil', [...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | '));
+  ok([...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | ') === '＋ Ny stage … | Banebibliotek … | Importer fil (json) …' && $('#libBtn .ico-library') && $('#importBtn .ico-file'), 'Hent-menyen: Ny stage, Banebibliotek og Importer fil (med ikoner)', [...$$('#hentMenu .menu-list button')].map((b) => b.textContent).join(' | '));
+  { const emo = /[\u{1F300}-\u{1FAFF}\u2699\u2B07\u2B06\u270F]/u, bad = $$('#app button').filter((b) => emo.test(b.textContent)).map((b) => b.textContent.trim());
+    ok(!bad.length && $('#hentMenu > button .ico-folder') && $('#printBtn .ico-print') && $('#userMenuBtn .ico-user') && $('[data-act="snap"] .ico-magnet'), 'knappene har egne ikoner i stedet for emojier', bad.join(' | ')); }
   ok([...$$('#lagreMenu .menu-list button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).join(' | ') === 'Lagre Ctrl+S | Lagre som ny stage … | Lagre som banemal … | Eksporter fil (json)', 'Lagre-menyen', [...$$('#lagreMenu .menu-list button')].map((b) => b.textContent).join(' | '));
   click($('#hentMenu > button'));
   ok($('#hentMenu').classList.contains('open') && !$('#lagreMenu').classList.contains('open'), 'Hent-menyen åpnes');
@@ -266,7 +268,9 @@ try {
   // Stevne
   click($('#matchBtn'));
   ok(await wait(() => getComputedStyle($('#hentMenu')).display === 'none' && getComputedStyle($('#lagreMenu')).display === 'none' && getComputedStyle($('#printBtn')).display === 'none' && getComputedStyle($('.doc')).visibility === 'hidden') && getComputedStyle($('#userMenu')).display !== 'none', 'Stevne-siden viser ikke byggerens knapper (14B)');
-  click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));
+  { const es = await wait(() => $('#page-match .empty-state'));
+    ok(!!es && es.textContent.includes('Ingen stevner ennå') && btnText(es, 'Lag ditt første stevne'), 'ingen stevner: forklaring og «Lag ditt første stevne»', es?.textContent.slice(0, 120)); }
+  click(await wait(() => btnText($('#page-match'), 'Nytt stevne') || btnText($('#page-match'), 'første stevne')));
   ok(await wait(() => $('#page-match .match-setup')), 'nytt stevne – oppsett');
   click(btnText($('#page-match'), 'fra biblioteket'));
   click(await wait(() => btnText($('dialog[open]'), 'Legg til')));
@@ -621,7 +625,7 @@ try {
     click(palV()); await sleep(80);
     ok(st0.stage.items.filter((o) => o.type === 'left').length === 1 && st0.stage.items.find((o) => o.type === 'left').x === x0 && $('#toast').textContent.includes('fast i banemalen'), 'fast venstrebegrensning flyttes ikke fra paletten (må låses opp)', $('#toast').textContent);
     st0.clearSelection(); click($('#sideTabs [data-tab="stage"]')); }
-  ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').textContent.startsWith('🔒') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
+  ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').firstElementChild?.matches('.ico-lock') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
   (await wait(() => $('dialog[open] form')))?.requestSubmit();
   ok(await wait(() => $('#docState').textContent === 'lagret'), 'stagen er lagret');
@@ -629,7 +633,7 @@ try {
   const card = await wait(() => $$('#page-match .lib-card').filter((c) => c.querySelector('.facts')?.textContent.startsWith('Privat')).pop()); // det siste (nyeste) stevnet
   if (card) click(btnText(card, 'Åpne'));
   ok(await wait(() => $('#page-match .tab.on')?.textContent === 'Oppsett' && $('#page-match .match-setup')), '«Åpne» på et stevne går til Oppsett');
-  ok(await wait(() => $$('#page-match .stage-row').some((x) => x.textContent.includes('🔒 1 – Hemmelig stage'))), 'den lagrede stagen ligger i stevnets øvelser', $$('#page-match .stage-row').map((x) => x.textContent.slice(0, 40)).join(' | '));
+  ok(await wait(() => $$('#page-match .stage-row').some((x) => x.textContent.includes('1 – Hemmelig stage') && x.querySelector('.ico-lock'))), 'den lagrede stagen ligger i stevnets øvelser', $$('#page-match .stage-row').map((x) => x.textContent.slice(0, 40)).join(' | '));
   ok($$('#page-match .stage-row').length === 1 && !$('#page-match .stage-row.planned'), 'stagen er koblet til øvelsen (ikke lagt til som ny)');
   click($('#builderBtn'));
   await wait(() => !$('#page-editor').hidden);
@@ -676,6 +680,24 @@ try {
   const cR = $('.center').getBoundingClientRect(), sR = $('.side').getBoundingClientRect();
   ok(sR.left >= cR.right - 2 && Math.abs(sR.top - cR.top) < 4, 'egenskapspanelet står til høyre også i smalt vindu (860 px)', `senter ${Math.round(cR.left)}-${Math.round(cR.right)}, panel fra ${Math.round(sR.left)}`);
   f.style.width = '1400px';
+  // Mobil (390 × 844): skissen fyller skjermen, paletten og egenskapene åpnes nedenfra
+  click($('#builderBtn')); await wait(() => !$('#page-editor').hidden);
+  f.style.width = '390px'; f.style.height = '844px'; await sleep(500);
+  { const vR = $('#views').getBoundingClientRect(), bar = $('.mob-bar');
+    ok(vR.height > 844 * 0.5 && getComputedStyle($('#palette')).display === 'none' && getComputedStyle($('.side')).display === 'none' && bar && getComputedStyle(bar).display !== 'none', 'mobil: skissen fyller skjermen (paletten og egenskapene er skjult)', `skisse ${Math.round(vR.height)} px`);
+    click(bar.querySelector('[data-mob="pal"]')); await sleep(150);
+    ok(getComputedStyle($('#palette')).display !== 'none' && bar.querySelector('[data-mob="pal"]').classList.contains('on'), 'mobil: «Objekter» åpner paletten nedenfra');
+    click(bar.querySelector('[data-mob="side"]')); await sleep(150);
+    ok(getComputedStyle($('#palette')).display === 'none' && getComputedStyle($('.side')).display !== 'none', 'mobil: «Egenskaper og brief» bytter til sidepanelet');
+    click(bar.querySelector('[data-mob="side"]')); await sleep(150);
+    ok(getComputedStyle($('.side')).display === 'none', 'mobil: samme knapp lukker igjen');
+    click(bar.querySelector('[data-mob="pal"]')); await sleep(150);
+    const n0 = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store.stage.items.length;
+    click($('.pal')); await sleep(300);
+    ok(getComputedStyle($('#palette')).display === 'none', 'mobil: paletten lukkes når et objekt er lagt inn');
+    const tb = $('.topbar').getBoundingClientRect();
+    ok(tb.height < 110 && getComputedStyle($('#printBtn')).fontSize === '0px', 'mobil: toppfeltet viser bare ikonene', `toppfelt ${Math.round(tb.height)} px`); }
+  f.style.width = '1400px'; f.style.height = '860px'; await sleep(300);
 } catch (e) { ok(false, 'testkjøring', e.stack); }
 ok(!errors.length, 'ingen ufangede feil i appen', errors.join(' | '));
 document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');

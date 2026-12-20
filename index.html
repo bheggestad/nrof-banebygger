@@ -29,7 +29,7 @@
 
   <div id="app" hidden>
     <header class="topbar">
-      <div class="brand"><span class="logo" aria-hidden="true">◎</span><span>Ulveklubbens banebygger</span><span id="modeBadge" class="badge warn" title="Ikke koblet til Supabase – alt lagres bare i denne nettleseren." hidden>Lokal modus</span><span id="netBadge" class="badge warn" title="Ingen kontakt med serveren. Skåring og endringer i stevnet lagres på enheten og sendes når nettet er tilbake." hidden>Uten nett</span></div>
+      <div class="brand"><span class="logo" aria-hidden="true">◎</span><span class="app-name">Ulveklubbens banebygger</span><span id="modeBadge" class="badge warn" title="Ikke koblet til Supabase – alt lagres bare i denne nettleseren." hidden>Lokal modus</span><span id="netBadge" class="badge warn" title="Ingen kontakt med serveren. Skåring og endringer i stevnet lagres på enheten og sendes når nettet er tilbake." hidden>Uten nett</span></div>
       <nav class="pages" aria-label="Sider">
         <button id="builderBtn" type="button" class="on">Bygger</button>
         <button id="matchBtn" type="button">Stevne</button>
@@ -59,7 +59,7 @@
           </div>
         </div>
         <button id="printBtn" class="builder-only" type="button" title="A4-brief og skåringsskjema (Ctrl+P)">🖨 Skriv ut</button>
-        <button id="helpBtn" type="button" title="Hjelp og hurtigtaster">? Hjelp</button>
+        <button id="helpBtn" type="button" title="Hjelp og hurtigtaster">?<span class="lbl"> Hjelp</span></button>
         <div class="menu" id="userMenu">
           <button id="userMenuBtn" type="button" aria-haspopup="true">👤 ▾</button>
           <div class="menu-list" role="menu">
@@ -83,17 +83,17 @@
             <button type="button" data-view="3d">3D</button>
           </div>
           <div class="seg">
-            <button type="button" data-act="select" title="Velg og flytt (V)">↖ Velg</button>
+            <button type="button" data-act="select" title="Velg og flytt (V)">↖<span class="lbl"> Velg</span></button>
             <button type="button" data-act="measure" title="Mål avstander i skissen (D)">📏 Målebånd</button>
             <button type="button" data-act="snap" title="Snapping (S)">🧲 Snapping: på</button>
           </div>
           <div class="seg">
-            <button type="button" data-act="undo" title="Angre (Ctrl+Z)">↶ Angre</button>
-            <button type="button" data-act="redo" title="Gjør om (Ctrl+Y)">↷ Gjør om</button>
+            <button type="button" data-act="undo" title="Angre (Ctrl+Z)">↶<span class="lbl"> Angre</span></button>
+            <button type="button" data-act="redo" title="Gjør om (Ctrl+Y)">↷<span class="lbl"> Gjør om</span></button>
           </div>
           <div class="seg">
             <button type="button" data-act="zoomOut" title="Zoom ut">−</button>
-            <button type="button" data-act="fit" title="Vis hele banen">⤢ Vis hele</button>
+            <button type="button" data-act="fit" title="Vis hele banen">⤢<span class="lbl"> Vis hele</span></button>
             <button type="button" data-act="zoomIn" title="Zoom inn">+</button>
           </div>
           <div class="menu" id="viewMenu">
@@ -131,6 +131,12 @@
         </div>
         <div id="side" class="side-body"></div>
       </aside>
+
+      <!-- Mobil: skissen fyller skjermen, paletten og egenskapene åpnes nedenfra. -->
+      <nav class="mob-bar" aria-label="Paneler">
+        <button type="button" data-mob="pal">＋ Objekter</button>
+        <button type="button" data-mob="side">Egenskaper og brief</button>
+      </nav>
     </main>
 
     <main id="page-match" class="page" hidden></main>

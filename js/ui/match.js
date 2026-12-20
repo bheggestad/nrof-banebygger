@@ -89,13 +89,17 @@ export async function renderMatches(host, api, ctx = {}) {
       h('p.muted.small', { text: [dmy(r.match_date), r.created_by === user.id ? 'opprettet av deg' : 'opprettet av ' + api.name(r.created_by), 'endret ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') })),
       h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'setup', ctx) }))));
   }
+  const create = async () => {
+    try { const m = await api.saveMatch({ name: 'Nytt stevne', match_date: osloToday(), stages: [], competitors: [], organizers: [] }); openMatch(host, api, m.id, 'setup', ctx); } catch (e) { toast(e.message, 'err'); }
+  };
+  const empty = h('div.empty-state', {}, h('h3', { text: 'Ingen stevner ennå' }),
+    h('p', { text: 'Et stevne samler øvelsene, skytterlista, skåringen og resultatlista. Du kan legge inn øvelsene før de er tegnet, og tegne dem i byggeren etterpå.' }),
+    can(user, 'run_matches') ? h('button.primary', { type: 'button', text: '+ Lag ditt første stevne', onclick: create }) : h('p.muted.small', { text: 'Arrangører kan lage stevner. Spør administratoren hvis du skal arrangere.' }));
   host.replaceChildren(h('div.page-inner', {},
-    h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: async () => {
-      try { const m = await api.saveMatch({ name: 'Nytt stevne', match_date: osloToday(), stages: [], competitors: [], organizers: [] }); openMatch(host, api, m.id, 'setup', ctx); } catch (e) { toast(e.message, 'err'); }
-    } }) : null),
+    h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') && rows.length ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: create }) : null),
     h('p.muted', { text: 'Et nytt stevne er privat. Du kan dele det med medarrangører under «Oppsett». Stager du lager for stevnet, er skjult for resten av klubben til dagen etter stevnet.' }),
     h('p.muted', { text: 'Tid føres inn manuelt (fra timeren). Tidstillegg regnes ut etter 6.2: A 0 · B 1 · C 3 · bom 10 s, NS 10 s, prosedyrefeil 10 s. Brutt øvelse = dårligste tid + 5 s.' }),
-    rows.length ? list : h('p.muted', { text: 'Ingen stevner ennå.' })));
+    rows.length ? list : empty));
 }
 
 async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
