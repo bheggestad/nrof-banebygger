@@ -911,8 +911,8 @@ function volvo240(o) {
   const { add, poly, rod, ball, cylX, cylZ, plane, fx, topX, at, sides, xs } = carKit(g);
   const DS = THREE.DoubleSide;
   const { zf, zr, R } = VOLVO;
-  const paint = mat('#f1f0e9', { roughness: .42, metalness: .05 });
-  const paintD = mat('#f1f0e9', { roughness: .42, metalness: .05, side: DS });
+  const paint = mat('#f1f0e9', { roughness: .32, metalness: .04 });
+  const paintD = mat('#f1f0e9', { roughness: .32, metalness: .04, side: DS });
   const black = mat('#1c1e20', { roughness: .78 });
   const blackD = mat('#1c1e20', { roughness: .78, side: DS });
   const gloss = mat('#121416', { roughness: .3, metalness: .2 });
@@ -926,17 +926,24 @@ function volvo240(o) {
   const amber = mat('#e8962a', { roughness: .3, emissive: '#2a1400' });
   const clear = mat('#eef2f4', { roughness: .15, metalness: .3, emissive: '#202428' });
   const lamp = mat('#e4ebee', { roughness: .1, metalness: .5, emissive: '#30363a' });
-  const glass = new THREE.MeshStandardMaterial({ color: '#9fb9c6', transparent: true, opacity: .28, roughness: .05, metalness: .1, side: DS, depthWrite: false });
+  const glass = new THREE.MeshStandardMaterial({ color: '#86a3b2', transparent: true, opacity: .34, roughness: .05, metalness: .1, side: DS, depthWrite: false });
   const lens = new THREE.MeshStandardMaterial({ color: '#e3ecf0', transparent: true, opacity: .22, roughness: .02, metalness: .2, side: DS, depthWrite: false });
   const plate = mat('#ffffff', { map: plateTexture('AB 24024'), roughness: .5 });
 
   // ---- Karosseri under vinduslinjen: én profil med hjulbuer, trukket over hele bredden ----
   const lower = [[2.30, .32], [2.33, .40], [2.33, .78], [2.29, .80], [.78, .87], [.70, .88], [-2.27, .88], [-2.31, .86], [-2.31, .40], [-2.28, .32],
     [-1.56, .32], ...arcPts(zr, R, .36, 180, 0, 16), [-.78, .30], [1.07, .30], ...arcPts(zf, R, .36, 180, 0, 16), [1.86, .32]];
-  add(sideExtrude(lower, -.835, .835, paint, .02));
+  sides((s) => add(sideExtrude(lower, ...xs(s, .785, .835), paint, .012))); // ytterhud (dører, skjermer)
+  // Innenfor huden: motorrom og bagasjeromsvegg er tette, kupeen er hul med gulv. Kjernen ligger innenfor hjulhusene.
+  const cab = [[.60, .88], [.60, .38]], tail = [[-2.24, .53], [-2.24, .88], [-2.27, .88], [-2.31, .86], [-2.31, .40], [-2.28, .32]];
+  const nose = [[2.30, .32], [2.33, .40], [2.33, .78], [2.29, .80], [.78, .87], [.70, .88]];
+  add(sideExtrude([...nose, ...cab, [-1.27, .38], [-1.27, .53], ...tail, [-1.56, .32], [-.78, .30], [1.07, .30], [1.86, .32]], -.56, .56, paint));
+  // Hjulhusbåndet: hjulbuer nedenfra og en kasse over bakhjulet inne i bilen.
+  const band = [...nose, ...cab, [-.79, .38], [-.79, .72], [-1.62, .72], [-1.62, .53], ...tail, [-1.56, .32], ...arcPts(zr, R, .36, 180, 0, 16), [-.78, .30], [1.07, .30], ...arcPts(zf, R, .36, 180, 0, 16), [1.86, .32]];
+  sides((s) => add(sideExtrude(band, ...xs(s, .56, .787), paint)));
   const hoodY = (z) => .89 - (z - .78) * .0464; // panseroverflaten
   for (const zc of [zf, zr]) sides((s) => { // hjulhus
-    add(sideExtrude([...arcPts(zc, R, .38, 180, 0, 14), ...arcPts(zc, R, .35, 0, 180, 14)], ...xs(s, .56, .85), liner));
+    add(sideExtrude([...arcPts(zc, R, .38, 180, 0, 14), ...arcPts(zc, R, .335, 0, 180, 14)], ...xs(s, .565, .826), liner)); // hjulbuen er lakkert ytterst
     add(box(.02, .38, .76, null, s * .56, .3, zc, liner));
   });
   // Panser: skjøter mot skjermene og forkanten.
@@ -948,7 +955,7 @@ function volvo240(o) {
   // ---- Sider: dørskjøter, håndtak, gummilist, blinklys, tanklokk ----
   sides((s) => {
     const X = s * .857;
-    for (const [z, y0] of [[.76, .32], [-.37, .32], [-1.19, .62]]) add(box(.004, .88 - y0, .006, null, X, y0, z, seam));
+    for (const [z, y0] of [[.76, .32], [-.37, .32], [-1.19, .71]]) add(box(.004, .88 - y0, .006, null, X, y0, z, seam));
     for (const [z0, z1] of [[2.26, 1.86], [1.07, -.78], [-1.56, -2.27]]) {
       add(box(.016, .05, z0 - z1, null, s * .858, .52, (z0 + z1) / 2, black));
       add(box(.018, .008, z0 - z1 - .004, null, s * .8605, .562, (z0 + z1) / 2, chrome));
@@ -1041,28 +1048,36 @@ function volvo240(o) {
   add(topX([[-.78, 2.24], [.78, 2.24], [.76, 2.35], [-.76, 2.35]], .24, .36, black, .01)); // frontspoiler
   add(box(.03, .03, .06, null, -.6, .27, 2.36, steel)); // slepeøye
 
-  // ---- Interiør: dashbord, ratt (venstre), seter, bagasjerom ----
-  add(box(1.62, .1, 2.9, null, 0, .32, -.75, inside));
-  add(box(1.6, .26, .3, null, 0, .66, .6, inside));
-  add(box(1.596, .05, .32, null, 0, .86, .62, mat('#2a2f37', { roughness: .7 })));
-  add(box(.4, .07, .12, null, .4, .87, .52, inside));
-  add(plane(.34, .06, mat('#0d1418', { emissive: '#283a2a', emissiveIntensity: .5 }), .4, .9, .459, Math.PI));
-  add(box(.26, .2, .02, null, 0, .62, .445, mat('#22262c', { roughness: .5 }))); // radio/klima
-  for (const x of [-.38, .38]) {
-    add(box(.48, .12, .48, null, x, .42, -.05, seatM));
-    const back = new THREE.Group(); back.position.set(x, .54, -.3); back.rotation.x = -.18;
-    back.add(box(.48, .6, .1, null, 0, 0, 0, seatM), box(.24, .16, .09, null, 0, .66, 0, seatM));
-    add(back);
-  }
-  add(box(1.44, .12, .46, null, 0, .42, -.95, seatM));
-  const rb = new THREE.Group(); rb.position.set(0, .54, -1.18); rb.rotation.x = -.12; rb.add(box(1.44, .54, .1, null, 0, 0, 0, seatM)); add(rb);
-  add(box(1.5, .04, .95, null, 0, .55, -1.75, mat('#2c3038', { roughness: 1 }))); // bagasjeromsgulv
-  sides((s) => add(box(.03, .4, 2.9, null, s * .815, .46, -.75, inside)));
+  // ---- Interiør: teppe, dørkledning, dashbord, ratt (venstre), seter, bagasjerom ----
+  const carpet = mat('#2a2d31', { roughness: 1 });
+  const dash = mat('#24272b', { roughness: .75 });
+  add(box(1.56, .012, 1.39, null, 0, .383, -.095, carpet), box(1.11, .012, .49, null, 0, .383, -1.03, carpet)); // litt over gulvet (ingen blafring)
+  add(box(1.5, .03, .95, null, 0, .533, -1.75, carpet)); // bagasjeromsgulv
+  sides((s) => { // dørkledning og kledning over hjulhuset
+    for (const [z0, z1, y0] of [[.6, -.79, .397], [-.79, -1.62, .723], [-1.62, -2.24, .565]]) add(box(.03, .87 - y0, z0 - z1, null, s * .77, y0, (z0 + z1) / 2, inside));
+    add(box(.2, .012, .82, null, s * .66, .723, -1.205, inside));
+    add(box(.025, .03, 1.2, null, s * .758, .66, -.1, dash)); // armlene
+  });
+  add(sideExtrude([[.75, .62], [.75, .89], [.66, .935], [.5, .915], [.44, .8], [.47, .62]], -.77, .77, dash, .015)); // dashbord
+  add(box(.42, .07, .14, null, .38, .9, .5, dash)); // instrumenthus
+  add(plane(.36, .07, mat('#0d1418', { emissive: '#283a2a', emissiveIntensity: .5 }), .38, .91, .429, Math.PI));
+  add(box(.24, .18, .02, null, 0, .64, .44, mat('#1a1c20', { roughness: .5 }))); // radio/klima
+  add(box(.2, .15, .62, null, 0, .397, .08, dash)); // midtkonsoll
+  add(rod([0, .55, .16], [0, .66, .1], .012, gloss), ball(.025, 0, .67, .095, gloss)); // girspak
+  const cushion = (x, z, wd, dp) => add(fx([[x - wd / 2, .4], [x + wd / 2, .4], [x + wd / 2, .5], [x - wd / 2, .52]], z - dp / 2, z + dp / 2, seatM, .03));
+  const backrest = (x, z, wd, ht, tilt, head) => {
+    const b = new THREE.Group(); b.position.set(x, .5, z); b.rotation.x = -tilt;
+    b.add(fx([[-wd / 2, 0], [wd / 2, 0], [wd / 2 - .015, ht], [-wd / 2 + .015, ht]], -.06, .06, seatM, .03));
+    if (head) { b.add(fx([[-.13, ht + .05], [.13, ht + .05], [.12, ht + .2], [-.12, ht + .2]], -.05, .05, seatM, .025)); for (const dx of [-.07, .07]) b.add(rod([dx, ht - .02, 0], [dx, ht + .06, 0], .008, chrome, 6)); }
+    add(b);
+  };
+  for (const x of [-.38, .38]) { cushion(x, -.04, .5, .5); backrest(x, -.32, .5, .58, .2, true); }
+  cushion(0, -.97, 1.1, .46); backrest(0, -1.22, 1.1, .5, .14, false);
   const wheel = new THREE.Group();
   wheel.add(shade(new THREE.Mesh(new THREE.TorusGeometry(.19, .016, 10, 36), gloss)));
   wheel.add(box(.2, .05, .05, null, 0, -.025, 0, gloss), box(.04, .13, .04, null, 0, -.15, 0, gloss));
-  wheel.position.set(.38, .88, .32); wheel.rotation.x = 22 * DEG;
-  add(wheel, beam([.38, .87, .35], [.38, .74, .55], .05, .05, null, gloss));
+  wheel.position.set(.38, .87, .3); wheel.rotation.x = 22 * DEG;
+  add(wheel, beam([.38, .86, .33], [.38, .8, .5], .045, .045, null, gloss));
 
   // ---- Understell: aksel, tank, eksos ----
   add(rod([-.62, R, zr], [.62, R, zr], .04, steel), ball(.11, 0, R, zr, steel));
@@ -1088,7 +1103,6 @@ function volvo240(o) {
     wg.position.set(s * VOLVO.track, R, zc);
     if (s < 0) wg.scale.x = -1;
     add(wg);
-    add(box(.16, .2, .01, null, s * .7, .1, zc - .4, black)); // skvettlapp
   });
   g.scale.set(w / VOLVO.W, h / VOLVO.H, d / VOLVO.L);
   return g;

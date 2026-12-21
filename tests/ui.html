@@ -587,6 +587,21 @@ try {
     click($('#palToggle')); click($('#sideToggle')); await sleep(120);
     ok(getComputedStyle($('#palette')).display !== 'none' && getComputedStyle($('.side')).display !== 'none', 'og vises igjen'); }
 
+  // Bredere sidepanel: ⟷ og dra i kanten (lettere å skrive briefen)
+  { const sw0 = $('.side').getBoundingClientRect().width, tab0 = $('#sideTabs button[data-tab].on')?.dataset.tab;
+    click($('#sideWide')); await sleep(150);
+    const sw1 = $('.side').getBoundingClientRect().width;
+    ok(sw1 >= 600 && sw0 < 400 && $('#sideWide').classList.contains('on') && w.localStorage.getItem('nrof-side-w') === '640', '⟷ gir et bredt sidepanel, og bredden huskes', `${Math.round(sw0)} → ${Math.round(sw1)}`);
+    ok($('#sideTabs button[data-tab].on')?.dataset.tab === tab0, '⟷ bytter ikke fane');
+    const g = $('#sideGrip').getBoundingClientRect(), x0 = g.left + 4, y0 = g.top + 200;
+    const pe = (type, x) => $('#sideGrip').dispatchEvent(new w.PointerEvent(type, { bubbles: true, clientX: x, clientY: y0, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1 }));
+    try { pe('pointerdown', x0); pe('pointermove', x0 + 200); pe('pointerup', x0 + 200); } catch (e) { /* setPointerCapture uten ekte peker */ }
+    await sleep(150);
+    const sw2 = $('.side').getBoundingClientRect().width;
+    ok(Math.abs(sw2 - (sw1 - 200)) < 6, 'dra i venstrekanten gjør panelet smalere', `${Math.round(sw1)} → ${Math.round(sw2)}`);
+    $('#sideGrip').dispatchEvent(new w.MouseEvent('dblclick', { bubbles: true })); await sleep(150);
+    ok(Math.abs($('.side').getBoundingClientRect().width - sw0) < 2 && !w.localStorage.getItem('nrof-side-w'), 'dobbeltklikk på kanten gir vanlig bredde'); }
+
   // Stevne med tilgang og egen (skjult) stage
   click($('#matchBtn'));
   click(await wait(() => btnText($('#page-match'), 'Nytt stevne')));

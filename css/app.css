@@ -162,7 +162,16 @@ body.pal-dragging, body.pal-dragging * { cursor: grabbing !important; }
 #coords { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 
 /* ---------- Sidepanel ---------- */
-.side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.side { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; position: relative; }
+/* Dra i venstrekanten (eller trykk ⟷) for et bredere panel. */
+.side-grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 9px; cursor: col-resize; z-index: 9; touch-action: none; }
+.side-grip::after { content: ''; position: absolute; left: 3px; top: 50%; height: 44px; margin-top: -22px; width: 3px; border-radius: 2px; background: #b9c4bc; opacity: 0; transition: opacity .15s; }
+.side-grip:hover::after, .side-grip:focus-visible::after, .side-grip.drag::after { opacity: 1; }
+.side-grip.drag { background: #2d423614; }
+.editor.resizing { cursor: col-resize; user-select: none; }
+.editor.resizing .views { pointer-events: none; }
+.tabs .side-wide { order: 9; margin-left: auto; padding: 3px 8px; font-size: 15px; line-height: 1.2; background: transparent; border-color: transparent; color: #2d4236; }
+.tabs .side-wide:hover, .tabs .side-wide.on { background: #e6ece6; border-color: var(--line); }
 .tabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button, .tab { border-radius: 6px 6px 0 0; border-bottom: 0; background: #f2f5f1; font-size: 13px; padding: 5px 9px; }
 .tabs button.on, .tab.on { background: #fff; border-color: var(--line); font-weight: 600; position: relative; top: 1px; }
@@ -477,7 +486,7 @@ h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-alig
   /* Skissen fyller skjermen. Paletten og egenskapene åpnes som ark nedenfra (knappene i bunnen). */
   .editor { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .editor > .center { grid-column: 1; grid-row: 1; }
-  .edge-toggle, .statusbar { display: none; }
+  .edge-toggle, .statusbar, .side-grip, .tabs .side-wide { display: none; }
   .editor > .palette, .editor > .side { display: none !important; position: fixed; left: 0; right: 0; bottom: 58px; z-index: 40; max-height: 62vh; border: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px #0003; }
   .editor.mob-pal > .palette { display: block !important; overflow: hidden auto; }
   .editor.mob-side > .side { display: flex !important; height: 62vh; }

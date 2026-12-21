@@ -187,7 +187,7 @@ function matchBox() {
 
 function setRightTab(t) {
   rightTab = t;
-  $$('#sideTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $$('#sideTabs button[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   renderSide();
 }
 
@@ -234,7 +234,7 @@ async function ensure3d() {
 // ---------- Verktøylinje ----------
 function bindToolbar() {
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
-  $$('#sideTabs button').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.tab)));
+  $$('#sideTabs button[data-tab]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.tab)));
   const act = {
     select: () => editor.setTool({ kind: 'select' }),
     measure: () => editor.startMeasure(),
@@ -375,10 +375,38 @@ function bindPanels() {
     const pt = $('#palToggle'), st = $('#sideToggle');
     pt.textContent = hp ? '⟩' : '⟨'; pt.title = hp ? 'Vis paletten' : 'Skjul paletten'; pt.setAttribute('aria-label', pt.title);
     st.textContent = hs ? '⟨' : '⟩'; st.title = hs ? 'Vis sidepanelet' : 'Skjul sidepanelet'; st.setAttribute('aria-label', st.title);
+    sideWidth();
   };
   const flip = (k) => { localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); apply(); };
   $('#palToggle').addEventListener('click', () => flip('nrof-hide-pal'));
   $('#sideToggle').addEventListener('click', () => flip('nrof-hide-side'));
+  // Bredden på sidepanelet: dra i venstrekanten eller trykk ⟷. Lagres på denne enheten; dobbeltklikk gir vanlig bredde.
+  const WIDE = 640, MIN = 260, grip = $('#sideGrip'), wideBtn = $('#sideWide');
+  const maxW = () => Math.max(MIN, ed.getBoundingClientRect().width - (ed.querySelector('.palette')?.offsetWidth || 0) - 380); // skissen beholder minst 380 px
+  function sideWidth() {
+    const saved = +localStorage.getItem('nrof-side-w') || 0;
+    const w = saved && !ed.classList.contains('hide-side') ? Math.round(Math.min(Math.max(saved, MIN), maxW())) : 0;
+    if (w) ed.style.setProperty('--side-w', w + 'px'); else ed.style.removeProperty('--side-w');
+    const wide = w >= 500;
+    wideBtn.classList.toggle('on', wide);
+    wideBtn.title = wide ? 'Vanlig bredde på panelet' : 'Bredere panel (lettere å skrive briefen)'; wideBtn.setAttribute('aria-label', wideBtn.title);
+  }
+  const setW = (w) => { if (w) localStorage.setItem('nrof-side-w', String(Math.round(w))); else localStorage.removeItem('nrof-side-w'); sideWidth(); };
+  wideBtn.addEventListener('click', () => setW(wideBtn.classList.contains('on') ? 0 : WIDE));
+  grip.addEventListener('dblclick', () => setW(0));
+  grip.addEventListener('keydown', (e) => { // tastatur: piltastene endrer bredden
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); setW(Math.min(maxW(), Math.max(MIN, ed.querySelector('.side').offsetWidth + (e.key === 'ArrowLeft' ? 40 : -40))));
+  });
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch { /* ukjent peker */ } grip.classList.add('drag'); ed.classList.add('resizing');
+    const right = ed.getBoundingClientRect().right, mx = maxW();
+    const move = (ev) => { localStorage.setItem('nrof-side-w', String(Math.round(Math.min(mx, Math.max(MIN, right - ev.clientX))))); sideWidth(); };
+    const up = () => { grip.removeEventListener('pointermove', move); grip.classList.remove('drag'); ed.classList.remove('resizing'); };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up, { once: true }); grip.addEventListener('pointercancel', up, { once: true });
+  });
+  addEventListener('resize', () => sideWidth());
   apply();
   // Mobil: paletten og sidepanelet åpnes nedenfra med knappene i bunnen (samme knapp lukker igjen).
   const sheet = (k) => {
