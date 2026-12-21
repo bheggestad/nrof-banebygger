@@ -3,8 +3,9 @@
 --   * appen lagrer stagen automatisk noen sekunder etter hver endring.
 --     For at historikken ikke skal fylles med hundrevis av versjoner,
 --     legges det høyst én versjon i historikken per 10 minutter fra
---     samme person, og alltid en ny versjon når en annen person lagrer. Versjonsnummeret øker som før, så det oppdages når to
---     lagrer samtidig (da slår appen sammen endringene).
+--     samme person, og alltid en ny versjon når en annen person lagrer.
+--     Versjonsnummeret øker som før, så det oppdages når to lagrer
+--     samtidig (da slår appen sammen endringene).
 --
 -- Endrer ingen stager. Kjør filen ÉN gang i Supabase (SQL Editor →
 -- New query → lim inn → Run). Trygg å kjøre flere ganger.
