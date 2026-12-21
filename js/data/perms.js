@@ -3,9 +3,9 @@
 export const PERMS = [
   ['create_stages', 'Lage nye stager'],
   ['edit_own', 'Endre egne stager'],
-  ['delete_own', 'Slette (arkivere) egne stager'],
+  ['delete_own', 'Slette egne stager (kan gjenopprettes)'],
   ['edit_others', 'Endre andres stager i klubbiblioteket'],
-  ['delete_others', 'Slette (arkivere) andres stager i klubbiblioteket'],
+  ['delete_others', 'Slette andres stager i klubbiblioteket (kan gjenopprettes)'],
   ['manage_facilities', 'Lage og endre banemaler'],
   ['run_matches', 'Opprette stevner og føre skåring'],
   ['invite_members', 'Invitere nye medlemmer (som leser eller redaktør)'],

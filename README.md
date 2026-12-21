@@ -25,7 +25,7 @@ Stagebygger for NROF nivå 3 (Skytereglement 2026, del II). Tegn stagen i 2D, se
 - Nye objekter som settes på bakken står rett (rotasjon 0). Mål som settes i trekassen vender samme vei som kassen.
 - **Våpen per mål:** i en rifle- eller pistolstage er alle mål låst til det våpenet. Velger du et annet våpen på et mål (i egenskapene, i måloversikten eller for flere valgte mål), spør appen om øvelsestypen skal endres til kombinert (målet får det nye våpenet, de andre beholder sitt) eller til det andre våpenet (alle mål).
 - **Stevne:** legg inn øvelsene først – med banemal, type (rifle/pistol/kombinert), skytebaneleder (fra lista over medlemmer og skyttere, eller fritekst) og magasinkrav – og tegn dem i byggeren når det passer («Tegn i byggeren» åpner «Ny stage» ferdig utfylt; når stagen lagres, kobles den til øvelsen). Tegnede stager låses som kopi. Stevnet summerer minimum antall skudd per våpen og kontrollerer stevnet som helhet: minst én øvelse der alle magasiner skal medbringes (2.3), hvor tvungent magasinbytte er lagt inn (8.12), vekting rifle/pistol (8.1) og feil i de enkelte stagene. Deltakerlisten importeres fra Excel (.xlsx) eller CSV med kolonnene Fornavn og Etternavn (eller Navn) – bare navnene tas med. Ledige plasser kan legges til for etteranmeldte. Skytterne går i ulik rekkefølge på hver øvelse (øvelse 2 omvendt, øvelse 3 delt i midten osv.), og skåringsskjemaene skrives ut i den rekkefølgen. Klassen (T1, T2 eller Åpen) settes på stevnedagen når man ser våpnene; inntil da har skåringsskjemaet «T1 · T2 · Åpen» å ringe rundt. Før tid og treff, få tidstillegg etter 6.2 og resultatliste etter 6.3/6.4. Eksport til CSV. Et stevne kan være **privat** eller **delt med medarrangører** (valgt fra listen over kallenavn og e-post). Stager som lages for stevnet er skjult for resten av klubben til dagen etter stevnedatoen.
-- **Bibliotek:** **Klubbibliotek** (alle i klubben ser stagen), **Privat bibliotek** (bare du ser den, kan deles med klubben senere), **Banemalbibliotek** og arkiv. Versjonshistorikk, «Bare mine» og søk. Ved lagring (Fil → «Lagre som ny stage i klubbibliotek …») velger du hvor stagen skal ligge.
+- **Bibliotek:** **Klubbibliotek** (alle i klubben ser stagen), **Privat bibliotek** (bare du ser den, kan deles med klubben senere), **Banemalbibliotek** og **Slettet** (det som er slettet, kan gjenopprettes derfra). Versjonshistorikk, «Bare mine» og søk. Ved lagring (Fil → «Lagre som ny stage i klubbibliotek …») velger du hvor stagen skal ligge.
 - **Banemaler:** Fil → «Lagre som banemal …» lagrer banen (låste objekter som trekasse, voll og vegger) knyttet til **skyteanlegg** og **bane/banenummer**, slik at banemalbiblioteket kan filtreres på dem. Målene og operasjonsområdet (AO) kan tas med i samme valg («Ta med skivene og operasjonsområdet», på som standard); NS tas aldri med i en banemal. Den som bruker banemalen velger da med eller uten skiver (AO følger samme valg). Skivene og AO kommer inn ulåst, våpenet tilpasses øvelsestypen, og navnene nummereres om ved kollisjon. Krever tilgangen «Lage og endre banemaler» (banemester og administrator). En ny stage kan lages rett fra en banemal i «Ny stage»-dialogen (også for stevner). Ulven 11B finnes innebygd bare så lenge ingen banemaler er lagret.
 - **Import** av filer fra den gamle banebyggeren (Copilot-versjonen).
 
@@ -81,15 +81,15 @@ Innlogging skjer med en engangskode eller lenke på e-post. Det finnes ikke noe 
 | Se og skrive ut stager i klubbiblioteket | ✓ | ✓ | ✓ | ✓ |
 | Lage nye stager (også i privat bibliotek) | ✓ | ✓ | ✓ | – |
 | Endre egne stager | ✓ | ✓ | ✓ | – |
-| Slette (arkivere) egne stager | ✓ | ✓ | ✓ | – |
+| Slette egne stager (kan gjenopprettes) | ✓ | ✓ | ✓ | – |
 | Endre andres stager i klubbiblioteket | ✓ | – | – | – |
-| Slette (arkivere) andres stager i klubbiblioteket | ✓ | – | – | – |
+| Slette andres stager i klubbiblioteket (kan gjenopprettes) | ✓ | – | – | – |
 | Lage og endre banemaler | ✓ | ✓ | – | – |
 | Opprette stevner og føre skåring | ✓ | ✓ | ✓ | – |
 | Invitere nye medlemmer (som leser eller redaktør) | ✓ | ✓ | – | – |
 | Administrere brukere (roller, tilganger, lokalavdeling) | ✓ | – | – | – |
 
-Hver bryter kan overstyres per person (f.eks. en redaktør som også får lage banemaler). «Slette» betyr arkivere – det kan angres. Bare administrator kan slette stager i klubbiblioteket permanent. Reglene håndheves i databasen ([supabase/schema.sql](supabase/schema.sql)), ikke bare i appen.
+Hver bryter kan overstyres per person (f.eks. en redaktør som også får lage banemaler). «Slett» legger stagen under «Slettet» i biblioteket – det kan angres (knappen het tidligere «Arkiver», som noen forvekslet med å lagre). Bare administrator kan slette stager i klubbiblioteket permanent. Reglene håndheves i databasen ([supabase/schema.sql](supabase/schema.sql)), ikke bare i appen.
 
 - **Privat bibliotek:** bare eieren ser og endrer en privat stage – heller ikke administrator. Eieren kan dele den i klubbiblioteket eller slette den permanent. Stager i et stevne er aldri private.
 - **Lokalavdeling:** ved første innlogging velger hvert medlem sin NROF-lokalavdeling (Bergen er forhåndsvalgt). Administrator kan endre lokalavdeling på hvert medlem. Administrator og banemester ser alle medlemmer. Redaktører og lesere ser bare medlemmer i egen avdeling (f.eks. når de deler et stevne).
@@ -99,11 +99,11 @@ Samtidig redigering: hvis to lagrer samme stage, får den siste beskjed og kan l
 ### Stevner og hemmelige stager
 
 - Den som oppretter stevnet, velger om det er privat eller delt, og hvem som er medarrangører. Bare oppretteren kan endre listen.
-- Medarrangører kan lage, endre og arkivere stagene i stevnet.
+- Medarrangører kan lage, endre og slette stagene i stevnet.
 - Stager i et stevne vises for resten av klubben fra dagen etter stevnedatoen (norsk tid). Uten dato forblir de skjult.
 - Administrator ser heller ikke private stevner før de er frigitt.
 - Administrator kan bytte eier på stager i klubbiblioteket («Bytt eier» på kortet), f.eks. stager som er flyttet over fra den gamle banebyggeren. Private stager kan ikke få ny eier.
-- Et stevne med stager kan ikke slettes, fordi det ville ha publisert stagene. Arkiver det i stedet.
+- Et stevne med stager slettes aldri for godt, fordi det ville ha publisert stagene. «Slett stevnet» skjuler det bare (arkiverer).
 
 **Oppdatering av en eksisterende database:** kjør disse én gang hver, i denne rekkefølgen, i Supabase → SQL Editor: [supabase/oppdatering-2026-12-stevner.sql](supabase/oppdatering-2026-12-stevner.sql), deretter [supabase/oppdatering-2026-12-banemaler.sql](supabase/oppdatering-2026-12-banemaler.sql) (banemester, lokalavdeling, privat bibliotek, banemaler med skyteanlegg/bane; gamle stagemaler blir vanlige stager i klubbiblioteket). Deretter [supabase/oppdatering-2026-12-eier.sql](supabase/oppdatering-2026-12-eier.sql) (administrator kan bytte eier på en stage), og til slutt [supabase/oppdatering-2026-12-stevne-innstillinger.sql](supabase/oppdatering-2026-12-stevne-innstillinger.sql) (valget «samme rekkefølge på alle øvelser» lagres for alle enheter) og [supabase/oppdatering-2026-12-qr.sql](supabase/oppdatering-2026-12-qr.sql) (QR-koden på briefen: stevnestager kan åpnes av alle som har koden, fra og med stevnedagen). Så [supabase/oppdatering-2026-12-gjenoppretting.sql](supabase/oppdatering-2026-12-gjenoppretting.sql) (gjenoppretting fra sikkerhetskopi) og [supabase/oppdatering-2026-12-qr-uten-navn.sql](supabase/oppdatering-2026-12-qr-uten-navn.sql) (navnene på skytebanelederne vises ikke i QR-visningen). Ikke kjør `schema.sql` på nytt. Nye installasjoner bruker `schema.sql`, som allerede inneholder dette.
 

@@ -125,7 +125,7 @@ export async function openAdmin(api) {
   const roleHelp = () => h('details.box', {}, h('summary', { text: 'Hva betyr rollene?' }),
     h('table.data', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Tilgang' }), ...Object.values(ROLES).map((r) => h('th', { text: r.name })))),
       h('tbody', {}, ...PERMS.map(([k, l]) => h('tr', {}, h('td', { text: l }), ...Object.values(ROLES).map((r) => h('td', { text: r.perms[k] ? '✓' : '–' })))))),
-    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slette» betyr arkivere (kan gjenopprettes). Administrator og banemester ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
+    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slett» legger stagen under «Slettet» i biblioteket, der den kan gjenopprettes. Administrator og banemester ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
 
   await load();
 }

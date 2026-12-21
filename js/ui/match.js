@@ -309,7 +309,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     date.addEventListener('change', () => { m.match_date = date.value; saveMatch(); render(); });
     wrap.append(h('fieldset.box', {}, h('legend', { text: 'Stevne' }), h('div.row', {}, h('div.field', {}, h('label', { text: 'Navn' }), name), h('div.field', {}, h('label', { text: 'Dato' }), date))));
     wrap.append(stagesBox(), summaryBox(), competitorsBox(), accessBox());
-    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Arkiver stevnet', onclick: async () => { if (await confirmBox('Arkivere stevnet?', 'Arkiver')) { m.archived = true; await saveMatch(); renderMatches(host, api, ctx); } } })));
+    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Slett stevnet', onclick: async () => { if (await confirmBox('Slette stevnet?', 'Slett')) { m.archived = true; await saveMatch(); renderMatches(host, api, ctx); } } })));
     return wrap;
   };
 

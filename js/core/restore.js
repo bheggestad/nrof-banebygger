@@ -35,7 +35,7 @@ const entKey = (e) => e.competitor_id + '|' + e.stage_id;
 export function planRestore(bk, cur) {
   const rows = [], by = (list) => new Map(list.map((r) => [r.id, r]));
   const group = (list) => { const m = new Map(); for (const e of list) (m.get(e.match_id) || m.set(e.match_id, []).get(e.match_id)).push(e); return m; };
-  const arch = (a, b) => (!!a.archived !== !!b.archived ? (b.archived ? 'ligger i arkivet nå' : 'var arkivert i kopien') : '');
+  const arch = (a, b) => (!!a.archived !== !!b.archived ? (b.archived ? 'er slettet nå' : 'var slettet i kopien') : '');
   const add = (kind, r, title, now, same, note = '') => rows.push({ key: kind + ':' + r.id, kind, id: r.id, title: title || 'Uten navn', status: !now ? 'missing' : same ? 'same' : 'changed', note: now && !same ? [note, arch(r, now)].filter(Boolean).join(', ') : '', at: r.updated_at || r.created_at || null, nowAt: now?.updated_at || null });
   const F = by(cur.facilities), M = by(cur.matches), S = by(cur.stages), EB = group(bk.entries), EC = group(cur.entries);
   for (const r of bk.facilities) { const n = F.get(r.id); add('facility', r, [r.site_name, r.range_name, r.name].filter(Boolean).join(' · '), n, n && sameData(pick(r, FAC), pick(n, FAC)) && !arch(r, n)); }

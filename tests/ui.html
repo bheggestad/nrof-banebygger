@@ -141,7 +141,8 @@ try {
   { const card = $$('dialog[open] .lib-card')[0]; const b = btnText(card, 'Bytt eier');
     ok(!!b, 'administrator har «Bytt eier» på stagene i klubbiblioteket');
     if (b) { click(b); const sel = await wait(() => $$('dialog[open]').pop()?.querySelector('#ownerSel')); ok(!!sel && sel.options.length >= 1 && sel.value, '«Bytt eier» viser medlemmene, med nåværende eier valgt', sel?.options[0]?.text); click($$('dialog[open]').pop().querySelector('header button')); } }
-  ok([...$$('dialog[open] .tabs button')].map((b) => b.textContent.replace(/ \(\d+\)$/, '')).join(',') === 'Klubbibliotek,Privat bibliotek,Banemalbibliotek,Arkiv', 'biblioteket har klubbibliotek, privat bibliotek, banemalbibliotek og arkiv');
+  ok([...$$('dialog[open] .tabs button')].map((b) => b.textContent.replace(/ \(\d+\)$/, '')).join(',') === 'Klubbibliotek,Privat bibliotek,Banemalbibliotek,Slettet', 'biblioteket har klubbibliotek, privat bibliotek, banemalbibliotek og «Slettet»');
+  ok(![...$$('#app button, dialog button')].some((b) => /arkiver/i.test(b.textContent)), 'ingen knapper heter «Arkiver» (forveksles med å lagre)');
   click(btnText($('dialog[open]'), 'Dupliser'));
   ok(await wait(() => $('#docTitle').textContent.includes('(kopi)')), 'dupliser åpner kopi');
 
@@ -182,7 +183,7 @@ try {
   ok([...$$('dialog[open] .lib-card')].some((c) => c.textContent.includes('Testanlegg 8')), 'begge banemalene finnes (den første ble ikke overskrevet)');
   { const card = [...$$('dialog[open] .lib-card')].find((c) => c.textContent.includes('Testanlegg 7'));
     const labels = card ? [...card.querySelectorAll('button')].map((b) => b.textContent).join('|') : '';
-    ok(labels === 'Ny stage med denne malen|Endre opplysninger|Arkiver', 'banemalkortet har bare «Ny stage med denne malen», «Endre opplysninger» og «Arkiver»', labels);
+    ok(labels === 'Ny stage med denne malen|Endre opplysninger|Slett', 'banemalkortet har bare «Ny stage med denne malen», «Endre opplysninger» og «Slett»', labels);
     closeModal();
     await wait(() => !$('dialog[open]')); }
   ok(![...$$('#side button')].some((b) => b.textContent.includes('Bruk banemal')), 'Stage-fanen har ikke «Bruk banemal …»');

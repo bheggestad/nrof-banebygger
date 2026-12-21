@@ -1,4 +1,5 @@
-// Bibliotek: klubbibliotek, privat bibliotek, banemalbibliotek og arkiv, med historikk.
+// Bibliotek: klubbibliotek, privat bibliotek, banemalbibliotek og «Slettet» (arkivet, kan gjenopprettes), med historikk.
+// I appen heter arkivering «Slett» – «arkiver» ble forvekslet med å lagre.
 // Det finnes bare én type mal: banemal (voller, trekasser og andre faste ting på en bane),
 // knyttet til skyteanlegg og bane/banenummer. En banemal kan også ha med målene og operasjonsområdet (AO) – aldri NS –
 // og når den tas i bruk velger man med eller uten skiver (AO følger det samme valget).
@@ -12,7 +13,7 @@ import { isMember, isReleased, releaseDate, dmy } from '../core/matchaccess.js';
 import { thumbSvg } from '../core/thumb.js';
 
 const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
-const TABS = [['club', 'Klubbibliotek'], ['private', 'Privat bibliotek'], ['banemal', 'Banemalbibliotek'], ['archive', 'Arkiv']];
+const TABS = [['club', 'Klubbibliotek'], ['private', 'Privat bibliotek'], ['banemal', 'Banemalbibliotek'], ['archive', 'Slettet']];
 const isPrivate = (r) => r.visibility === 'private';
 const bySite = (a, b) => (a.site_name || '').localeCompare(b.site_name || '', 'nb') || (a.range_name || '').localeCompare(b.range_name || '', 'nb', { numeric: true }) || a.name.localeCompare(b.name, 'nb');
 
@@ -67,7 +68,7 @@ export async function openLibrary(ctx, startTab = 'club') {
       club: 'Stager som er delt med alle i klubben. Stager i et stevne er skjult til dagen etter stevnet.',
       private: 'Stager bare du ser. Flytt dem til klubbiblioteket når de er klare.',
       banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne malen» lager en ny stage der de ligger låst, og selve stagen bygges oppå.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
-      archive: 'Arkiverte stager og banemaler. De kan gjenopprettes.',
+      archive: 'Slettede stager og banemaler. De kan gjenopprettes herfra.',
     }[tab];
   };
 
@@ -118,7 +119,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     if (none) list.append({
       club: () => emptyBox('Klubbiblioteket er tomt', 'Her havner stagene som deles med hele klubben. Tegn en stage og velg 💾 Lagre → klubbiblioteket.', true),
       private: () => emptyBox('Ingen private stager ennå', 'Velg «Privat bibliotek» når du lagrer, så ser bare du stagen. Du kan flytte den til klubbiblioteket når den er klar.', true),
-      archive: () => emptyBox('Arkivet er tomt', 'Stager og banemaler du arkiverer, havner her. Herfra kan de gjenopprettes.'),
+      archive: () => emptyBox('Ingen slettede stager', 'Stager og banemaler du sletter, havner her. Herfra kan de gjenopprettes.'),
     }[tab]());
     else if (!shown.length && !(tab === 'archive' && facsArchived.length)) list.append(h('p.muted.pad', { text: 'Ingen treff.' }));
     for (const r of shown) list.append(card(r));
@@ -144,7 +145,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     } },
     h('p', { text: `Hvem skal stå som eier av «${r.title || 'Uten navn'}»?` }),
     h('div.field', {}, h('label', { for: 'ownerSel', text: 'Eier' }), sel),
-    h('p.muted.small', { text: 'Eieren står oppført på stagen og kan endre og arkivere den, og flytte den til sitt private bibliotek. Historikken beholdes.' }),
+    h('p.muted.small', { text: 'Eieren står oppført på stagen og kan endre og slette den, og flytte den til sitt private bibliotek. Historikken beholdes.' }),
     h('div.actions', {}, h('button.primary', { type: 'submit', text: 'Bytt eier' })));
     const dm = modal('Bytt eier', body);
   };
@@ -171,7 +172,7 @@ export async function openLibrary(ctx, startTab = 'club') {
         else btn('Flytt til privat bibliotek', async () => { if (await confirmBox(`Flytte «${r.title}» til ditt private bibliotek? Da ser bare du den.`, 'Flytt')) await act(() => api.setVisibility(r.id, 'private'), 'Stagen er nå i ditt private bibliotek.'); });
       }
       if (user.role === 'admin' && !isPrivate(r)) btn('Bytt eier', () => changeOwner(r));
-      if (can(user, 'archive', r)) btn('Arkiver', async () => { if (await confirmBox(`Arkivere «${r.title}»? Den kan gjenopprettes fra Arkiv.`, 'Arkiver')) { await act(() => api.archiveStage(r.id, true)); } }, '.danger');
+      if (can(user, 'archive', r)) btn('Slett', async () => { if (await confirmBox(`Slette «${r.title}»? Den legges under «Slettet» i biblioteket og kan gjenopprettes derfra.`, 'Slett')) { await act(() => api.archiveStage(r.id, true)); } }, '.danger');
     } else {
       if (can(user, 'archive', r)) btn('Gjenopprett', () => act(() => api.archiveStage(r.id, false)));
       if (can(user, 'deleteForever', r)) btn('Slett permanent', async () => { if (await confirmBox(`Slette «${r.title}» for godt, med all historikk? Dette kan ikke angres.`, 'Slett for godt')) await act(() => api.deleteStage(r.id)); }, '.danger');
@@ -200,7 +201,7 @@ export async function openLibrary(ctx, startTab = 'club') {
       if (can(user, 'create_stages') && ctx.newFromFacility) btn('Ny stage med denne malen', 'Lager en ny stage der banen fra banemalen ligger låst. Har banemalen skiver, velger du om de skal være med.', () => useForNew(f), '.primary');
       if (manage) {
         btn('Endre opplysninger', 'Endre navn, skyteanlegg, bane og beskrivelse for banemalen.', () => editInfo(f));
-        btn('Arkiver', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra Arkiv.', async () => { if (await confirmBox(`Arkivere banemalen «${f.name}»? Stager som bruker den beholder sin kopi.`, 'Arkiver')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
+        btn('Slett', 'Fjerner banemalen fra listen. Den kan gjenopprettes fra «Slettet».', async () => { if (await confirmBox(`Slette banemalen «${f.name}»? Stager som bruker den beholder sin kopi. Den kan gjenopprettes fra «Slettet».`, 'Slett')) await act(() => api.archiveFacility(f.id, true)); }, '.danger');
       }
     } else {
       if (manage) btn('Gjenopprett', 'Flytter banemalen tilbake til banemalbiblioteket.', () => act(() => api.archiveFacility(f.id, false)));
