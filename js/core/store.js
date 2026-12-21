@@ -12,6 +12,7 @@ export class Store extends EventTarget {
     this.dirty = false;
     this.version = 0;
     this.doc = null; // { id, revision, ownerId, isTemplate, ... } fra biblioteket
+    this.base = null; // stagen slik den ligger på serveren (doc.revision) – til sammenslåing når noen andre har lagret
   }
 
   emit(type = 'change', detail = {}) {
@@ -20,9 +21,10 @@ export class Store extends EventTarget {
   }
 
   /** Laster en ny stage (nullstiller historikk). */
-  load(stage, doc = null) {
+  load(stage, doc = null, base = undefined) {
     this.stage = stage;
     this.doc = doc;
+    this.base = doc?.id ? clone(base === undefined ? stage : base) : null;
     this.selection.clear();
     this.past = [];
     this.future = [];
@@ -107,7 +109,18 @@ export class Store extends EventTarget {
   get selected() { return this.stage.items.filter((o) => this.selection.has(o.id)); }
   get primary() { const ids = [...this.selection]; return ids.length ? this.item(ids[ids.length - 1]) : null; }
 
-  markSaved(doc) { this.doc = doc; this.dirty = false; this.emit('saved'); }
+  /** Lagret: saved er stagen slik den nå ligger på serveren (basen for neste sammenslåing). dirty = fortsatt ulagrede endringer. */
+  markSaved(doc, saved = this.stage, dirty = false) { this.doc = doc; this.base = doc?.id ? clone(saved) : null; this.dirty = dirty; this.emit('saved'); }
+  /** Tar inn en sammenslått stage (med endringer fra andre) uten å nullstille angre-historikken. */
+  adopt(stage) {
+    if (JSON.stringify(stage) === JSON.stringify(this.stage)) return false;
+    this.#snapshot();
+    this.stage = stage;
+    this.lastCoalesce = null;
+    this.#fixSelection();
+    this.emit('change', { remote: true });
+    return true;
+  }
   snapshot() { return clone(this.stage); }
 }
 

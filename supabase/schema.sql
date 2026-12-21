@@ -671,9 +671,14 @@ begin
   end if;
   new.created_at := old.created_at;
   if content_changed then
-    insert into public.stage_revisions (stage_id, revision, data, title, saved_at, saved_by)
-    values (old.id, old.revision, old.data, old.title, old.updated_at, old.updated_by)
-    on conflict do nothing;
+    -- Autolagring: historikken får høyst én versjon per 10 minutter fra samme person, og alltid en ny
+    -- versjon når en annen person lagrer (versjonsnummeret øker likevel, så samtidige endringer oppdages).
+    if old.updated_by is distinct from auth.uid()
+       or not exists (select 1 from public.stage_revisions r where r.stage_id = old.id and r.saved_at > old.updated_at - interval '10 minutes') then
+      insert into public.stage_revisions (stage_id, revision, data, title, saved_at, saved_by)
+      values (old.id, old.revision, old.data, old.title, old.updated_at, old.updated_by)
+      on conflict do nothing;
+    end if;
     new.revision := old.revision + 1;
     new.updated_at := now();
     new.updated_by := auth.uid();

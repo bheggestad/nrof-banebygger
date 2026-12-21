@@ -1134,6 +1134,52 @@ try {
     let code = '';
     try { await api.saveMatch({ ...m0, name: 'B' }, m0.updated_at); } catch (e) { code = e.code; }
     ok(a.updated_at !== m0.updated_at && code === 'CONFLICT' && (await api.getMatch(m0.id)).name === 'A', 'lagring med gammel versjon gir konflikt (ingenting overskrives)', code);
+
+    // ---------- Stager: to arrangører endrer samme stage (sammenslåing) ----------
+    const { mergeStage } = await import('../js/core/stagemerge.js');
+    const SS = await import('../js/core/stage.js');
+    const sb = SS.newStage(); sb.meta.title = 'Felles';
+    const t1 = SS.makeItem(sb, 'full', { x: 5, y: 5 }), t2 = SS.makeItem(sb, 'full', { x: 10, y: 5 }), t3 = SS.makeItem(sb, 'pop', { x: 15, y: 5 });
+    sb.items.push(t1, t2, t3);
+    const ids = (s) => s.items.map((o) => o.id).join(',');
+    // A flytter T1 og skriver startposisjon; B flytter T2, legger til en barrikade og skriver signal.
+    const la = cp(sb); la.items[0].x = 6; la.brief.start = 'Stående';
+    const rb = cp(sb); rb.items[1].x = 11; rb.brief.signals = 'Pip'; const bar = SS.makeItem(rb, 'barricade', { x: 8, y: 9 }); rb.items.push(bar);
+    let sm = mergeStage(sb, la, rb);
+    ok(sm.conflicts.length === 0 && sm.stage.items[0].x === 6 && sm.stage.items[1].x === 11 && sm.stage.items.some((o) => o.id === bar.id) && sm.stage.brief.start === 'Stående' && sm.stage.brief.signals === 'Pip',
+      'stage: ulike objekter og ulike felt i briefen – begges endringer blir med', JSON.stringify(sm.conflicts));
+    // Samme objekt, ulike felt: begge blir med.
+    const l2s = cp(sb); l2s.items[0].x = 7; const r2s = cp(sb); r2s.items[0].label = 'Mål A';
+    sm = mergeStage(sb, l2s, r2s);
+    ok(!sm.conflicts.length && sm.stage.items[0].x === 7 && sm.stage.items[0].label === 'Mål A', 'stage: samme objekt, ulike felt (flyttet hos oss, nytt navn hos dem)');
+    // Samme felt: konflikt – brukeren velger.
+    const l3s = cp(sb); l3s.items[2].x = 16; l3s.brief.start = 'Sittende';
+    const r3s = cp(sb); r3s.items[2].x = 14; r3s.brief.start = 'Liggende';
+    sm = mergeStage(sb, l3s, r3s);
+    const sT = mergeStage(sb, l3s, r3s, 'theirs');
+    ok(sm.conflicts.length === 2 && sm.stage.items[2].x === 16 && sm.stage.brief.start === 'Sittende' && sT.stage.items[2].x === 14 && sT.stage.brief.start === 'Liggende' && sm.conflicts.some((c) => /Brief: Startposisjon/.test(c.label)) && sm.conflicts.some((c) => /plassering/.test(c.label)),
+      'stage: begge endret det samme – konflikt, «mine» eller «deres» gjelder', sm.conflicts.map((c) => c.label).join(' | '));
+    // Slettet hos oss: borte (også om de har flyttet et annet objekt). Slettet hos oss + flyttet hos dem: konflikt.
+    const l4s = cp(sb); l4s.items = l4s.items.filter((o) => o.id !== t3.id);
+    const r4s = cp(sb); r4s.items[0].x = 2;
+    sm = mergeStage(sb, l4s, r4s);
+    const r5s = cp(sb); r5s.items[2].x = 20;
+    const sm5 = mergeStage(sb, l4s, r5s);
+    ok(!sm.conflicts.length && ids(sm.stage) === [t1.id, t2.id].join(',') && sm.stage.items[0].x === 2 && sm5.conflicts.length === 1 && !sm5.stage.items.some((o) => o.id === t3.id) && mergeStage(sb, l4s, r5s, 'theirs').stage.items.some((o) => o.id === t3.id),
+      'stage: slettet hos oss forsvinner; slettet hos oss men flyttet hos dem gir konflikt', ids(sm.stage));
+    // Nye objekter hos begge, og ingen endringer hos oss = deres versjon.
+    const l6s = cp(sb); const n1 = SS.makeItem(l6s, 'ns', { x: 1, y: 1 }); l6s.items.push(n1);
+    const r6s = cp(sb); const n2 = SS.makeItem(r6s, 'cone', { x: 2, y: 2 }); r6s.items.push(n2);
+    sm = mergeStage(sb, l6s, r6s);
+    ok(ids(sm.stage) === [t1.id, t2.id, t3.id, n2.id, n1.id].join(',') && JSON.stringify(mergeStage(sb, cp(sb), r6s).stage) === JSON.stringify(r6s), 'stage: nye objekter hos begge blir med; uendret hos oss gir deres versjon', ids(sm.stage));
+    // Ignorerte kontrollpunkter slås sammen som mengder.
+    const l7s = cp(sb); l7s.ignored = ['a', 'b']; const b7 = cp(sb); b7.ignored = ['a']; const r7s = cp(sb); r7s.ignored = ['a', 'c'];
+    ok(mergeStage(b7, l7s, r7s).stage.ignored.join() === 'a,c,b', 'stage: ignorerte kontrollpunkter fra begge blir med');
+    // Lokal lagring av stage: gammel versjon gir konflikt.
+    const st1 = await api.saveStage({ stage: cp(sb) });
+    await api.saveStage({ id: st1.id, baseRevision: st1.revision, stage: { ...cp(sb), brief: { ...sb.brief, start: 'X' } } });
+    let scode = ''; try { await api.saveStage({ id: st1.id, baseRevision: st1.revision, stage: cp(sb) }); } catch (e) { scode = e.code; }
+    ok(scode === 'CONFLICT', 'stage: lagring med gammel versjon gir konflikt', scode);
     // QR-koden: stevnestage kan åpnes av alle fra og med stevnedagen (ikke før, og ikke stager utenfor stevner).
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
     const tomorrow = new Date(Date.now() + 86400e3).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });

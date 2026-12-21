@@ -668,6 +668,27 @@ try {
     ok(!!sv && sv.textContent.includes('Hemmelig stage') && !/vis=/.test(w.location.hash), 'lenken fra QR-koden åpner stagen (brief, 2D og 3D)', sv?.querySelector('.sv-head')?.textContent);
     if (sv) click(sv.querySelector('.sv-close'));
     await wait(() => !$('.stage-viewer')); }
+  // Autolagring, og to arrangører som endrer samme stage samtidig
+  { const DBK = 'nrof-banebygger-db-v1', id = st0.doc.id, rev0 = st0.doc.revision;
+    const row = () => JSON.parse(w.localStorage.getItem(DBK)).stages.find((s) => s.id === id);
+    const other = (fn) => { const x = JSON.parse(w.localStorage.getItem(DBK)), r = x.stages.find((s) => s.id === id); fn(r.data); r.revision++; r.updated_by = 'noen-andre'; r.updated_at = new Date().toISOString(); w.localStorage.setItem(DBK, JSON.stringify(x)); };
+    st0.mutate((s) => { s.brief.weapon = 'Ladd og sikret'; });
+    ok(await wait(() => $('#docState').textContent.includes('lagres')), 'endring i en lagret stage: «lagres straks»', $('#docState').textContent);
+    ok(await wait(() => !st0.dirty && row().data.brief.weapon === 'Ladd og sikret' && st0.doc.revision === rev0 + 1, 9000), 'autolagring: lagret av seg selv etter noen sekunder', `${st0.dirty} ${row().data.brief.weapon} ${st0.doc.revision}`);
+    // Noen andre lagrer signalet, vi skriver startposisjonen: begge blir med.
+    other((dt) => { dt.brief.signals = 'Fløyte'; });
+    st0.mutate((s) => { s.brief.start = 'Knestående'; });
+    click($('#saveBtn'));
+    ok(await wait(() => !st0.dirty && row().data.brief.signals === 'Fløyte' && row().data.brief.start === 'Knestående' && st0.stage.brief.signals === 'Fløyte'), 'samtidig endring: begges endringer slås sammen (ingen spørsmål)', JSON.stringify(row().data.brief).slice(0, 160));
+    // Begge endrer samme felt: appen spør, «Behold mine» gjelder.
+    other((dt) => { dt.brief.start = 'Liggende'; });
+    st0.mutate((s) => { s.brief.start = 'Sittende'; });
+    click($('#saveBtn'));
+    const dlg = await wait(() => $('dialog[open] [data-choice=mine]') && $('dialog[open]'));
+    ok(!!dlg && dlg.textContent.includes('Startposisjon'), 'samme felt endret av begge: appen spør hvem som skal gjelde', dlg?.textContent.slice(0, 160));
+    if (dlg) click(dlg.querySelector('[data-choice=mine]'));
+    ok(await wait(() => !st0.dirty && row().data.brief.start === 'Sittende' && st0.stage.brief.start === 'Sittende'), '«Behold mine»: vår startposisjon lagres');
+    ok(!$('dialog[open]'), 'ingen dialog igjen'); }
   // 6A: «👁 Vis stagen» i biblioteket – legger seg over biblioteket
   { click($('#libBtn'));
     const vb = await wait(() => btnText($('dialog[open] .lib-list') || d.body, 'Vis stagen'));

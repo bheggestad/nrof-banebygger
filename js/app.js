@@ -10,7 +10,8 @@ import { Plan2D } from './view/plan2d.js';
 import { api } from './data/api.js';
 import { can } from './data/perms.js';
 import { CONFIG } from './config.js';
-import { $, $$, h, esc, toast, modal, confirmBox, download, pickFile } from './ui/dom.js';
+import { $, $$, h, esc, toast, modal, confirmBox, choiceBox, download, pickFile } from './ui/dom.js';
+import { mergeStage } from './core/stagemerge.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
 import { openLibrary, facilityInto, saveFacilityFlow, listBanemaler, getBanemal, targetCount, aoCount, extrasText } from './ui/library.js';
@@ -115,7 +116,8 @@ function startEditor() {
   bindKeys();
   bindPanels();
 
-  store.addEventListener('change', (e) => { if (!e.detail?.preview) scheduleSide(); updateTitle(); saveDraft(); });
+  store.addEventListener('change', (e) => { if (!e.detail?.preview) { scheduleSide(); scheduleAutosave(); } updateTitle(); saveDraft(); });
+  window.addEventListener('online', () => scheduleAutosave());
   store.addEventListener('select', () => { if (store.selection.size && rightTab !== 'props') setRightTab('props'); else renderSide(); });
   store.addEventListener('saved', updateTitle);
   editor.addEventListener('tool', () => { updateToolUi(); updateDrawBar(); });
@@ -125,7 +127,7 @@ function startEditor() {
   const draft = readDraft();
   if (new URLSearchParams(location.search).has('demo')) loadDemo(false);
   else if (draft) {
-    try { store.load(normalizeStage(draft.stage), draft.doc); store.dirty = !!draft.dirty; toast(draft.dirty ? 'Ulagrede endringer fra forrige gang er gjenopprettet.' : 'Fortsetter der du slapp.'); }
+    try { store.load(normalizeStage(draft.stage), draft.doc, draft.base ? normalizeStage(draft.base) : draft.dirty ? null : undefined); store.dirty = !!draft.dirty; scheduleAutosave(); toast(draft.dirty ? 'Ulagrede endringer fra forrige gang er gjenopprettet.' : 'Fortsetter der du slapp.'); }
     catch { store.load(freshStage()); }
   } else store.load(freshStage());
   setView(viewMode);
@@ -195,10 +197,12 @@ function updateTitle() {
   const s = store.stage, d = store.doc;
   const name = s.meta.title || 'Ny stage';
   setText($('#docTitle'), (d?.match_id ? '🔒 ' : d?.visibility === 'private' ? 'Privat: ' : '') + name);
-  $('#docState').textContent = store.dirty ? '● ikke lagret' : d?.id ? 'lagret' : '';
+  const auto = store.dirty && canAutosave() && !autoPaused;
+  $('#docState').textContent = !store.dirty ? (d?.id ? 'lagret' : '') : autoError ? '● ikke lagret' : saving ? 'lagrer …' : auto ? '● lagres straks' : '● ikke lagret';
   $('#docState').className = store.dirty ? 'dirty' : 'clean';
+  $('#docState').title = autoError ? 'Ikke lagret: ' + autoError + ' Prøver igjen automatisk.' : auto ? 'Endringene lagres automatisk noen sekunder etter at du har sluttet å endre.' : '';
   $('#readOnly').hidden = !isReadOnly();
-  $('#saveInfo').textContent = !d?.id ? 'Ikke lagret i biblioteket ennå.' : (store.dirty ? '● Endringer er ikke lagret · ' : 'Lagret · ') + 'versjon ' + (d.revision || 1) + (isReadOnly() ? ' · kun visning – «Lagre» lager en kopi' : '');
+  $('#saveInfo').textContent = !d?.id ? 'Ikke lagret i biblioteket ennå. Etter første «Lagre» lagres endringene automatisk.' : (!store.dirty ? 'Lagret · ' : autoError ? '● Ikke lagret (' + autoError + ') · ' : auto ? '● Lagres automatisk · ' : '● Endringer er ikke lagret · ') + 'versjon ' + (d.revision || 1) + (isReadOnly() ? ' · kun visning – «Lagre» lager en kopi' : '');
   document.title = (store.dirty ? '● ' : '') + name + ' – ' + CONFIG.appName;
 }
 function isReadOnly() { const d = store.doc; return !!(d?.id && !can(api.user, 'edit', withMatchFlag(d))); }
@@ -487,6 +491,7 @@ const matchCtx = {
 };
 
 async function guardDirty() {
+  if (store.dirty && canAutosave() && !autoPaused) { if (saving) await saving; if (store.dirty) await pushStage(true); }
   if (!store.dirty) return true;
   return confirmBox('Du har endringer som ikke er lagret i biblioteket. Forkaste dem?', 'Forkast endringene');
 }
@@ -591,9 +596,10 @@ function openFromLibrary(row, stage, opts = {}) {
     // En kopi av en stage i et stevne blir i samme stevne (skal ikke lekke ut i klubbens bibliotek).
     if (opts.asCopy) { doc = row?.match_id ? withMatchFlag({ id: null, kind: 'stage', match_id: row.match_id }) : null; stage.meta.title = stage.meta.title.endsWith(')') ? stage.meta.title : (stage.meta.title || 'Stage') + ' (kopi)'; }
     // Skytebanelederen fra stevnets tabell tas med, så briefen får riktig navn (lagres når stagen lagres).
+    const base = doc?.id ? serialize(stage) : null;
     const newRso = !!opts.rso && opts.rso !== stage.meta.rso;
     if (newRso) stage.meta.rso = opts.rso;
-    store.load(stage, doc);
+    store.load(stage, doc, base);
     store.dirty = !!opts.asCopy || (newRso && !isReadOnly());
     updateTitle();
     plan.fit();
@@ -603,24 +609,108 @@ function openFromLibrary(row, stage, opts = {}) {
 }
 
 // ---------- Lagring ----------
-let saving = false;
+// En stage som ligger i biblioteket, lagres automatisk noen sekunder etter siste endring (senest hvert 30. sekund
+// mens man jobber). Har noen andre lagret i mellomtiden, slås endringene sammen objekt for objekt og felt for felt
+// (core/stagemerge.js). Har begge endret det samme, spør appen hvem som skal gjelde for akkurat det.
+const AUTO_IDLE = 4000, AUTO_MAX = 30000;
+let saving = null, autoTimer = null, firstDirtyAt = 0, autoPaused = false, autoError = '';
+function canAutosave() { return !!(store.doc?.id && !isReadOnly() && store.stage.meta.title.trim()); }
+function scheduleAutosave(delay = null) {
+  clearTimeout(autoTimer);
+  if (!store.dirty || !canAutosave() || autoPaused) { firstDirtyAt = 0; return; }
+  firstDirtyAt ||= Date.now();
+  autoTimer = setTimeout(autosave, delay ?? Math.max(0, Math.min(AUTO_IDLE, firstDirtyAt + AUTO_MAX - Date.now())));
+}
+function autosave() {
+  if (!store.dirty || !canAutosave() || autoPaused) return;
+  if (store.gesture || saving) return scheduleAutosave(1500); // ikke midt i en dragning
+  if (navigator.onLine === false) return; // prøver igjen når nettet er tilbake
+  pushStage(true);
+}
+
 async function save() {
-  if (saving) return;
   const d = store.doc;
   if (!d?.id || isReadOnly()) return saveAs();
   if (!store.stage.meta.title.trim()) { setRightTab('stage'); toast('Gi stagen et navn før du lagrer.', 'warn'); $('#side input')?.focus(); return; }
-  saving = true;
-  try {
-    const slot = d.match_slot || null;
-    const row = await api.saveStage({ thumb: stageThumb(store.stage), id: d.id, baseRevision: d.revision, stage: serialize(store.stage), facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility });
-    store.markSaved(docOf(row));
-    saveDraft();
-    toast('Lagret (versjon ' + row.revision + ').' + (await syncMatch(row, slot)), 'ok', 5000);
-  } catch (e) {
-    if (e.code === 'CONFLICT') {
-      if (await confirmBox(e.message + '\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(true);
-    } else toast(e.message, 'err', 7000);
-  } finally { saving = false; }
+  autoPaused = false;
+  if (saving) await saving;
+  if (!store.dirty && !autoError) { toast('Alt er lagret (versjon ' + store.doc.revision + ').', 'ok'); updateTitle(); return; }
+  await pushStage(false);
+}
+
+/** Lagrer stagen. Er den endret av noen andre, slås endringene sammen og lagres på nytt. Gir et løfte som er ferdig når alt er gjort. */
+function pushStage(auto) {
+  clearTimeout(autoTimer);
+  const run = async () => {
+    const d = store.doc, slot = d.match_slot || null;
+    const sent = serialize(store.stage);
+    let stage = sent, baseRev = d.revision, base = store.base, merged = false, who = '';
+    try {
+      let row;
+      for (let tries = 0; ; tries++) {
+        try { row = await api.saveStage({ thumb: stageThumb(stage), id: d.id, baseRevision: baseRev, stage, facilityId: validFacilityId(), matchId: d.match_id, visibility: d.visibility }); break; }
+        catch (e) {
+          if (e.code !== 'CONFLICT' || tries >= 4) throw e;
+          const r = await mergeWithServer(d, base, stage);
+          if (!r) return;
+          ({ stage, revision: baseRev, remote: base, who } = r); merged = true;
+        }
+      }
+      if (store.doc?.id !== d.id) return; // en annen stage er åpnet i mellomtiden
+      // Det som ligger på serveren nå, er «stage». Er det endret i byggeren mens vi lagret, legges de nye endringene oppå.
+      const now = serialize(store.stage);
+      const changedMeanwhile = JSON.stringify(now) !== JSON.stringify(sent);
+      if (merged) store.adopt(changedMeanwhile ? mergeStage(sent, now, stage).stage : serialize(stage));
+      autoError = '';
+      store.markSaved(docOf(row), stage, changedMeanwhile);
+      saveDraft();
+      const note = merged ? ' Endringene til ' + who + ' er tatt med.' : '';
+      if (!auto) { clearTimeout(matchTimer); toast('Lagret (versjon ' + row.revision + ').' + note + (await syncMatch(row, slot)), 'ok', 5000); }
+      else { if (merged) toast(who + ' har endret stagen samtidig. Begges endringer er tatt med.', 'info', 6000); queueMatchSync(row, slot); }
+    } catch (e) {
+      autoError = e.message.replace(/\.$/, '') + '.';
+      if (!auto) toast(e.message, 'err', 7000);
+    }
+  };
+  saving = run().finally(() => { saving = null; updateTitle(); if (store.dirty) scheduleAutosave(autoError ? 20000 : null); });
+  updateTitle();
+  return saving;
+}
+
+const otherName = (id) => { const n = api.name(id); return !n || n === 'Ukjent' ? 'En annen arrangør' : n; };
+/** Noen andre har lagret: hent deres versjon og slå sammen. Gir { stage, revision, remote } eller null (avbrutt). */
+async function mergeWithServer(d, base, local) {
+  const cur = await api.getStage(d.id);
+  if (!base) { try { base = normalizeStage(await api.getRevision(d.id, d.revision)); } catch { base = null; } }
+  if (!base) { // vet ikke hva utgangspunktet var – kan ikke slå sammen trygt
+    autoPaused = true;
+    if (await confirmBox('Stagen er endret av noen andre siden du åpnet den, og endringene kan ikke slås sammen automatisk. Dine endringer er beholdt.\n\nLagre din versjon som en ny stage?', 'Lagre som ny')) saveAs(true);
+    return null;
+  }
+  const remote = normalizeStage(cur.data);
+  let res = mergeStage(base, local, remote);
+  if (res.conflicts.length) {
+    const who = otherName(cur.updated_by), list = [...new Set(res.conflicts.map((c) => c.label))];
+    const pick = await choiceBox(`${who} har endret det samme som deg: ${list.slice(0, 8).join(', ')}${list.length > 8 ? ' …' : ''}. Hvilken versjon skal gjelde for dette? Alt annet dere har endret, tas med fra begge.`,
+      [['mine', 'Behold mine'], ['theirs', 'Bruk den andres']], 'Dere har endret det samme');
+    if (!pick) { autoPaused = true; toast('Ikke lagret. Trykk «Lagre» når du vil prøve igjen.', 'warn', 6000); return null; }
+    if (pick === 'theirs') res = mergeStage(base, local, remote, 'theirs');
+  }
+  return { stage: res.stage, revision: cur.revision, remote, who: otherName(cur.updated_by) };
+}
+
+// Autolagring i et stevne: stevnets kopi oppdateres høyst hvert 20. sekund (ikke ved hver lille endring).
+let matchTimer = null, matchPending = null;
+function queueMatchSync(row, slot) {
+  if (!row.match_id) return;
+  matchPending = { row, slot };
+  if (matchTimer) return;
+  matchTimer = setTimeout(async () => {
+    matchTimer = null;
+    const p = matchPending; matchPending = null;
+    const msg = await syncMatch(p.row, p.slot);
+    if (/Kunne ikke|skåring/.test(msg)) toast(msg.trim(), 'warn', 6000);
+  }, 20000);
 }
 
 /** Lagre som ny stage: velg hvor den lagres og hvem som ser den (klubbiblioteket eller ditt private bibliotek). */
@@ -672,7 +762,7 @@ let draftTimer = null;
 function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ stage: store.stage, doc: store.doc, dirty: store.dirty, at: Date.now() })); } catch { /* full lagring – ignorer */ }
+    try { localStorage.setItem(DRAFT, JSON.stringify({ stage: store.stage, doc: store.doc, base: store.base, dirty: store.dirty, at: Date.now() })); } catch { /* full lagring – ignorer */ }
   }, 400);
 }
 function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d?.stage?.format === FORMAT ? d : null; } catch { return null; } }
