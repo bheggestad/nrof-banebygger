@@ -162,6 +162,7 @@ export function renderProps(host, store, editor) {
   if (c.colors) host.append(colorField(o, upd));
   if (c.variants) host.append(field(c.variantLabel || 'Modell', select(Object.entries(c.variants).map(([k, v]) => [k, v.name]), variantKey(o), (v) => upd((x) => { x.model = v; delete x.w; delete x.d; delete x.h; })), c.variantHint === undefined ? 'Målene følger modellen.' : c.variantHint || undefined));
   if (c.tints) host.append(tintField(o, c, upd));
+  if (o.type === 'car' && variantKey(o) === 'amarok') host.append(check('Hardtop (plantopp) over lasteplanet', !o.noCanopy, (v) => upd((x) => (v ? delete x.noCanopy : (x.noCanopy = true)))));
   if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
 
   if (o.points) {

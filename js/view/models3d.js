@@ -772,15 +772,16 @@ function amarok(o) {
   });
   add(beam([0, .31, 2.7], [0, .22, 2.38], .9, .015, null, alu)); // skjold
 
-  // ---- Kabin under vinduslinjen: dører, skjøter, håndtak, stigtrinn ----
-  const cabSide = [[1.205, .465], [1.205, 1.295], [-.405, 1.295], [-.405, .465]];
+  // ---- Kabin under vinduslinjen: dører, skjøter, håndtak (bakdøra 0,85 m, som på dobbeltkabinen) ----
+  const CR = -.755; // bakkant kabin
+  const cabSide = [[1.205, .465], [1.205, 1.295], [CR, 1.295], [CR, .465]];
   sides((s) => {
     add(sideExtrude(cabSide, ...xs(s, .87, .93), paint, .028, { seg: 3, offset: -.013 }));
-    for (const z of [1.17, .1, -.405]) add(box(.004, .81, .006, null, s * .933, .49, z, seam));
-    add(box(.004, .006, 1.575, null, s * .932, .5, .383, seam));
+    for (const z of [1.17, .1, CR]) add(box(.004, .81, .006, null, s * .933, .49, z, seam));
+    add(box(.004, .006, 1.17 - CR, null, s * .932, .5, (1.17 + CR) / 2, seam));
     add(box(.01, .016, 5.0, null, s * .935, 1.065, -.07, paint)); // skulderlinje langs hele bilen
-    add(box(.02, .022, 1.62, null, s * .915, 1.3, .39, gloss)); // vinduslist
-    for (const z of [.3, -.24]) {
+    add(box(.02, .022, 1.2 - CR, null, s * .915, 1.3, (1.2 + CR) / 2, gloss)); // vinduslist
+    for (const z of [.3, -.6]) {
       add(box(.004, .06, .19, null, s * .932, 1.09, z, seam));
       add(box(.022, .034, .16, null, s * .942, 1.103, z, gloss));
     }
@@ -795,18 +796,18 @@ function amarok(o) {
   sides((s) => {
     const P = (z, y, out = 0) => [s * (sx(y) + out), y, z];
     add(poly([P(1.1, 1.34), P(.16, 1.34), P(.16, 1.775), P(.56, 1.775)], glass, 2));
-    add(poly([P(.04, 1.34), P(-.33, 1.34), P(-.31, 1.775), P(.04, 1.775)], tinted, 2));
+    add(poly([P(.04, 1.34), P(-.68, 1.34), P(-.62, 1.775), P(.04, 1.775)], tinted, 2));
     add(poly([P(.16, 1.31, .004), P(.04, 1.31, .004), P(.04, 1.81, .004), P(.16, 1.81, .004)], glossD)); // B-stolpe
-    add(poly([P(-.33, 1.31, .004), P(-.425, 1.31, .004), P(-.41, 1.81, .004), P(-.31, 1.81, .004)], paintD)); // C-stolpe
-    add(poly([P(.585, 1.775, .004), P(-.3, 1.775, .004), P(-.3, 1.81, .004), P(.56, 1.81, .004)], glossD)); // list over rutene (slutter ved C-stolpen)
+    add(poly([P(-.68, 1.31, .004), P(CR - .02, 1.31, .004), P(CR - .005, 1.81, .004), P(-.62, 1.81, .004)], paintD)); // C-stolpe
+    add(poly([P(.585, 1.775, .004), P(-.615, 1.775, .004), P(-.615, 1.81, .004), P(.56, 1.81, .004)], glossD)); // list over rutene (slutter ved C-stolpen)
     add(poly([P(1.2, 1.31, .003), P(1.09, 1.31, .003), P(.55, 1.785, .003), P(.62, 1.785, .003)], glossD));
     add(beam([s * .89, 1.3, 1.2], [s * .785, 1.81, .57], .06, .075, null, paint)); // A-stolpe
   });
   add(poly([[-.83, 1.32, 1.19], [.83, 1.32, 1.19], [.745, 1.795, .595], [-.745, 1.795, .595]], glass, 2));
   add(poly([[-.755, 1.77, .63], [.755, 1.77, .63], [.745, 1.795, .595], [-.745, 1.795, .595]], glossD));
   const roofProf = [[-.8, 1.775], [-.795, 1.8], [-.775, 1.83], [-.735, 1.85], [-.62, 1.858], [.62, 1.858], [.735, 1.85], [.775, 1.83], [.795, 1.8], [.8, 1.775]];
-  add(fx(roofProf, -.43, .6, paint, .01));
-  add(box(1.52, .01, .96, null, 0, 1.762, .08, mat('#7b7d7c', { roughness: 1 }))); // takhimling
+  add(fx(roofProf, CR - .025, .6, paint, .01));
+  add(box(1.52, .01, .6 - CR - .1, null, 0, 1.762, (.6 + CR) / 2 - .02, mat('#7b7d7c', { roughness: 1 }))); // takhimling
   // Takplattform i sort stål med vindavviser foran, som på Heimevernets biler.
   sides((s) => {
     for (const z of [-.33, .43]) add(box(.05, .06, .07, null, s * .64, 1.85, z, rackM)); // føtter
@@ -816,14 +817,14 @@ function amarok(o) {
   for (let i = 0; i < 8; i++) add(box(1.36, .015, .045, null, 0, 1.925, -.31 + i * .11, rackM)); // tverrlekter
   add(beam([0, 1.93, .585], [0, 1.985, .65], 1.44, .012, null, rackM)); // vindavviser
   const backHole = [[-.74, 1.36], [.74, 1.36], [.7, 1.76], [-.7, 1.76]];
-  add(fx([[-.905, 1.3], [.905, 1.3], [sx(1.81), 1.81], [-sx(1.81), 1.81]], -.445, -.415, paintD, 0, [backHole]));
-  add(poly(backHole.map(([x, y]) => [x, y, -.41]), tinted, 2));
-  for (const x of [-.25, .25]) add(box(.02, .4, .008, null, x, 1.36, -.407, gloss)); // skyverute
-  add(box(.3, .03, .02, null, 0, 1.775, -.455, red)); // bremselys
-  add(box(1.8, .86, .03, null, 0, .45, -.43, paint));
+  add(fx([[-.905, 1.3], [.905, 1.3], [sx(1.81), 1.81], [-sx(1.81), 1.81]], CR - .04, CR - .01, paintD, 0, [backHole]));
+  add(poly(backHole.map(([x, y]) => [x, y, CR - .005]), tinted, 2));
+  for (const x of [-.25, .25]) add(box(.02, .4, .008, null, x, 1.36, CR - .002, gloss)); // skyverute
+  add(box(.3, .03, .02, null, 0, 1.775, CR - .05, red)); // bremselys
+  add(box(1.8, .86, .03, null, 0, .45, CR - .025, paint));
 
   // ---- Interiør: dashbord, skjerm, ratt, midtkonsoll, seter, dørsider ----
-  add(box(1.72, .1, 1.62, null, 0, .45, .4, inside));
+  add(box(1.72, .1, 1.21 - CR, null, 0, .45, (1.21 + CR) / 2, inside));
   add(box(1.72, .4, .32, null, 0, .86, 1.06, inside));
   add(box(1.7, .05, .3, null, 0, 1.24, 1.02, mat('#1c1f22', { roughness: .6 })));
   add(box(.42, .09, .16, null, .42, 1.26, .96, inside)); // instrumenthus
@@ -843,14 +844,14 @@ function amarok(o) {
     back.add(box(.26, .17, .09, null, 0, .76, -.01, seatM));
     add(back);
   }
-  add(box(1.52, .12, .44, null, 0, .62, -.08, seatM));
-  const rb = new THREE.Group(); rb.position.set(0, .74, -.32); rb.rotation.x = -.15;
+  add(box(1.52, .12, .44, null, 0, .62, -.36, seatM));
+  const rb = new THREE.Group(); rb.position.set(0, .74, -.6); rb.rotation.x = -.15;
   rb.add(box(1.52, .6, .1, null, 0, 0, 0, seatM));
   for (const x of [-.5, 0, .5]) rb.add(box(.24, .14, .08, null, x, .66, 0, seatM), rod([x - .06, .58, 0], [x - .06, .67, 0], .006, trim), rod([x + .06, .58, 0], [x + .06, .67, 0], .006, trim));
   add(rb);
   sides((s) => {
-    add(box(.03, .42, 1.5, null, s * .855, .8, .4, inside));
-    for (const z of [.5, -.12]) add(box(.06, .04, .3, null, s * .83, 1.0, z, seatM));
+    add(box(.03, .42, 1.15 - CR - .05, null, s * .855, .8, (1.15 + CR) / 2 + .025, inside));
+    for (const z of [.5, -.42]) add(box(.06, .04, .3, null, s * .83, 1.0, z, seatM));
     add(box(.62, .012, .17, null, s * .4, 1.745, .55, mat('#6d6f6e', { roughness: 1 }))); // solskjerm
   });
   add(box(.22, .055, .02, null, 0, 1.655, .655, gloss), rod([0, 1.7, .655], [0, 1.765, .63], .008, gloss)); // innvendig speil
@@ -860,29 +861,31 @@ function amarok(o) {
   wheel.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, .05, 18).rotateX(Math.PI / 2), gloss)));
   for (const a of [0, 180, 270]) { const sp = box(.17, .03, .02, null, 0, -.015, 0, gloss); sp.rotation.z = a * DEG; sp.position.set(Math.cos(a * DEG) * .095, Math.sin(a * DEG) * .095, 0); wheel.add(sp); }
   wheel.add(logo(.03, 0, 0, -.027, Math.PI));
-  wheel.position.set(.42, 1.2, .86); wheel.rotation.x = 25 * DEG;
-  add(wheel, beam([.42, 1.19, .89], [.42, 1.05, 1.08], .05, .05, null, gloss));
+  wheel.position.set(.42, 1.19, .72); wheel.rotation.x = 25 * DEG; // godt bak dashbordet (bakkant z 0,9)
+  add(wheel, beam([.42, 1.17, .76], [.42, 1.05, .98], .05, .05, null, gloss)); // rattstamme
 
   // ---- Lasteplan: sider, linet gulv, hjulhus, kantlister, bakluke, baklys ----
-  const bedSide = [[-2.675, .5], [-2.62, .45], ...arcPts(zr, R, .47, 180, 0, 16), [-.45, .45], [-.45, 1.27], [-2.675, 1.27]];
+  const BF = CR - .045; // forkant lasteplan
+  const bedSide = [[-2.675, .5], [-2.62, .45], ...arcPts(zr, R, .47, 180, 0, 16), [BF, .45], [BF, 1.27], [-2.675, 1.27]];
   const hump = [[zr + .45, .8], ...arcPts(zr, .42, .58, 48, 132, 12), [zr - .45, .8]];
-  add(box(1.62, .03, 2.18, null, 0, .78, -1.555, liner));
-  for (let i = 0; i < 9; i++) add(box(.04, .012, 2.1, null, -.72 + i * .18, .81, -1.56, liner));
+  const BL = (BF - .02) - (-2.645); // lengde lasteplan
+  add(box(1.62, .03, BL, null, 0, .78, -2.645 + BL / 2, liner));
+  for (let i = 0; i < 9; i++) add(box(.04, .012, BL - .08, null, -.72 + i * .18, .81, -2.645 + BL / 2, liner));
   sides((s) => {
     add(sideExtrude(bedSide, ...xs(s, .87, .93), paint, .026, { seg: 3, offset: -.014 }));
-    add(box(.02, .47, 2.18, null, s * .865, .8, -1.555, liner));
+    add(box(.02, .47, BL, null, s * .865, .8, -2.645 + BL / 2, liner));
     add(sideExtrude(hump, ...xs(s, .57, .865), liner, .02));
-    add(box(.085, .025, 2.24, null, s * .885, 1.27, -1.555, gloss));
-    for (const z of [-.55, -2.55]) add(box(.02, .05, .05, null, s * .85, .95, z, alu));
+    add(box(.085, .025, BL + .06, null, s * .885, 1.27, -2.645 + BL / 2, gloss));
+    for (const z of [BF - .1, -2.55]) add(box(.02, .05, .05, null, s * .85, .95, z, alu));
     add(box(.07, .65, .05, null, s * .835, .62, -2.645, paint)); // bakre stolpe
     add(box(.124, .4, .04, null, s * .865, .84, -2.665, red));
     add(box(.1, .07, .006, null, s * .865, .96, -2.688, lamp));
     add(box(.1, .06, .006, null, s * .865, 1.04, -2.688, amber));
     add(box(.012, .4, .09, null, s * .935, .84, -2.625, red));
-    if (s > 0) add(box(.004, .12, .12, null, .932, .98, -.8, seam), box(.004, .11, .11, null, .934, .985, -.8, paint)); // tanklokk
+    if (s > 0) add(box(.004, .12, .12, null, .932, .98, BF - .14, seam), box(.004, .11, .11, null, .934, .985, BF - .14, paint)); // tanklokk
   });
-  add(box(1.74, .49, .05, null, 0, .78, -.47, paint));
-  add(box(1.72, .45, .01, null, 0, .81, -.5, liner));
+  add(box(1.74, .49, .05, null, 0, .78, BF - .02, paint));
+  add(box(1.72, .45, .01, null, 0, .81, BF - .05, liner));
   add(box(1.6, .65, .05, null, 0, .62, -2.645, paint)); // bakluke
   add(box(1.58, .45, .01, null, 0, .8, -2.616, liner));
   add(box(1.594, .02, .06, null, 0, 1.265, -2.645, gloss));
@@ -890,15 +893,18 @@ function amarok(o) {
   add(box(.24, .05, .02, null, 0, 1.12, -2.675, gloss)); // håndtak
   add(logo(.07, 0, 1.02, -2.672, Math.PI));
   add(plane(.9, .11, mat('#ffffff', { map: letterTexture('AMAROK', '#3e4a2d'), transparent: true, alphaTest: .3, roughness: .8 }), 0, .89, -2.672, Math.PI));
-  // Hardtop i bilens farge over lasteplanet: tette sider, bakluke med mørk rute, bremselys og antenne.
-  const capProf = [[-.915, 1.285], [.915, 1.285], [.9, 1.6], [.875, 1.74], [.84, 1.8], [.76, 1.83], [-.76, 1.83], [-.84, 1.8], [-.875, 1.74], [-.9, 1.6]];
-  add(fx(capProf, -2.64, -.48, paint, .04, [], { seg: 4, offset: -.03 }));
-  sides((s) => add(box(.012, .02, 2.1, null, s * .926, 1.28, -1.56, gloss))); // tetningslist
-  add(box(1.5, .44, .006, null, 0, 1.35, -2.643, gloss)); // ramme rundt bakruta
-  add(poly([[-.72, 1.37, -2.648], [.72, 1.37, -2.648], [.72, 1.77, -2.648], [-.72, 1.77, -2.648]], tinted, 2));
-  add(box(.22, .04, .025, null, 0, 1.3, -2.652, gloss)); // håndtak
-  add(box(.36, .03, .02, null, 0, 1.79, -2.648, red)); // bremselys
-  add(cyl(.03, .035, .05, null, -.76, 1.82, -.75, 12, rackM), rod([-.76, 1.86, -.75], [-.76, 3.0, -.75], .005, rackM)); // antenne
+  // Hardtop (plantopp) i bilens farge, valgfri: tette sider, taket heller svakt bakover, avrundet overgang til skrå bakluke med mørk rute.
+  if (!o.noCanopy) {
+    const C0 = BF - .045, ZE = -2.64, k = .08 / .375; // forkant, bakkant nederst, helning på bakluka (z per y)
+    add(sideExtrude([[C0, 1.285], [C0, 1.81], [C0 - .03, 1.84], [-1.3, 1.845], [-2.2, 1.815], [-2.38, 1.8], [-2.47, 1.775], [-2.53, 1.725], [-2.56, 1.66], [ZE, 1.285]], -.915, .915, paint, .04, { seg: 4, offset: -.03 }));
+    sides((s) => add(box(.012, .02, C0 - ZE, null, s * .926, 1.28, (C0 + ZE) / 2, gloss))); // tetningslist
+    const zS = (y, out) => ZE + (y - 1.285) * k - .01 - out; // på bakluka
+    add(poly([[-.75, 1.355, zS(1.355, .003)], [.75, 1.355, zS(1.355, .003)], [.75, 1.645, zS(1.645, .003)], [-.75, 1.645, zS(1.645, .003)]], glossD)); // ramme rundt bakruta
+    add(poly([[-.72, 1.38, zS(1.38, .006)], [.72, 1.38, zS(1.38, .006)], [.72, 1.62, zS(1.62, .006)], [-.72, 1.62, zS(1.62, .006)]], tinted, 2));
+    add(box(.22, .04, .025, null, 0, 1.3, zS(1.32, .012), gloss)); // håndtak
+    add(box(.36, .03, .03, null, 0, 1.745, -2.505, red)); // bremselys oppe i bakkant
+    add(cyl(.03, .035, .05, null, -.76, 1.82, -1.1, 12, rackM), rod([-.76, 1.86, -1.1], [-.76, 3.0, -1.1], .005, rackM)); // antenne
+  }
 
   // ---- Bak: trinnstøtfanger, skilt, hengerfeste, eksos, reservehjul ----
   add(topX([[-.92, -2.56], [.92, -2.56], [.92, -2.66], [.86, -2.715], [-.86, -2.715], [-.92, -2.66]], .4, .6, black, .012));

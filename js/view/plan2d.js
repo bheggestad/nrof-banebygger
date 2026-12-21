@@ -262,7 +262,7 @@ export class Plan2D {
   /** Bil sett ovenfra, etter modell. Front = lokal +y. */
   #carTop(o, w, d) {
     const m = variantKey(o);
-    return m === 'volvo240' ? this.#volvoTop(w, d) : m === 'gwagen' ? this.#gwagenTop(w, d) : this.#amarokTop(w, d);
+    return m === 'volvo240' ? this.#volvoTop(w, d) : m === 'gwagen' ? this.#gwagenTop(w, d) : this.#amarokTop(w, d, !o.noCanopy);
   }
 
   /** Volvo 240 stasjonsvogn sett ovenfra (nominelt 1,71 × 4,79 m). */
@@ -313,7 +313,7 @@ export class Plan2D {
     return s + '</g>';
   }
   /** VW Amarok som Heimevernets (matt grønn, hardtop og takplattform) sett ovenfra. Nominelle mål skaleres til objektets mål. Front = lokal +y. */
-  #amarokTop(w, d) {
+  #amarokTop(w, d, canopy = true) {
     const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
     const p = this.px(1) * Math.min(1.95 / w, 5.35 / d);
     let s = `<g transform="scale(${w / 1.95} ${d / 5.35})">`;
@@ -322,16 +322,21 @@ export class Plan2D {
     s += `<path d="${P([[-.93, -2.6], [-.9, -2.675], [.9, -2.675], [.93, -2.6], [.93, 2.4], [.86, 2.62], [.6, 2.665], [-.6, 2.665], [-.86, 2.62], [-.93, 2.4]])}" fill="#56663f" stroke="#2d3426" stroke-width="${1.2 * p}"/>`;
     s += `<path d="${P([[-.86, 1.24], [.86, 1.24], [.82, 2.42], [.6, 2.6], [-.6, 2.6], [-.82, 2.42]])}" fill="#5c6c44"/><path d="M0 1.3V2.55M-.45 1.3L-.42 2.55M.45 1.3L.42 2.55" stroke="#4b5a37" stroke-width="${p}"/>`; // panser
     s += `<path d="${P([[-.84, 1.22], [.84, 1.22], [.78, .6], [-.78, .6]])}" fill="#93b3c2" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // frontrute
-    s += `<rect x="-.83" y="-.38" width="1.66" height="1.0" rx=".06" fill="#4f5e39" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // tak
-    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .83 : -.89}" y="-.34" width=".06" height="1.5" fill="#93b3c2"/>`; // sideruter
-    s += `<rect x="-.8" y="-.45" width="1.6" height=".05" fill="#93b3c2"/>`; // bakrute
-    s += `<rect x="-.925" y="-2.66" width="1.85" height="2.18" rx=".07" fill="#56663f" stroke="#2d3426" stroke-width="${.8 * p}"/><rect x="-.76" y="-2.55" width="1.52" height="1.96" rx=".05" fill="#5f7046"/>`; // hardtop over lasteplanet
-    s += `<path d="M-.72 -2.62H.72" stroke="#1d2022" stroke-width="${2 * p}"/>`; // bakrute i hardtopen
+    s += `<rect x="-.83" y="-.73" width="1.66" height="1.35" rx=".06" fill="#4f5e39" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // tak
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .83 : -.89}" y="-.69" width=".06" height="1.85" fill="#93b3c2"/>`; // sideruter
+    s += `<rect x="-.8" y="-.8" width="1.6" height=".05" fill="#93b3c2"/>`; // bakrute
+    if (canopy) {
+      s += `<rect x="-.925" y="-2.66" width="1.85" height="1.82" rx=".07" fill="#56663f" stroke="#2d3426" stroke-width="${.8 * p}"/><rect x="-.76" y="-2.4" width="1.52" height="1.45" rx=".05" fill="#5f7046"/>`; // hardtop over lasteplanet
+      s += `<path d="M-.72 -2.6H.72" stroke="#1d2022" stroke-width="${2 * p}"/>`; // bakrute i hardtopen (skrå bakluke)
+      s += `<circle cx="-.76" cy="-1.1" r=".035" fill="#1b1d1f"/>`; // antenne
+    } else {
+      s += `<rect x="-.93" y="-2.66" width="1.86" height="1.83" fill="#2d3426"/><rect x="-.81" y="-2.6" width="1.62" height="1.73" fill="#3b4232"/>`; // åpent lasteplan
+      s += Array.from({ length: 7 }, (_, i) => `<path d="M${-.7 + i * .233} -2.55V-.9" stroke="#2f3528" stroke-width="${1.5 * p}"/>`).join('');
+      for (const sx of [-1, 1]) s += `<rect x="${sx * .745 - .125}" y="-1.96" width=".25" height=".86" rx=".05" fill="#2b2e31"/>`; // hjulhus
+    }
     s += `<rect x="-.72" y="-.44" width="1.44" height="1.02" fill="none" stroke="#1b1d1f" stroke-width="${1.6 * p}"/>`; // takplattform
     s += Array.from({ length: 8 }, (_, i) => `<path d="M-.68 ${-.31 + i * .11}H.68" stroke="#1b1d1f" stroke-width="${1.2 * p}"/>`).join('');
-    s += `<circle cx="-.76" cy="-.75" r=".035" fill="#1b1d1f"/>`; // antenne
     for (const sx of [-1, 1]) {
-      s += `<rect x="${sx * .745 - .125}" y="-1.96" width=".25" height=".86" rx=".05" fill="#2b2e31"/>`; // hjulhus
       s += `<rect x="${sx > 0 ? .93 : -1.06}" y="1.05" width=".13" height=".2" rx=".03" fill="#141618" stroke="#2d3426" stroke-width="${.6 * p}"/>`; // sorte speil
       s += `<rect x="${sx * .75 - .13}" y="2.58" width=".26" height=".06" fill="#e6eef1"/><rect x="${sx * .87 - .05}" y="-2.69" width=".1" height=".04" fill="#b3191e"/>`; // lykter
     }

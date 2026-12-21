@@ -545,6 +545,7 @@ export function normalizeItem(r) {
     if (c.variants[r.model]) o.model = r.model;
     if (o.label && o.label.startsWith('Bil (VW Amarok)')) o.label = 'Bil' + o.label.slice(15); // gammelt automatisk navn
   }
+  if (r.type === 'car' && r.noCanopy) o.noCanopy = true; // Amarok uten hardtop (standard er med)
   if (c.tints && c.tints[r.tint] && r.tint !== Object.keys(c.tints)[0]) o.tint = r.tint;
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);
