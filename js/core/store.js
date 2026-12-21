@@ -111,6 +111,19 @@ export class Store extends EventTarget {
 
   /** Lagret: saved er stagen slik den nå ligger på serveren (basen for neste sammenslåing). dirty = fortsatt ulagrede endringer. */
   markSaved(doc, saved = this.stage, dirty = false) { this.doc = doc; this.base = doc?.id ? clone(saved) : null; this.dirty = dirty; this.emit('saved'); }
+  /**
+   * Tar inn endringer fra andre (hentet fra serveren) uten nytt angre-punkt. rebase(stage) legger de samme endringene
+   * inn i hvert steg i angre-historikken, så «Angre» bare angrer dine egne endringer, ikke den andres.
+   */
+  absorb(stage, rebase) {
+    const fix = (list) => list.map((j) => { try { return JSON.stringify(rebase(JSON.parse(j))); } catch { return j; } });
+    this.past = fix(this.past);
+    this.future = fix(this.future);
+    this.stage = stage;
+    this.lastCoalesce = null;
+    this.#fixSelection();
+    this.emit('change', { remote: true });
+  }
   /** Tar inn en sammenslått stage (med endringer fra andre) uten å nullstille angre-historikken. */
   adopt(stage) {
     if (JSON.stringify(stage) === JSON.stringify(this.stage)) return false;

@@ -139,6 +139,8 @@ class SupabaseApi {
     return data;
   }
   async getStage(id) { const { data, error } = await this.sb.from('stages').select('*').eq('id', id).single(); if (error) throw friendly(error); return data; }
+  /** Bare versjonsnummeret (liten spørring) – brukes til å se om noen andre har lagret stagen. */
+  async stageHead(id) { const { data, error } = await this.sb.from('stages').select('revision, updated_by').eq('id', id).maybeSingle(); if (error) throw friendly(error); return data; }
   async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility, thumb }) {
     const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage, thumb), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null };
     if (!id) {
@@ -324,6 +326,7 @@ class LocalApi {
     return this.#table(db, 'stages').filter((r) => canSeeStage(r, matches, this.user.id) && (r.visibility !== 'private' || r.created_by === this.user.id)).map(({ data, ...r }) => r).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
   async getStage(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); if (!r) throw new Error('Finner ikke stagen.'); return r; }
+  async stageHead(id) { const r = this.#table(this.#db(), 'stages').find((s) => s.id === id); return r ? { revision: r.revision, updated_by: r.updated_by } : null; }
   async saveStage({ id, baseRevision, stage, facilityId, matchId, visibility, thumb }) {
     const db = this.#db(), rows = this.#table(db, 'stages'), now = new Date().toISOString();
     const row = { kind: 'stage', title: stage.meta.title || 'Uten navn', summary: summaryOf(stage, thumb), tags: stage.meta.tags, data: stage, facility_id: facilityId || null, match_id: matchId || null, updated_by: this.user.id, updated_at: now };

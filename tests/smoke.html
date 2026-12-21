@@ -1175,6 +1175,17 @@ try {
     // Ignorerte kontrollpunkter slås sammen som mengder.
     const l7s = cp(sb); l7s.ignored = ['a', 'b']; const b7 = cp(sb); b7.ignored = ['a']; const r7s = cp(sb); r7s.ignored = ['a', 'c'];
     ok(mergeStage(b7, l7s, r7s).stage.ignored.join() === 'a,c,b', 'stage: ignorerte kontrollpunkter fra begge blir med');
+    // Endringer hentet fra en annen: «Angre» angrer bare våre egne endringer.
+    { const { Store } = await import('../js/core/store.js');
+      const so = new Store(); so.load(cp(sb), { id: 'x', revision: 1 });
+      so.mutate((s) => { s.items[0].x = 30; });
+      const rem = cp(sb); rem.brief.signals = 'Fra den andre'; rem.items[1].x = 40;
+      const merged = mergeStage(so.base, cp(so.stage), rem).stage;
+      so.absorb(merged, (s) => mergeStage(sb, s, rem, 'theirs').stage);
+      const before = so.stage.items[0].x;
+      so.undo();
+      ok(before === 30 && so.stage.items[0].x === 5 && so.stage.items[1].x === 40 && so.stage.brief.signals === 'Fra den andre' && so.past.length === 0,
+        'angre etter at den andres endringer er hentet inn: vår flytting angres, deres blir stående', `${so.stage.items[0].x} ${so.stage.items[1].x} ${so.stage.brief.signals}`); }
     // Lokal lagring av stage: gammel versjon gir konflikt.
     const st1 = await api.saveStage({ stage: cp(sb) });
     await api.saveStage({ id: st1.id, baseRevision: st1.revision, stage: { ...cp(sb), brief: { ...sb.brief, start: 'X' } } });

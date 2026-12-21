@@ -688,6 +688,15 @@ try {
     ok(!!dlg && dlg.textContent.includes('Startposisjon'), 'samme felt endret av begge: appen spør hvem som skal gjelde', dlg?.textContent.slice(0, 160));
     if (dlg) click(dlg.querySelector('[data-choice=mine]'));
     ok(await wait(() => !st0.dirty && row().data.brief.start === 'Sittende' && st0.stage.brief.start === 'Sittende'), '«Behold mine»: vår startposisjon lagres');
+    // Den andre lagrer mens vi ikke endrer noe: endringen kommer inn av seg selv, uten at vi lagrer.
+    const mid = row().data.items.find((o) => typeof o.x === 'number' && !o.points)?.id, mx = () => st0.stage.items.find((o) => o.id === mid)?.x;
+    other((dt) => { dt.brief.extra = 'Fra den andre'; dt.items.find((o) => o.id === mid).x += 1; });
+    const x1 = row().data.items.find((o) => o.id === mid).x;
+    ok(await wait(() => st0.stage.brief.extra === 'Fra den andre' && mx() === x1 && !st0.dirty && st0.doc.revision === row().revision, 8000), 'endringer fra en annen hentes inn av seg selv (flyttet objekt og brief)', `${st0.stage.brief.extra} ${mx()}/${x1} ${st0.dirty}`);
+    // Vi har en ulagret endring i et annet felt: begge blir stående og lagres.
+    st0.mutate((s) => { s.brief.sequence = 'Vår'; });
+    other((dt) => { dt.brief.magazine = 'Deres'; });
+    ok(await wait(() => !st0.dirty && st0.stage.brief.magazine === 'Deres' && st0.stage.brief.sequence === 'Vår' && row().data.brief.sequence === 'Vår' && row().data.brief.magazine === 'Deres', 12000), 'ulagret endring hos oss + lagret endring hos dem: begge blir med', JSON.stringify(row().data.brief).slice(0, 200));
     ok(!$('dialog[open]'), 'ingen dialog igjen'); }
   // 6A: «👁 Vis stagen» i biblioteket – legger seg over biblioteket
   { click($('#libBtn'));

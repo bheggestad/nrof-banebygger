@@ -118,6 +118,7 @@ function startEditor() {
 
   store.addEventListener('change', (e) => { if (!e.detail?.preview) { scheduleSide(); scheduleAutosave(); } updateTitle(); saveDraft(); });
   window.addEventListener('online', () => scheduleAutosave());
+  startPull();
   store.addEventListener('select', () => { if (store.selection.size && rightTab !== 'props') setRightTab('props'); else renderSide(); });
   store.addEventListener('saved', updateTitle);
   editor.addEventListener('tool', () => { updateToolUi(); updateDrawBar(); });
@@ -609,10 +610,10 @@ function openFromLibrary(row, stage, opts = {}) {
 }
 
 // ---------- Lagring ----------
-// En stage som ligger i biblioteket, lagres automatisk noen sekunder etter siste endring (senest hvert 30. sekund
+// En stage som ligger i biblioteket, lagres automatisk et par sekunder etter siste endring (senest hvert 10. sekund
 // mens man jobber). Har noen andre lagret i mellomtiden, slås endringene sammen objekt for objekt og felt for felt
 // (core/stagemerge.js). Har begge endret det samme, spør appen hvem som skal gjelde for akkurat det.
-const AUTO_IDLE = 4000, AUTO_MAX = 30000;
+const AUTO_IDLE = 2000, AUTO_MAX = 10000;
 let saving = null, autoTimer = null, firstDirtyAt = 0, autoPaused = false, autoError = '';
 function canAutosave() { return !!(store.doc?.id && !isReadOnly() && store.stage.meta.title.trim()); }
 function scheduleAutosave(delay = null) {
@@ -697,6 +698,36 @@ async function mergeWithServer(d, base, local) {
     if (pick === 'theirs') res = mergeStage(base, local, remote, 'theirs');
   }
   return { stage: res.stage, revision: cur.revision, remote, who: otherName(cur.updated_by) };
+}
+
+// Endringer fra andre hentes inn mens stagen er åpen: hvert 3. sekund spørres det etter versjonsnummeret (liten spørring).
+// Har noen andre lagret, hentes stagen og flettes inn. Har du endret det samme som dem, ventes det til du lagrer (da spør appen).
+const PULL_MS = 3000;
+let pulling = false, lastPullNote = 0;
+function startPull() { setInterval(pullRemote, PULL_MS); document.addEventListener('visibilitychange', () => { if (!document.hidden) pullRemote(); }); }
+async function pullRemote() {
+  const d = store.doc;
+  if (!d?.id || pulling || saving || store.gesture || document.hidden || navigator.onLine === false || $('#page-editor')?.hidden || !api.stageHead) return;
+  if (store.dirty && (!store.base || isReadOnly())) return;
+  pulling = true;
+  try {
+    const head = await api.stageHead(d.id);
+    if (!head || head.revision <= d.revision || store.doc !== d) return;
+    const row = await api.getStage(d.id);
+    if (store.doc !== d || saving || store.gesture || row.revision <= d.revision) return; // noe har skjedd i mellomtiden – neste runde
+    const remote = normalizeStage(row.data), base = store.base || serialize(store.stage);
+    let next = remote;
+    if (store.dirty) {
+      const res = mergeStage(base, serialize(store.stage), remote);
+      if (res.conflicts.length) return; // dere har endret det samme – spørsmålet kommer når du lagrer
+      next = res.stage;
+    }
+    const dirty = store.dirty;
+    store.absorb(next, (s) => mergeStage(base, s, remote, 'theirs').stage);
+    store.markSaved(docOf(row), remote, dirty);
+    saveDraft();
+    if (Date.now() - lastPullNote > 30000) { lastPullNote = Date.now(); toast(otherName(row.updated_by) + ' har endret stagen. Endringene er hentet inn.', 'info', 3500); }
+  } catch { /* prøver igjen neste runde */ } finally { pulling = false; }
 }
 
 // Autolagring i et stevne: stevnets kopi oppdateres høyst hvert 20. sekund (ikke ved hver lille endring).
