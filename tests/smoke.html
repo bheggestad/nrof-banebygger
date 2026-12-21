@@ -148,7 +148,7 @@ try {
         const { buildObject } = await import('../js/view/models3d.js');
         const gw = buildObject({ ...S.makeItem(st, 'car', { x: 0, y: 0 }), model: 'gwagen', ...(({ w, d, h }) => ({ w, d, h }))(CATALOG.car.variants.gwagen) }); gw.updateMatrixWorld(true);
         const ray = (o, d) => new THREE.Raycaster(new THREE.Vector3(...o), new THREE.Vector3(...d)).intersectObject(gw, true)[0];
-        const back = ray([0, 1.5, .4], [0, 0, -1]), down = ray([.42, 1.6, .24], [0, -1, 0]), floor = ray([0, 1.6, -1.2], [0, -1, 0]);
+        const back = ray([0, 1.5, .4], [0, 0, -1]), down = ray([.42, 1.6, .02], [0, -1, 0]), floor = ray([0, 1.6, -1.2], [0, -1, 0]);
         ok(back?.distance > 2.2 && down && down.point.y < .95 && floor && floor.point.y < .75, 'G-Wagen: kupé og lasterom er hule', [back?.distance, down?.point.y, floor?.point.y].map((v) => v?.toFixed(2)).join(' / '));
       }
     }

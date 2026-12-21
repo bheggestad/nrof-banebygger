@@ -286,47 +286,53 @@ export class Plan2D {
     return s + '</g>';
   }
 
-  /** Mercedes G-Wagen, Forsvarets feltvogn med kalesje, sett ovenfra (nominelt 1,76 × 4,72 m). */
+  /** Mercedes G-Wagen, Forsvarets feltvogn med kalesje, sett ovenfra (nominelt 1,72 × 4,55 m, samme oppsett som 3D-modellen). */
   #gwagenTop(w, d) {
-    const p = this.px(1) * Math.min(1.76 / w, 4.72 / d);
-    let s = `<g transform="scale(${w / 1.76} ${d / 4.72})">`;
-    for (const zc of [1.6, -1.25]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .826 : -.876}" y="${zc - .56}" width=".05" height="1.12" fill="#4a5532"/>`; // skjermbreddere
-    s += `<rect x="-.86" y="2.2" width="1.72" height=".14" rx=".02" fill="#1c1e1b"/><rect x="-.86" y="-2.33" width="1.72" height=".09" rx=".02" fill="#1c1e1b"/>`; // støtfangere
-    s += `<rect x="-.06" y="2.33" width=".12" height=".08" fill="#2f3430"/><rect x="-.06" y="-2.42" width=".12" height=".1" fill="#2f3430"/>`; // slepeklo og -krok
-    s += `<rect x=".46" y="-2.41" width=".32" height=".16" rx=".02" fill="#4d5636" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // jerrykanne
-    s += `<rect x="-.83" y="-2.24" width="1.66" height="4.44" rx=".02" fill="#5e6b3f" stroke="#262b1c" stroke-width="${1.2 * p}"/>`;
+    const p = this.px(1) * Math.min(1.72 / w, 4.55 / d);
+    let s = `<g transform="scale(${w / 1.72} ${d / 4.55})">`;
+    for (const zc of [1.55, -1.3]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .826 : -.86}" y="${zc - .56}" width=".034" height="1.12" fill="#4a5532"/>`; // skjermbreddere
+    s += `<rect x="-.87" y="2.1" width="1.74" height=".14" rx=".02" fill="#3d4532"/><rect x="-.86" y="-2.115" width="1.72" height=".09" rx=".02" fill="#3d4532"/>`; // støtfangere
+    s += `<rect x="-.05" y="2.2" width=".1" height=".07" fill="#2f3430"/><rect x="-.06" y="-2.2" width=".12" height=".09" fill="#2f3430"/>`; // slepeløkke og -krok
+    s += `<rect x=".46" y="-2.2" width=".32" height=".16" rx=".02" fill="#4d5636" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // jerrykanne
+    s += `<rect x="-.31" y="-2.3" width=".54" height=".22" rx=".03" fill="#1f211d"/>`; // reservehjul på bakdøra
+    s += `<rect x="-.83" y="-2.025" width="1.66" height="4.145" rx=".02" fill="#5d6a3e" stroke="#262b1c" stroke-width="${1.2 * p}"/>`;
     // Kamuflasje på panser og skjermer (kantete felt).
-    s += `<path d="M-.83 1.05L-.35 1.0L-.2 1.38L-.62 1.55L-.83 1.5Z M.1 1.5L.6 1.3L.83 1.55V1.95L.35 2.05Z M-.7 1.8L-.25 1.7L-.1 2.2H-.75Z" fill="#8c9a58"/>`;
-    s += `<path d="M.2 1.0H.83V1.25L.45 1.35Z M-.55 1.55L-.1 1.45L.05 1.8L-.3 1.9Z M.5 2.0L.83 1.95V2.2H.45Z" fill="#3a3c37"/><path d="M-.15 1.95L.15 1.9L.2 2.12L-.12 2.16Z" fill="#a8925e"/>`;
-    s += `<path d="M-.622 1.0V2.2M.622 1.0V2.2" stroke="#262b1c" stroke-width="${.8 * p}"/>`; // skjøt panser/skjerm
-    for (const sx of [-1, 1]) s += `<rect x="${sx * .74 - .05}" y="2.05" width=".1" height=".1" fill="#e0771e"/>`; // blinklys på skjermene
-    s += `<rect x="-.79" y=".93" width="1.58" height=".07" fill="#8fa7b2" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // frontrute
-    // Kalesjen: oliven lerret med bøyler, og takgrinda over.
-    s += `<rect x="-.83" y="-2.24" width="1.66" height="3.15" rx=".05" fill="#6a744b" stroke="#3f4630" stroke-width="${p}"/>`;
-    s += [.04, -.72, -1.5, -2.2].map((z) => `<path d="M-.83 ${z}H.83" stroke="#4f5738" stroke-width="${2 * p}"/>`).join('');
-    s += `<path d="M-.74 -2.18V.86M.74 -2.18V.86${[.86, .3, -.25, -.8, -1.35, -1.9, -2.18].map((z) => `M-.74 ${z}H.74`).join('')}" fill="none" stroke="#4a5434" stroke-width="${1.6 * p}"/>`;
-    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.97}" y=".84" width=".07" height=".13" rx=".015" fill="#1c1e1b"/>`; // speil
+    s += `<path d="M-.83 .85L-.35 .8L-.2 1.18L-.62 1.35L-.83 1.3Z M.1 1.3L.6 1.1L.83 1.35V1.75L.35 1.85Z M-.7 1.6L-.25 1.5L-.1 2.0H-.75Z" fill="#8f915c"/>`;
+    s += `<path d="M.2 .8H.83V1.05L.45 1.15Z M-.55 1.35L-.1 1.25L.05 1.6L-.3 1.7Z M.5 1.8L.83 1.75V2.0H.45Z" fill="#35373a"/><path d="M-.15 1.75L.15 1.7L.2 1.92L-.12 1.96Z" fill="#8c6c45"/>`;
+    s += `<path d="M-.632 .8V2.06M.632 .8V2.06" stroke="#262b1c" stroke-width="${.8 * p}"/>`; // skjøt panser/skjerm
+    for (const sx of [-1, 1]) s += `<rect x="${sx * .74 - .05}" y="1.95" width=".1" height=".1" fill="#e0771e"/>`; // blinklys på skjermene
+    s += `<rect x="-.79" y=".67" width="1.58" height=".12" fill="#8fa7b2" stroke="#262b1c" stroke-width="${.6 * p}"/>`; // frontrute
+    // Kalesjen: skråtaket over hytta (litt lysere) og lasteromsdelen med bøyler, takgrinda over den.
+    s += `<rect x="-.83" y="-.08" width="1.66" height=".76" rx=".04" fill="#7a8456" stroke="#3f4630" stroke-width="${p}"/>`;
+    s += `<rect x="-.83" y="-2.025" width="1.66" height="1.95" rx=".04" fill="#6a744b" stroke="#3f4630" stroke-width="${p}"/>`;
+    s += [-.08, -.72, -1.36, -2.0].map((z) => `<path d="M-.83 ${z}H.83" stroke="#4f5738" stroke-width="${2 * p}"/>`).join('');
+    const rz = [-.11, -1.975], bars = Array.from({ length: 7 }, (_, i) => rz[0] + (rz[1] - rz[0]) * i / 6);
+    s += `<path d="M-.74 ${rz[1]}V${rz[0]}M.74 ${rz[1]}V${rz[0]}${bars.map((z) => `M-.74 ${z}H.74`).join('')}" fill="none" stroke="#4a5434" stroke-width="${1.6 * p}"/>`;
+    s += `<circle cx="-.25" cy="-.4" r=".12" fill="#8d9286" stroke="#4a5434" stroke-width="${.6 * p}"/>`; // GPS-kuppel
+    for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.97}" y=".54" width=".07" height=".13" rx=".015" fill="#1c1e1b"/>`; // speil
     return s + '</g>';
   }
-  /** VW Amarok sett ovenfra (nominelle mål skaleres til objektets mål). Front = lokal +y. */
+  /** VW Amarok som Heimevernets (matt grønn, hardtop og takplattform) sett ovenfra. Nominelle mål skaleres til objektets mål. Front = lokal +y. */
   #amarokTop(w, d) {
     const P = (pts) => 'M' + pts.map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
     const p = this.px(1) * Math.min(1.95 / w, 5.35 / d);
     let s = `<g transform="scale(${w / 1.95} ${d / 5.35})">`;
-    for (const zc of [1.74, -1.53]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.975}" y="${zc - .52}" width=".075" height="1.04" rx=".03" fill="#1f2326"/>`; // skjermbreddere
-    s += `<path d="${P([[-.93, -2.6], [-.9, -2.675], [.9, -2.675], [.93, -2.6], [.93, 2.4], [.86, 2.62], [.6, 2.665], [-.6, 2.665], [-.86, 2.62], [-.93, 2.4]])}" fill="#59634a" stroke="#2d3426" stroke-width="${1.2 * p}"/>`;
-    s += `<path d="${P([[-.86, 1.24], [.86, 1.24], [.82, 2.42], [.6, 2.6], [-.6, 2.6], [-.82, 2.42]])}" fill="#626c52"/><path d="M0 1.3V2.55M-.45 1.3L-.42 2.55M.45 1.3L.42 2.55" stroke="#4e5741" stroke-width="${p}"/>`; // panser
+    for (const zc of [1.74, -1.53]) for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .9 : -.975}" y="${zc - .52}" width=".075" height="1.04" rx=".03" fill="#4f5e39"/>`; // skjermbreddere i bilens farge
+    s += `<path d="${P([[-.925, 2.5], [.925, 2.5], [.925, 2.62], [.86, 2.69], [.55, 2.715], [-.55, 2.715], [-.86, 2.69], [-.925, 2.62]])}" fill="#45494c"/>`; // grå plaststøtfanger
+    s += `<path d="${P([[-.93, -2.6], [-.9, -2.675], [.9, -2.675], [.93, -2.6], [.93, 2.4], [.86, 2.62], [.6, 2.665], [-.6, 2.665], [-.86, 2.62], [-.93, 2.4]])}" fill="#56663f" stroke="#2d3426" stroke-width="${1.2 * p}"/>`;
+    s += `<path d="${P([[-.86, 1.24], [.86, 1.24], [.82, 2.42], [.6, 2.6], [-.6, 2.6], [-.82, 2.42]])}" fill="#5c6c44"/><path d="M0 1.3V2.55M-.45 1.3L-.42 2.55M.45 1.3L.42 2.55" stroke="#4b5a37" stroke-width="${p}"/>`; // panser
     s += `<path d="${P([[-.84, 1.22], [.84, 1.22], [.78, .6], [-.78, .6]])}" fill="#93b3c2" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // frontrute
-    s += `<rect x="-.83" y="-.38" width="1.66" height="1.0" rx=".06" fill="#4f5942" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // tak
+    s += `<rect x="-.83" y="-.38" width="1.66" height="1.0" rx=".06" fill="#4f5e39" stroke="#2d3426" stroke-width="${.8 * p}"/>`; // tak
     for (const sx of [-1, 1]) s += `<rect x="${sx > 0 ? .83 : -.89}" y="-.34" width=".06" height="1.5" fill="#93b3c2"/>`; // sideruter
     s += `<rect x="-.8" y="-.45" width="1.6" height=".05" fill="#93b3c2"/>`; // bakrute
-    s += `<rect x="-.93" y="-2.66" width="1.86" height="2.2" fill="#2d3426"/><rect x="-.81" y="-2.6" width="1.62" height="2.1" fill="#3b4232"/>`; // lasteplan
-    s += Array.from({ length: 7 }, (_, i) => `<path d="M${-.7 + i * .233} -2.55V-.55" stroke="#2f3528" stroke-width="${1.5 * p}"/>`).join('');
-    s += `<path d="M-.8 -.6L-.76 -.66V-.8L-.8 -1.12M.8 -.6L.76 -.66V-.8L.8 -1.12M-.76 -.73H.76" fill="none" stroke="#9ea5ac" stroke-width="${2.2 * p}" stroke-linecap="round"/>`; // styling bar
-    s += `<path d="M-.64 -.33V.43M.64 -.33V.43" stroke="#1f2326" stroke-width="${1.6 * p}"/>`; // takrails
+    s += `<rect x="-.925" y="-2.66" width="1.85" height="2.18" rx=".07" fill="#56663f" stroke="#2d3426" stroke-width="${.8 * p}"/><rect x="-.76" y="-2.55" width="1.52" height="1.96" rx=".05" fill="#5f7046"/>`; // hardtop over lasteplanet
+    s += `<path d="M-.72 -2.62H.72" stroke="#1d2022" stroke-width="${2 * p}"/>`; // bakrute i hardtopen
+    s += `<rect x="-.72" y="-.44" width="1.44" height="1.02" fill="none" stroke="#1b1d1f" stroke-width="${1.6 * p}"/>`; // takplattform
+    s += Array.from({ length: 8 }, (_, i) => `<path d="M-.68 ${-.31 + i * .11}H.68" stroke="#1b1d1f" stroke-width="${1.2 * p}"/>`).join('');
+    s += `<circle cx="-.76" cy="-.75" r=".035" fill="#1b1d1f"/>`; // antenne
     for (const sx of [-1, 1]) {
       s += `<rect x="${sx * .745 - .125}" y="-1.96" width=".25" height=".86" rx=".05" fill="#2b2e31"/>`; // hjulhus
-      s += `<rect x="${sx > 0 ? .93 : -1.06}" y="1.05" width=".13" height=".2" rx=".03" fill="#4b5440" stroke="#2d3426" stroke-width="${.6 * p}"/>`; // speil
+      s += `<rect x="${sx > 0 ? .93 : -1.06}" y="1.05" width=".13" height=".2" rx=".03" fill="#141618" stroke="#2d3426" stroke-width="${.6 * p}"/>`; // sorte speil
       s += `<rect x="${sx * .75 - .13}" y="2.58" width=".26" height=".06" fill="#e6eef1"/><rect x="${sx * .87 - .05}" y="-2.69" width=".1" height=".04" fill="#b3191e"/>`; // lykter
     }
     return s + '</g>';

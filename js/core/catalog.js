@@ -199,7 +199,7 @@ export const CATALOG = {
     variants: {
       amarok: { name: 'VW Amarok', w: 1.95, d: 5.35, h: 1.88, fill: '#59634a', icon: icon.car },
       volvo240: { name: 'Volvo 240 stasjonsvogn', w: 1.71, d: 4.79, h: 1.46, fill: '#f2f1ea', icon: icon.volvo240 },
-      gwagen: { name: 'Mercedes G-Wagen (Forsvaret)', w: 1.76, d: 4.9, h: 2.08, fill: '#5e6b3f', icon: icon.gwagen },
+      gwagen: { name: 'Mercedes G-Wagen (Forsvaret)', w: 1.72, d: 4.55, h: 2.12, fill: '#5e6b3f', icon: icon.gwagen },
     } }),
   sandbag: T({ name: 'Sandsekk', cat: 'dekning', surface: 'top', w: .55, d: .3, h: .2, stackable: true, icon: icon.sandbag, fill: '#c6af7b' }),
 

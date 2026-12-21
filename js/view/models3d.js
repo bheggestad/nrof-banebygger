@@ -676,12 +676,28 @@ function carKit(g) {
   return { add, poly, rod, ball, cylX, cylZ, plane, ext, fx, topX, at, sides, xs };
 }
 
+/** Bikubegitter (sekskanter) for luftinntak; bredde og høyde i piksler følger flatens mål. */
+function honeycombTexture(W, H) {
+  return cachedTex(`comb:${W}x${H}`, () => canvasTex(W, H, (x) => {
+    x.fillStyle = '#141618'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#4a4f53'; x.lineWidth = 2;
+    const r = 6.5;
+    for (let j = -1; j * r * 1.5 < H + r; j++) for (let i = -1; i * r * 1.75 < W + r; i++) {
+      const cx = i * r * 1.75 + (j % 2 ? r * .875 : 0), cy = j * r * 1.5;
+      x.beginPath();
+      for (let k = 0; k < 6; k++) { const a = (k * 60 + 30) * Math.PI / 180; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+      x.closePath(); x.stroke();
+    }
+  }));
+}
+
 function amarok(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group();
   const DS = THREE.DoubleSide;
-  const paint = carPaint(C.paint, { gloss: .7, rough: .45 });
-  const paintD = carPaint(C.paint, { gloss: .7, rough: .45, side: DS });
+  const HV = '#56663f'; // Forsvarets matte grønne, uten mønster (som Heimevernets Amarok)
+  const paint = carPaint(HV, { gloss: 0, rough: .8 });
+  const paintD = carPaint(HV, { gloss: 0, rough: .8, side: DS });
   const black = mat(C.plastic, { roughness: .82 });
   const gloss = mat('#141618', { roughness: .3, metalness: .25 });
   const glossD = mat('#141618', { roughness: .3, metalness: .25, side: DS });
@@ -689,14 +705,18 @@ function amarok(o) {
   const inside = mat('#2b2e31', { roughness: .9 });
   const liner = mat('#1e2123', { roughness: .95 });
   const seatM = mat('#3a3d40', { roughness: .95 });
-  const chrome = mat('#d3d8dc', { roughness: .12, metalness: 1 });
-  const alu = mat('#9ea5ac', { roughness: .3, metalness: .75 });
+  const trim = mat('#2a2e31', { roughness: .5, metalness: .25 }); // ingen krom
+  const alu = mat('#3b4044', { roughness: .55, metalness: .35 }); // mørkt stål der sivile biler har aluminium
+  const bumperM = mat('#45494c', { roughness: .82 }); // umalt grå plast
+  const rackM = mat('#1b1d1f', { roughness: .6, metalness: .3 });
+  const wheelM = mat('#17191b', { roughness: .55, metalness: .3 }); // sorte stålfelger
+  const plate = mat('#ffffff', { map: plateTexture('NROF'), roughness: .5 });
   const steel = mat('#33383d', { roughness: .6, metalness: .3 });
   const red = mat('#b3191e', { roughness: .25, emissive: '#3a0000' });
   const amber = mat('#e8962a', { roughness: .3, emissive: '#2a1400' });
   const lamp = mat('#e4ebee', { roughness: .1, metalness: .5, emissive: '#30363a' });
   const led = mat('#ffffff', { roughness: .3, emissive: '#dfe9ff', emissiveIntensity: .8 });
-  const vwMat = mat('#ffffff', { map: vwTexture(), transparent: true, alphaTest: .35, roughness: .3, metalness: .6 });
+  const vwMat = mat('#8a9095', { map: vwTexture(), transparent: true, alphaTest: .35, roughness: .5, metalness: .2 }); // mattgrått merke
   const glass = carGlass('#566b76', .4);
   const tinted = carGlass('#2c363c', .62);
   const lens = new THREE.MeshStandardMaterial({ color: '#e3ecf0', transparent: true, opacity: .2, roughness: .02, metalness: .2, side: DS, depthWrite: false });
@@ -724,30 +744,31 @@ function amarok(o) {
 
   // ---- Grill, VW-merke og lykter ----
   add(box(1.12, .28, .03, null, 0, .8, 2.66, gloss));
-  for (const y of [.865, .945, 1.025]) add(box(1.1, .022, .02, null, 0, y, 2.68, chrome));
-  add(box(1.14, .014, .022, null, 0, 1.075, 2.672, chrome), box(1.14, .014, .022, null, 0, .792, 2.672, chrome));
+  for (const y of [.865, .945, 1.025]) add(box(1.1, .022, .02, null, 0, y, 2.68, trim));
+  add(box(1.14, .014, .022, null, 0, 1.075, 2.672, trim), box(1.14, .014, .022, null, 0, .792, 2.672, trim));
   add(logo(.088, 0, .945, 2.696, 0));
   sides((s) => {
     const hl = [[.58, .84], [.9, .875], [.912, 1.07], [.6, 1.085]].map(([x, y]) => [s * x, y]);
     add(fx(hl, 2.625, 2.672, gloss));
     for (const x of [.67, .8]) {
       add(cylZ(.046, .02, s * x, .985, 2.672, lamp));
-      add(at(new THREE.Mesh(new THREE.TorusGeometry(.05, .007, 8, 24), chrome), s * x, .985, 2.676));
+      add(at(new THREE.Mesh(new THREE.TorusGeometry(.05, .007, 8, 24), trim), s * x, .985, 2.676));
     }
     add(beam([s * .6, .878, 2.676], [s * .88, .9, 2.676], .012, .008, null, led)); // LED kjørelys
     add(box(.035, .1, .008, null, s * .885, .93, 2.674, amber));
     add(poly(hl.map(([x, y]) => [x, y, 2.684]), lens, 2));
   });
 
-  // ---- Støtfanger foran med tåkelys, inntak, skilt og understellsbeskyttelse ----
-  add(topX([[-.925, 2.5], [.925, 2.5], [.925, 2.62], [.86, 2.69], [.55, 2.715], [-.55, 2.715], [-.86, 2.69], [-.925, 2.62]], .52, .8, paint, .035, { seg: 3, offset: -.025 }));
-  add(topX([[-.9, 2.5], [.9, 2.5], [.9, 2.6], [.84, 2.668], [.5, 2.7], [-.5, 2.7], [-.84, 2.668], [-.9, 2.6]], .29, .52, black, .01));
-  add(box(.9, .13, .008, null, 0, .555, 2.727, gloss));
-  for (const y of [.585, .625, .66]) add(box(.894, .006, .006, null, 0, y, 2.732, steel));
-  add(plane(.52, .11, mat('#ffffff', { map: plateTexture('AB 12345'), roughness: .5 }), 0, .62, 2.737));
+  // ---- Støtfanger foran i umalt grå plast: hvitt NROF-skilt, bikubegitter, slepeløkker, understellsbeskyttelse ----
+  add(topX([[-.925, 2.5], [.925, 2.5], [.925, 2.62], [.86, 2.69], [.55, 2.715], [-.55, 2.715], [-.86, 2.69], [-.925, 2.62]], .52, .8, bumperM, .035, { seg: 3, offset: -.025 }));
+  add(topX([[-.9, 2.5], [.9, 2.5], [.9, 2.6], [.84, 2.668], [.5, 2.7], [-.5, 2.7], [-.84, 2.668], [-.9, 2.6]], .29, .52, bumperM, .01));
+  add(box(.56, .15, .008, null, 0, .615, 2.73, gloss)); // skiltholder
+  add(plane(.52, .11, plate, 0, .69, 2.737));
+  add(plane(1.0, .15, mat('#ffffff', { map: honeycombTexture(512, 76), roughness: .85 }), 0, .415, 2.714)); // bikubegitter
   sides((s) => {
-    add(cylZ(.046, .02, s * .7, .41, 2.7, lamp));
-    add(at(new THREE.Mesh(new THREE.TorusGeometry(.056, .012, 8, 24), gloss), s * .7, .41, 2.705));
+    add(plane(.2, .12, mat('#ffffff', { map: honeycombTexture(110, 66), roughness: .85 }), s * .7, .415, 2.696, s * .094));
+    add(box(.06, .05, .05, null, s * .42, .3, 2.7, alu)); // slepepunkt (samme stål som skjoldet)
+    add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .011, 8, 20), mat('#8fb878', { roughness: .9 })), s * .42, .29, 2.728)); // myk sjakkel
   });
   add(beam([0, .31, 2.7], [0, .22, 2.38], .9, .015, null, alu)); // skjold
 
@@ -763,13 +784,9 @@ function amarok(o) {
       add(box(.004, .06, .19, null, s * .932, 1.09, z, seam));
       add(box(.022, .034, .16, null, s * .942, 1.103, z, gloss));
     }
-    add(box(.16, .035, 1.6, null, s * .885, .29, .4, black)); // stigtrinn
-    add(box(.16, .006, 1.6, null, s * .885, .325, .4, alu));
-    for (const z of [-.2, .4, 1.0]) add(box(.3, .03, .05, null, s * .68, .29, z, steel));
     add(box(.06, .07, .13, null, s * .935, 1.3, 1.1, gloss)); // speilfot
     add(beam([s * .95, 1.35, 1.1], [s * .99, 1.37, 1.12], .04, .06, null, gloss));
-    add(box(.085, .17, .22, null, s * 1.015, 1.3, 1.12, paint)); // speilhus
-    add(box(.087, .018, .07, null, s * 1.015, 1.295, 1.2, amber));
+    add(box(.085, .17, .22, null, s * 1.015, 1.3, 1.12, gloss)); // sort speilhus
     add(plane(.07, .14, mat('#202428', { roughness: .1, metalness: .7 }), s * 1.015, 1.385, 1.008, Math.PI));
   });
 
@@ -790,10 +807,14 @@ function amarok(o) {
   const roofProf = [[-.8, 1.775], [-.795, 1.8], [-.775, 1.83], [-.735, 1.85], [-.62, 1.858], [.62, 1.858], [.735, 1.85], [.775, 1.83], [.795, 1.8], [.8, 1.775]];
   add(fx(roofProf, -.43, .6, paint, .01));
   add(box(1.52, .01, .96, null, 0, 1.762, .08, mat('#7b7d7c', { roughness: 1 }))); // takhimling
+  // Takplattform i sort stål med vindavviser foran, som på Heimevernets biler.
   sides((s) => {
-    add(box(.03, .014, .86, null, s * .64, 1.866, .05, gloss));
-    for (const z of [.43, -.33]) add(box(.04, .01, .07, null, s * .64, 1.858, z, gloss));
+    for (const z of [-.33, .43]) add(box(.05, .06, .07, null, s * .64, 1.85, z, rackM)); // føtter
+    add(box(.04, .05, 1.02, null, s * .7, 1.905, .07, rackM)); // siderør
   });
+  for (const z of [-.42, .56]) add(box(1.44, .05, .04, null, 0, 1.905, z, rackM));
+  for (let i = 0; i < 8; i++) add(box(1.36, .015, .045, null, 0, 1.925, -.31 + i * .11, rackM)); // tverrlekter
+  add(beam([0, 1.93, .585], [0, 1.985, .65], 1.44, .012, null, rackM)); // vindavviser
   const backHole = [[-.74, 1.36], [.74, 1.36], [.7, 1.76], [-.7, 1.76]];
   add(fx([[-.905, 1.3], [.905, 1.3], [sx(1.81), 1.81], [-sx(1.81), 1.81]], -.445, -.415, paintD, 0, [backHole]));
   add(poly(backHole.map(([x, y]) => [x, y, -.41]), tinted, 2));
@@ -807,25 +828,25 @@ function amarok(o) {
   add(box(1.7, .05, .3, null, 0, 1.24, 1.02, mat('#1c1f22', { roughness: .6 })));
   add(box(.42, .09, .16, null, .42, 1.26, .96, inside)); // instrumenthus
   add(plane(.36, .075, mat('#0d1418', { emissive: '#1b3a4a', emissiveIntensity: .6 }), .42, 1.3, .879, Math.PI));
-  for (const x of [.34, .5]) add(at(new THREE.Mesh(new THREE.TorusGeometry(.03, .004, 6, 20), chrome), x, 1.3, .877));
+  for (const x of [.34, .5]) add(at(new THREE.Mesh(new THREE.TorusGeometry(.03, .004, 6, 20), trim), x, 1.3, .877));
   const scr = box(.25, .15, .02, null, 0, 1.06, .905, mat('#0e1b26', { emissive: '#1c3a55', emissiveIntensity: .7 })); scr.rotation.x = -.15; add(scr);
   for (const x of [-.72, -.13, .13, .72]) add(box(.12, .05, .01, null, x, 1.16, .898, gloss));
   add(box(.22, .25, .75, null, 0, .55, .55, inside));
-  add(rod([0, .8, .7], [0, .9, .68], .008, chrome), ball(.025, 0, .915, .68, gloss));
+  add(rod([0, .8, .7], [0, .9, .68], .008, trim), ball(.025, 0, .915, .68, gloss));
   add(box(.04, .03, .18, null, 0, .8, .4, gloss));
   for (const x of [-.42, .42]) {
     add(box(.5, .12, .5, null, x, .62, .55, seatM));
     for (const b of [-1, 1]) add(box(.07, .06, .48, null, x + b * .22, .74, .55, seatM));
     const back = new THREE.Group(); back.position.set(x, .74, .31); back.rotation.x = -.2;
     back.add(box(.5, .64, .11, null, 0, 0, 0, seatM));
-    for (const b of [-1, 1]) back.add(box(.07, .56, .07, null, b * .22, .04, .06, seatM), rod([b * .07, .63, -.01], [b * .07, .77, -.01], .006, chrome));
+    for (const b of [-1, 1]) back.add(box(.07, .56, .07, null, b * .22, .04, .06, seatM), rod([b * .07, .63, -.01], [b * .07, .77, -.01], .006, trim));
     back.add(box(.26, .17, .09, null, 0, .76, -.01, seatM));
     add(back);
   }
   add(box(1.52, .12, .44, null, 0, .62, -.08, seatM));
   const rb = new THREE.Group(); rb.position.set(0, .74, -.32); rb.rotation.x = -.15;
   rb.add(box(1.52, .6, .1, null, 0, 0, 0, seatM));
-  for (const x of [-.5, 0, .5]) rb.add(box(.24, .14, .08, null, x, .66, 0, seatM), rod([x - .06, .58, 0], [x - .06, .67, 0], .006, chrome), rod([x + .06, .58, 0], [x + .06, .67, 0], .006, chrome));
+  for (const x of [-.5, 0, .5]) rb.add(box(.24, .14, .08, null, x, .66, 0, seatM), rod([x - .06, .58, 0], [x - .06, .67, 0], .006, trim), rod([x + .06, .58, 0], [x + .06, .67, 0], .006, trim));
   add(rb);
   sides((s) => {
     add(box(.03, .42, 1.5, null, s * .855, .8, .4, inside));
@@ -868,21 +889,22 @@ function amarok(o) {
   add(box(1.58, .004, .004, null, 0, 1.18, -2.671, seam), box(1.58, .004, .004, null, 0, .74, -2.671, seam));
   add(box(.24, .05, .02, null, 0, 1.12, -2.675, gloss)); // håndtak
   add(logo(.07, 0, 1.02, -2.672, Math.PI));
-  add(plane(.9, .11, mat('#ffffff', { map: letterTexture('AMAROK', '#d4d9dc'), transparent: true, alphaTest: .3, roughness: .35, metalness: .5 }), 0, .89, -2.672, Math.PI));
-  // Styling bar bak kabinen.
-  sides((s) => {
-    const xb = s * .8, xt = s * .76;
-    add(rod([xb, 1.285, -.6], [xt, 1.62, -.66], .03, alu), rod([xb, 1.285, -1.12], [xt, 1.62, -.8], .03, alu), rod([xt, 1.62, -.66], [xt, 1.62, -.8], .03, alu));
-    add(ball(.03, xt, 1.62, -.66, alu), ball(.03, xt, 1.62, -.8, alu));
-    for (const z of [-.6, -1.12]) add(box(.08, .03, .1, null, xb, 1.27, z, gloss));
-  });
-  add(rod([-.76, 1.62, -.73], [.76, 1.62, -.73], .03, alu));
+  add(plane(.9, .11, mat('#ffffff', { map: letterTexture('AMAROK', '#3e4a2d'), transparent: true, alphaTest: .3, roughness: .8 }), 0, .89, -2.672, Math.PI));
+  // Hardtop i bilens farge over lasteplanet: tette sider, bakluke med mørk rute, bremselys og antenne.
+  const capProf = [[-.915, 1.285], [.915, 1.285], [.9, 1.6], [.875, 1.74], [.84, 1.8], [.76, 1.83], [-.76, 1.83], [-.84, 1.8], [-.875, 1.74], [-.9, 1.6]];
+  add(fx(capProf, -2.64, -.48, paint, .04, [], { seg: 4, offset: -.03 }));
+  sides((s) => add(box(.012, .02, 2.1, null, s * .926, 1.28, -1.56, gloss))); // tetningslist
+  add(box(1.5, .44, .006, null, 0, 1.35, -2.643, gloss)); // ramme rundt bakruta
+  add(poly([[-.72, 1.37, -2.648], [.72, 1.37, -2.648], [.72, 1.77, -2.648], [-.72, 1.77, -2.648]], tinted, 2));
+  add(box(.22, .04, .025, null, 0, 1.3, -2.652, gloss)); // håndtak
+  add(box(.36, .03, .02, null, 0, 1.79, -2.648, red)); // bremselys
+  add(cyl(.03, .035, .05, null, -.76, 1.82, -.75, 12, rackM), rod([-.76, 1.86, -.75], [-.76, 3.0, -.75], .005, rackM)); // antenne
 
   // ---- Bak: trinnstøtfanger, skilt, hengerfeste, eksos, reservehjul ----
-  add(topX([[-.92, -2.56], [.92, -2.56], [.92, -2.66], [.86, -2.715], [-.86, -2.715], [-.92, -2.66]], .4, .6, alu, .012));
+  add(topX([[-.92, -2.56], [.92, -2.56], [.92, -2.66], [.86, -2.715], [-.86, -2.715], [-.92, -2.66]], .4, .6, black, .012));
   add(box(.7, .012, .09, null, 0, .6, -2.67, black));
-  add(plane(.52, .11, mat('#ffffff', { map: plateTexture('AB 12345'), roughness: .5 }), 0, .5, -2.729, Math.PI));
-  add(box(.06, .06, .08, null, 0, .3, -2.74, gloss), rod([0, .33, -2.76], [0, .4, -2.76], .012, steel), ball(.025, 0, .42, -2.76, chrome));
+  add(plane(.52, .11, plate, 0, .5, -2.729, Math.PI));
+  add(box(.06, .06, .08, null, 0, .3, -2.74, gloss), rod([0, .33, -2.76], [0, .4, -2.76], .012, steel), ball(.025, 0, .42, -2.76, trim));
   add(rod([-.55, .27, -.9], [-.55, .27, -2.58], .03, steel), cylZ(.036, .08, -.55, .27, -2.6, alu));
   add(cyl(.36, .36, .2, null, 0, .2, -2.2, 24, mat(C.rubber, { roughness: .95 })));
 
@@ -899,30 +921,27 @@ function amarok(o) {
     add(box(.02, .5, .96, null, s * .6, .39, zc, liner));
   });
 
-  // ---- Hjul: dekk med mønster, 18" aluminiumsfelg med 5 doble eiker, 6 hjulbolter, bremseskive ----
-  const tireProf = [[.245, -.12], [.33, -.132], [.37, -.128], [.386, -.105], [.39, -.06], [.39, .06], [.386, .105], [.37, .128], [.33, .132], [.245, .12]];
+  // ---- Hjul: terrengdekk på sorte 16" stålfelger med hull og stor navkapsel (som Forsvarets biler) ----
+  const tireProf = [[.2, -.122], [.3, -.134], [.364, -.131], [.386, -.11], [.393, -.06], [.393, .06], [.386, .11], [.364, .131], [.3, .134], [.2, .122]];
   const tireMat = mat('#ffffff', { roughness: .92, map: treadTexture(), bumpMap: treadTexture(), bumpScale: 1.5 });
   const barrel = mat('#5d636a', { roughness: .4, metalness: .7, side: DS });
-  const rimDark = mat('#202326', { roughness: .7 });
+  const rimDark = mat('#060707', { roughness: .9 }); // hull i felgen
   for (const zc of [zf, zr]) sides((s) => {
     const wg = new THREE.Group();
     const tire = lathe(tireProf, null, 44, tireMat); tire.rotation.z = Math.PI / 2; wg.add(tire);
-    wg.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.245, .245, .2, 32, 1, true).rotateZ(Math.PI / 2), barrel)), cylX(.232, .01, .02, rimDark, 32), cylX(.17, .018, -.01, steel, 28));
-    wg.add(box(.05, .11, .09, null, -.01, .1, -.1, mat('#2a2d31', { roughness: .5 })));
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(.238, .011, 8, 40).rotateY(Math.PI / 2), alu); lip.position.x = .1; wg.add(shade(lip));
-    for (let i = 0; i < 5; i++) for (const dA of [-7, 7]) {
-      const a = (i * 72 + dA) * DEG, sp = box(.018, .18, .03, null, 0, 0, 0, alu);
-      sp.position.set(.085, Math.cos(a) * .145, Math.sin(a) * .145); sp.rotation.x = a; wg.add(sp);
-    }
-    wg.add(cylX(.068, .03, .09, alu, 24));
-    for (let i = 0; i < 6; i++) { const n = cylX(.009, .02, .108, chrome, 6), a = (i * 60 + 30) * DEG; n.position.y = Math.cos(a) * .046; n.position.z = Math.sin(a) * .046; wg.add(n); }
-    wg.add(cylX(.03, .01, .11, gloss, 20), logo(.026, .116, 0, 0, Math.PI / 2));
+    wg.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .2, 32, 1, true).rotateZ(Math.PI / 2), barrel)), cylX(.17, .018, -.01, steel, 28));
+    wg.add(box(.05, .11, .09, null, -.01, .08, -.09, mat('#2a2d31', { roughness: .5 })));
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(.196, .01, 8, 40).rotateY(Math.PI / 2), wheelM); lip.position.x = .1; wg.add(shade(lip));
+    wg.add(cylX(.198, .012, .045, wheelM, 36)); // felgskive
+    wg.add(cylX(.13, .03, .06, wheelM, 32)); // opphøyd midtparti
+    for (let i = 0; i < 8; i++) { const hole = cylX(.024, .004, .0525, rimDark, 14), a = (i * 45 + 22.5) * DEG; hole.position.y = Math.cos(a) * .162; hole.position.z = Math.sin(a) * .162; wg.add(hole); }
+    wg.add(cylX(.085, .025, .085, wheelM, 28), logo(.05, .1, 0, 0, Math.PI / 2)); // navkapsel med VW-merke
     wg.position.set(s * CAR.track, R, zc);
     if (s < 0) wg.scale.x = -1;
     add(wg);
     // Kantete skjermbreddere i sort plast.
     const outer = [[zc + .57, .42], [zc + .53, .76], [zc + .32, .915], [zc - .32, .915], [zc - .53, .76], [zc - .57, .42]];
-    add(sideExtrude([...outer, ...arcPts(zc, R, .47, 185, -5, 16)], ...xs(s, .925, .975), black, .008));
+    add(sideExtrude([...outer, ...arcPts(zc, R, .47, 185, -5, 16)], ...xs(s, .925, .975), paint, .008)); // skjermbreddere i bilens farge
   });
   add(contactShadow(CAR.W * .97, CAR.L * .96));
   g.scale.set(w / CAR.W, h / CAR.H, d / CAR.L);
@@ -1136,12 +1155,13 @@ function volvo240(o) {
   return g;
 }
 
-// ---------- Bil: Mercedes G-Wagen, Forsvarets feltvogn (lang, kalesje bak), norsk skogskamuflasje ----------
-// Nominelle mål (m): lengde 4,72, bredde 1,76 over skjermbreddere, høyde 2,08 med takgrind, akselavstand 2,85.
-const GWAGEN = { L: 4.9, W: 1.76, H: 2.08, zf: 1.60, zr: -1.25, R: .40, track: .715 };
-const CAMO_NO = { base: '#5e6b3f', light: '#8c9a58', sand: '#a8925e', dark: '#3a3c37' };
+// ---------- Bil: Mercedes G-Wagen (W460 lang), Forsvarets feltvogn med kalesje, norsk kamuflasje ----------
+// Nominelle mål (m): lengde 4,55 med reservehjul, bredde 1,72 over skjermbreddere, høyde 2,12 med takgrind, akselavstand 2,85.
+// Proporsjonene er målt fra sidebilde: frontruta og døra sitter godt bak forhjulet, og kalesjen stiger fra frontruta til B-stolpen.
+const GWAGEN = { L: 4.55, W: 1.72, H: 2.12, zf: 1.55, zr: -1.30, R: .41, track: .72 };
+const CAMO_NO = { base: '#5d6a3e', light: '#8f915c', sand: '#8c6c45', dark: '#35373a' };
 /**
- * Norsk skogskamuflasje for kjøretøy: store, kantete felt i lys grønn, sand og nesten svart på oliven bunn.
+ * Norsk kamuflasje for kjøretøy: store, kantete felt i lys oliven, brunt og nesten svart på grønn bunn.
  * Flisbar: hvert felt tegnes også forskjøvet en hel flis.
  */
 function drawCamo(x, W, H, C, seed) {
@@ -1179,7 +1199,7 @@ function camoTexture() {
 /** Kalesjestoff: kamuflasjetrykket lerret (dempede farger) med fin vev. */
 function canvasClothTexture() {
   return cachedTex('kalesje-camo', () => canvasTex(512, 512, (x, W, H) => {
-    drawCamo(x, W, H, { base: '#5d6741', light: '#7c8853', sand: '#8f8259', dark: '#3c4034' }, 23090);
+    drawCamo(x, W, H, { base: '#5f6943', light: '#868a5a', sand: '#86704f', dark: '#3d4038' }, 23090);
     for (let i = 0; i < W; i += 2) { x.fillStyle = `rgba(0,0,0,${i % 4 ? .03 : .055})`; x.fillRect(i, 0, 1, H); x.fillRect(0, i, W, 1); }
     speckle(x, W, H, 3000, 31, .06, .05);
   }, true));
@@ -1219,16 +1239,18 @@ function gwagen(o) {
   const { add, poly, rod, ball, cylX, cylZ, plane, fx, topX, at, sides, xs } = carKit(g);
   const DS = THREE.DoubleSide;
   const { zf, zr, R } = GWAGEN;
-  const camo = carPaint('#ffffff', { map: camoTexture(), gloss: .12, rough: .72 }); // matt militærlakk
+  const camo = carPaint('#ffffff', { map: camoTexture(), gloss: 0, rough: .82 }); // matt militærlakk
   const cloth = mat('#ffffff', { map: canvasClothTexture(), roughness: 1 });
+  const clothDS = mat('#ffffff', { map: canvasClothTexture(), roughness: 1, side: DS });
   const clothDark = mat('#4f5738', { roughness: 1 });
   const black = mat('#1c1e1b', { roughness: .8 });
   const gloss = mat('#151714', { roughness: .45, metalness: .2 });
   const seam = mat('#1d201a', { roughness: .95 });
   const steel = mat('#2f3430', { roughness: .65, metalness: .3 });
   const olive = mat('#4d5636', { roughness: .85 });
+  const bumperM = mat('#3d4532', { roughness: .8, metalness: .1 }); // støtfangerne er lakkert mørk grønn
   const rimM = mat('#5b6640', { roughness: .7, metalness: .15 });
-  const tireProf = [[.205, -.1], [.3, -.11], [.36, -.108], [.388, -.094], [.4, -.06], [.4, .06], [.388, .094], [.36, .108], [.3, .11], [.205, .1]];
+  const tireProf = [[.21, -.105], [.31, -.115], [.37, -.113], [.398, -.098], [.41, -.06], [.41, .06], [.398, .098], [.37, .113], [.31, .115], [.21, .105]];
   const tireMat = mat('#ffffff', { roughness: .93, map: treadTexture(), bumpMap: treadTexture(), bumpScale: 2 });
   const liner = mat('#1c1e1b', { roughness: .95 });
   const inside = mat('#2d3129', { roughness: .9 });
@@ -1236,225 +1258,258 @@ function gwagen(o) {
   const red = mat('#a8181d', { roughness: .3, emissive: '#300000' });
   const amber = mat('#e0771e', { roughness: .3, emissive: '#2a1000' });
   const lamp = mat('#e4ebee', { roughness: .1, metalness: .5, emissive: '#30363a' });
+  const plateM = mat('#ffffff', { map: militaryPlateTexture('NROF'), roughness: .5 });
   const glass = carGlass('#5a6d76', .4);
   const vinyl = new THREE.MeshStandardMaterial({ color: '#b8bfae', transparent: true, opacity: .45, roughness: .25, metalness: .05, side: DS, depthWrite: false }); // plastvindu i kalesjen
   const lens = new THREE.MeshStandardMaterial({ color: '#e3ecf0', transparent: true, opacity: .22, roughness: .02, metalness: .2, side: DS, depthWrite: false });
   const BW = .83; // halv bredde på karosseriet (uten skjermbreddere)
-  const BELT = 1.14; // overkant dører og lasteplan (underkant kalesje)
+  const BELT = 1.14; // overkant dører og bakre sidevegger (underkant kalesje)
+  const HOOD = 1.185; // panseret ligger litt over vinduslinja
+  const FZ = 2.12; // frontplata (grill og lyktehus)
+  const DZ = -2.025; // bakkant
+  const WS = { z0: .79, y0: 1.2, z1: .68, y1: 1.79 }; // frontruta: står nesten loddrett, langt bak forhjulet
+  const DOOR = [.63, -.11]; // døra (forkant, bakkant)
 
   // ---- Karosseri under vinduslinjen: kantete profil med hjulbuer ----
-  // Motorrommet er massivt; bak torpedoveggen er karosseriet et hult skall (sider, bakvegg og gulv), så hytta er åpen innvendig.
-  add(sideExtrude([[2.2, .58], [2.2, 1.06], [2.17, 1.09], [1.0, 1.125], [.97, 1.125], [.97, .55], ...arcPts(zf, R, .48, 170, 10, 16), [2.18, .55]], -BW, BW, camo, .035, { seg: 3, offset: -.023 })); // runde kanter på panser og skjermer
+  // Motorrommet er massivt fram til frontruta; bak er karosseriet et hult skall (sider, bakvegg og gulv), så hytta er åpen innvendig.
+  add(sideExtrude([[FZ, .58], [FZ, 1.12], [FZ - .04, HOOD - .02], [FZ - .12, HOOD - .01], [.8, HOOD], [.76, HOOD], [.76, .55], ...arcPts(zf, R, .5, 170, 10, 16), [FZ - .02, .55]], -BW, BW, camo, .035, { seg: 3, offset: -.023 }));
   const SK = .04; // tykkelse på dører og sidevegger
-  sides((s) => add(sideExtrude([[.96, BELT], [-2.22, BELT], [-2.24, BELT - .02], [-2.24, .6], [-2.22, .56], ...arcPts(zr, R, .48, 170, 10, 16), [.96, .55]], ...xs(s, BW - SK, BW), camo, .017, { seg: 3, offset: -.009 })));
-  add(box(2 * (BW - SK), BELT - .58, .02, null, 0, .57, -2.228, camo)); // bakvegg under lemmen
+  sides((s) => add(sideExtrude([[.78, BELT], [DZ + .025, BELT], [DZ, BELT - .02], [DZ, .6], [DZ + .025, .56], ...arcPts(zr, R, .5, 170, 10, 16), [.78, .55]], ...xs(s, BW - SK, BW), camo, .017, { seg: 3, offset: -.009 })));
+  add(box(2 * (BW - SK), BELT - .58, .02, null, 0, .57, DZ + .017, camo)); // bakvegg under døra
   for (const zc of [zf, zr]) sides((s) => {
-    add(sideExtrude([...arcPts(zc, R, .49, 180, 0, 14), ...arcPts(zc, R, .46, 0, 180, 14)], ...xs(s, .56, BW + .005), liner));
+    add(sideExtrude([...arcPts(zc, R, .51, 180, 0, 14), ...arcPts(zc, R, .47, 0, 180, 14)], ...xs(s, .56, BW + .005), liner));
     add(box(.02, .5, .94, null, s * .56, .4, zc, liner));
-    // Smale skjermbreddere, lakkert som karosseriet.
-    const outer = [[zc + .56, .5], [zc + .53, .76], [zc + .4, .9], [zc - .4, .9], [zc - .53, .76], [zc - .56, .5]];
-    add(sideExtrude([...outer, ...arcPts(zc, R, .48, 170, 10, 16)], ...xs(s, BW - .005, .875), camo, .006));
-    if (zc < 0) add(box(.2, .22, .012, null, s * .72, .18, zc - .5, black)); // skvettlapp bak
+    // Smale, kantete skjermbreddere i bilens lakk.
+    const outer = [[zc + .56, .5], [zc + .53, .77], [zc + .4, .93], [zc - .4, .93], [zc - .53, .77], [zc - .56, .5]];
+    add(sideExtrude([...outer, ...arcPts(zc, R, .5, 170, 10, 16)], ...xs(s, BW - .005, .86), camo, .006));
+    if (zc < 0) add(box(.2, .22, .012, null, s * .72, .18, zc - .52, black)); // skvettlapp bak
   });
 
-  // ---- Panser og skjermer: flatt panser, skjermene litt høyere, blinklys oppå skjermene ----
+  // ---- Panser og skjermer: flatt panser, skjermtoppene litt høyere, blinklys oppå skjermene, låser ----
   sides((s) => {
-    add(box(.22, .035, 1.18, null, s * .735, 1.095, 1.6, camo)); // skjermtopp
-    add(box(.006, .006, 1.18, null, s * .622, 1.131, 1.6, seam)); // skjøt panser/skjerm
-    add(box(.1, .05, .1, null, s * .74, 1.13, 2.1, amber), box(.11, .012, .11, null, s * .74, 1.125, 2.1, black)); // blinklys
-    add(box(.03, .05, .06, null, s * .84, 1.05, 1.12, black)); // panserlås
+    add(box(.2, .03, FZ - .78, null, s * .735, HOOD - .025, (FZ + .78) / 2, camo)); // skjermtopp
+    add(box(.006, .006, FZ - .8, null, s * .632, HOOD - .002, (FZ + .8) / 2, seam)); // skjøt panser/skjerm
+    add(box(.1, .05, .1, null, s * .74, HOOD, FZ - .12, amber), box(.11, .012, .11, null, s * .74, HOOD - .005, FZ - .12, black)); // blinklys
+    add(box(.03, .05, .06, null, s * (BW + .01), 1.06, FZ - .14, black)); // panserlås på siden
+    add(box(.05, .04, .08, null, s * .58, HOOD - .005, .9, black)); // feste for nedfellbar frontrute
   });
-  add(box(1.24, .006, .006, null, 0, 1.13, 2.15, seam));
-  add(box(1.5, .035, .05, null, 0, 1.13, 1.01, black)); // luftinntak foran frontruta
-  for (const x of [.42, -.28]) add(rod([x + .2, 1.2, 1.0], [x - .22, 1.205, 1.0], .007, gloss)); // to vindusviskere
+  add(box(1.24, .006, .006, null, 0, HOOD - .002, FZ - .06, seam));
+  add(box(1.5, .035, .05, null, 0, HOOD - .005, .83, black)); // luftinntak foran frontruta
+  const wsZ = (y) => WS.z0 + (WS.z1 - WS.z0) * (y - WS.y0) / (WS.y1 - WS.y0);
+  for (const x of [.42, -.28]) add(rod([x + .2, 1.25, wsZ(1.25) + .015], [x - .22, 1.255, wsZ(1.255) + .015], .007, gloss)); // vindusviskere
 
-  // ---- Frontrute (felles ramme), harde dører med vindusramme, hengsler, håndtak, speil ----
-  const WS = { z0: .98, y0: 1.16, z1: .93, y1: 1.72 };
-  add(poly([[-.75, WS.y0 + .04, WS.z0], [.75, WS.y0 + .04, WS.z0], [.75, WS.y1 - .04, WS.z1], [-.75, WS.y1 - .04, WS.z1]], glass, 2));
-  sides((s) => add(beam([s * .79, WS.y0, WS.z0], [s * .79, WS.y1, WS.z1], .08, .06, null, camo))); // rutestolper
-  add(beam([-.83, WS.y0 + .02, WS.z0 + .005], [.83, WS.y0 + .02, WS.z0 + .005], .05, .06, null, camo));
+  // ---- Frontrute med egen ramme (kan felles ned), harde dører med vindusramme, hengsler, håndtak, speil ----
+  add(poly([[-.75, WS.y0 + .04, wsZ(WS.y0 + .04)], [.75, WS.y0 + .04, wsZ(WS.y0 + .04)], [.75, WS.y1 - .04, wsZ(WS.y1 - .04)], [-.75, WS.y1 - .04, wsZ(WS.y1 - .04)]], glass, 2));
+  sides((s) => add(beam([s * .79, WS.y0, WS.z0], [s * .79, WS.y1, WS.z1], .08, .07, null, camo))); // rutestolper
+  add(beam([-.83, WS.y0 + .02, WS.z0], [.83, WS.y0 + .02, WS.z0], .05, .06, null, camo));
   add(beam([-.83, WS.y1 - .02, WS.z1], [.83, WS.y1 - .02, WS.z1], .06, .06, null, camo));
-  add(box(1.7, .025, .05, null, 0, WS.y1 + .01, WS.z1 - .01, black)); // gummilist mot kalesjen
+  add(box(1.7, .025, .05, null, 0, WS.y1 + .005, WS.z1 - .005, black)); // gummilist mot kalesjen
+  for (let x = -.75; x <= .76; x += .1) add(cylZ(.009, .012, x, WS.y1 + .02, WS.z1 + .022, steel, 8)); // trykknapper i kalesjekanten
   sides((s) => {
     const X = s * (BW + .002);
-    for (const z of [.96, .05]) add(box(.004, .58, .006, null, X + s * .001, .56, z, seam)); // dørspalter
-    add(box(.004, .006, .9, null, X, .565, .5, seam));
-    add(box(.012, .014, 3.2, null, s * (BW + .006), .97, -.6, camo)); // preget linje langs siden
-    for (const y of [.68, 1.0]) add(box(.03, .08, .05, null, s * (BW + .012), y, .93, gloss)); // utvendige hengsler
-    add(box(.022, .035, .14, null, s * (BW + .012), 1.02, .16, black)); // dørhåndtak
-    add(cylX(.011, .012, s * (BW + .025), steel, 10)).position.set(s * (BW + .025), 1.04, .2);
+    add(sideExtrude([[DOOR[0] - .01, HOOD - .01], [WS.z0 + .01, HOOD - .01], [WS.z1 + .01, WS.y1], [DOOR[0] - .01, WS.y1]], ...xs(s, BW - .03, BW), camo)); // sidestykket ved rutestolpen
+    for (const z of DOOR) add(box(.004, .58, .006, null, X + s * .001, .56, z, seam)); // dørspalter
+    add(box(.004, .006, DOOR[0] - DOOR[1], null, X, .565, (DOOR[0] + DOOR[1]) / 2, seam));
+    add(box(.012, .014, FZ - .02 - (DZ + .02), null, s * (BW + .006), .97, (FZ - .02 + DZ + .02) / 2, camo)); // preget linje langs hele siden
+    for (const y of [.68, 1.0]) add(box(.03, .08, .05, null, s * (BW + .012), y, DOOR[0] - .03, gloss)); // utvendige hengsler
+    add(box(.022, .035, .14, null, s * (BW + .012), 1.02, DOOR[1] + .1, black)); // dørhåndtak
+    add(cylX(.011, .012, s * (BW + .025), steel, 10)).position.set(s * (BW + .025), 1.04, DOOR[1] + .14);
     // Vindusramme på døra med glass og ventilasjonsstolpe.
     const P = (z, y, out = 0) => [s * (BW + out), y, z];
-    add(poly([P(.92, BELT + .03), P(.09, BELT + .03), P(.09, 1.67), P(.9, 1.67)], glass, 2));
-    for (const [a, b] of [[[.93, BELT], [.91, 1.70]], [[.07, BELT], [.07, 1.70]], [[.93, 1.69], [.07, 1.69]], [[.93, BELT + .015], [.07, BELT + .015]], [[.78, BELT], [.77, 1.69]]])
-      add(beam(P(a[0], a[1], .004), P(b[0], b[1], .004), a[0] === .78 ? .02 : .025, a[0] === .78 ? .03 : .035, null, a[0] === .78 ? black : camo));
+    const F0 = DOOR[0] - .01, F1 = DOOR[1] + .015, TOPY = 1.76;
+    add(poly([P(F0 - .02, BELT + .03), P(F1 + .02, BELT + .03), P(F1 + .02, TOPY - .03), P(F0 - .02, TOPY - .03)], glass, 2));
+    for (const [a, b, vent] of [[[F0, BELT], [F0 - .01, TOPY]], [[F1, BELT], [F1, TOPY]], [[F0, TOPY - .01], [F1, TOPY - .01]], [[F0, BELT + .015], [F1, BELT + .015]], [[F0 - .14, BELT], [F0 - .145, TOPY - .01], true]])
+      add(beam(P(a[0], a[1], .004), P(b[0], b[1], .004), vent ? .02 : .025, vent ? .03 : .035, null, vent ? black : camo));
     // Speil: svart arm fra dørhengslet, stort rektangulært speil.
-    add(rod([s * (BW + .02), 1.18, .9], [s * .94, 1.24, .9], .012, black));
-    add(box(.035, .2, .13, null, s * .952, 1.16, .9, black));
-    add(plane(.03, .17, mat('#202428', { roughness: .1, metalness: .7 }), s * .952, 1.255, .834, Math.PI));
-    add(box(.13, .03, .45, null, s * .8, .42, .5, black)); // trinn under døra
+    add(rod([s * (BW + .02), 1.18, DOOR[0] - .03], [s * .94, 1.24, DOOR[0] - .03], .012, black));
+    add(box(.035, .2, .13, null, s * .952, 1.16, DOOR[0] - .03, black));
+    add(plane(.03, .17, mat('#202428', { roughness: .1, metalness: .7 }), s * .952, 1.255, DOOR[0] - .097, Math.PI));
+    add(box(.13, .03, .6, null, s * .8, .42, (DOOR[0] + DOOR[1]) / 2, black)); // trinn under døra
+    add(box(.03, .05, (zf - .52) - (zr + .52), null, s * (BW + .004), .52, (zf + zr) / 2, black)); // svart terskel mellom hjulene
   });
-  add(cylX(.05, .012, -(BW + .006), black, 20)).position.set(-(BW + .006), .95, -1.95); // tanklokk høyre side
+  add(cylX(.05, .012, -(BW + .006), black, 20)).position.set(-(BW + .006), .95, -.5); // tanklokk høyre side
 
-  // ---- Kalesje: et skall av lerret over hytte og lasteplan, med ekte åpninger bak plastvinduene ----
-  const TOP = [[BW, 1.9], [.81, 1.945], [.72, 1.972], [0, 1.985], [-.72, 1.972], [-.81, 1.945], [-BW, 1.9]], TK = .018;
+  // ---- Kalesje: lav front som stiger fra frontruta til B-stolpen, høyere lasterom bak med plastvinduer ----
+  const TOP = [[BW, 1.99], [.81, 2.025], [.72, 2.045], [0, 2.06], [-.72, 2.045], [-.81, 2.025], [-BW, 1.99]], TK = .018;
   const roof = (y0) => [[-BW, y0], [BW, y0], ...TOP];
-  add(fx([...TOP, ...TOP.map(([x, y]) => [x * (1 - TK / BW), y - TK]).reverse()], -2.222, WS.z1 - .04, cloth)); // taket
-  add(fx(roof(1.69), WS.z1 - .04, WS.z1 - .022, cloth)); // over frontruta
-  add(fx(roof(BELT), -2.24, -2.222, cloth, 0, [[[-.7, 1.36], [.28, 1.36], [.28, 1.78], [-.7, 1.78]]])); // bakstykket, åpning bak vinduet i døra
-  const WIN = [[-.88, -1.38], [-1.62, -2.08]];
+  const ZB = -.08; // B-stolpen: her slutter skråtaket og lasteromsdelen begynner
+  const FRONT = [WS.z1 - .005, WS.y1 + .01], BACK = [ZB, 1.92]; // takkanten (ytterst) foran og bak på skråtaket
+  const edgeY = (z) => FRONT[1] + (BACK[1] - FRONT[1]) * (FRONT[0] - z) / (FRONT[0] - BACK[0]);
+  // Skråtaket: profilen (bue på tvers) trukket rett fra toppen av frontruta og bakover/oppover.
+  const loft = (prof, A, B, m) => {
+    const v = [];
+    for (let i = 0; i < prof.length - 1; i++) {
+      const [x0, d0] = prof[i], [x1, d1] = prof[i + 1];
+      v.push(x0, A[1] + d0, A[0], x0, B[1] + d0, B[0], x1, A[1] + d1, A[0], x1, A[1] + d1, A[0], x0, B[1] + d0, B[0], x1, B[1] + d1, B[0]);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.computeVertexNormals();
+    return shade(new THREE.Mesh(geo, m));
+  };
+  const TOPF = TOP.map(([x, y]) => [x, y - TOP[0][1]]);
+  add(loft(TOPF, FRONT, BACK, clothDS));
+  add(fx([[-BW, WS.y1 - .01], [BW, WS.y1 - .01], ...TOPF.map(([x, dy]) => [x, FRONT[1] + dy])], FRONT[0] - .012, FRONT[0] + .006, cloth)); // forkanten over frontruta
+  sides((s) => { // sidestykke over døra (lerret), og stropp ned til vindusramma
+    const P = (z, y) => [s * (BW - .002), y, z];
+    add(poly([P(DOOR[0] + .02, 1.755), P(ZB, 1.755), P(ZB, edgeY(ZB)), P(DOOR[0] + .02, edgeY(DOOR[0] + .02))], clothDS, 0));
+    add(beam([s * (BW + .002), edgeY(DOOR[0] + .03) + .005, DOOR[0] + .03], [s * (BW + .002), edgeY(ZB + .01) + .005, ZB + .01], .012, .03, null, clothDark)); // fald langs skråkanten
+  });
+  // Lasteromsdelen er høyere enn skråtaket: forkant (trinnet over B-stolpen), tak, sider med to vinduer, bakstykke med åpning bak vinduet i døra.
+  add(fx([...TOP, ...TOPF.map(([x, dy]) => [x, BACK[1] + dy - .01]).reverse()], ZB - .012, ZB + .004, cloth));
+  add(fx([...TOP, ...TOP.map(([x, y]) => [x * (1 - TK / BW), y - TK]).reverse()], DZ + .003, ZB + .005, cloth));
+  add(fx(roof(BELT), DZ - .015, DZ + .003, cloth, 0, [[[-.7, 1.36], [.28, 1.36], [.28, 1.78], [-.7, 1.78]]]));
+  const WIN = [[-.38, -.95], [-1.29, -1.82]];
   sides((s) => {
     const wall = (z0, z1, y0, y1) => add(box(TK, y1 - y0, z0 - z1, null, s * (BW - TK / 2), y0, (z0 + z1) / 2, cloth));
-    wall(WS.z1 - .04, .06, 1.69, 1.9); // over døra
-    wall(.06, -.88, BELT, 1.9); wall(-1.38, -1.62, BELT, 1.9); wall(-2.08, -2.222, BELT, 1.9);
-    for (const [z0, z1] of WIN) { wall(z0, z1, BELT, 1.5); wall(z0, z1, 1.84, 1.9); }
+    wall(ZB + .005, WIN[0][0], BELT, 1.99); wall(WIN[0][1], WIN[1][0], BELT, 1.99); wall(WIN[1][1], DZ + .003, BELT, 1.99);
+    for (const [z0, z1] of WIN) { wall(z0, z1, BELT, 1.34); wall(z0, z1, 1.72, 1.99); }
   });
-  // Spiler (bøyler) under lerretet: synes innvendig og som en svak rygg utvendig.
-  for (const z of [.04, -.72, -1.5, -2.2]) add(fx([[-BW - .004, BELT + .02], [-BW + .04, BELT + .02], [-BW + .04, 1.875], [-.78, 1.912], [0, 1.95], [.78, 1.912], [BW - .04, 1.875], [BW - .04, BELT + .02],
-    [BW + .004, BELT + .02], [BW + .004, 1.9], [.81, 1.95], [0, 1.99], [-.81, 1.95], [-BW - .004, 1.9]], z - .015, z + .015, clothDark));
+  // Spiler (bøyler) under lerretet: synes innvendig og som en svak rygg utvendig. Den fremste dekker overgangen fra skråtaket.
+  for (const z of [ZB, -.72, -1.36, DZ + .02]) add(fx([[-BW - .004, BELT + .02], [-BW + .04, BELT + .02], [-BW + .04, 1.965], [-.78, 1.997], [0, 2.03], [.78, 1.997], [BW - .04, 1.965], [BW - .04, BELT + .02],
+    [BW + .004, BELT + .02], [BW + .004, 1.992], [.81, 2.03], [0, 2.066], [-.81, 2.03], [-BW - .004, 1.992]], z - .015, z + .015, clothDark));
   sides((s) => {
-    add(box(.012, .03, 3.15, null, s * (BW + .004), 1.885, -.67, clothDark)); // fald langs takkanten
-    add(box(.01, .045, 2.3, null, s * (BW + .004), BELT + .005, -1.09, clothDark)); // nedre fald
+    add(box(.012, .03, ZB - DZ, null, s * (BW + .004), 1.975, (ZB + DZ) / 2, clothDark)); // fald langs takkanten
+    add(box(.01, .045, ZB - DZ, null, s * (BW + .004), BELT + .005, (ZB + DZ) / 2, clothDark)); // nedre fald
     // Plastvinduer med falset kant.
     for (const [z0, z1] of WIN) {
       const P = (z, y) => [s * (BW + .006), y, z];
-      add(poly([P(z0, 1.5), P(z1, 1.5), P(z1, 1.84), P(z0, 1.84)], vinyl, 2));
-      for (const [a, b] of [[[z0, 1.49], [z1, 1.49]], [[z0, 1.85], [z1, 1.85]], [[z0, 1.49], [z0, 1.85]], [[z1, 1.49], [z1, 1.85]]]) add(beam(P(...a), P(...b), .03, .012, null, clothDark));
+      add(poly([P(z0, 1.34), P(z1, 1.34), P(z1, 1.72), P(z0, 1.72)], vinyl, 2));
+      for (const [a, b] of [[[z0, 1.33], [z1, 1.33]], [[z0, 1.73], [z1, 1.73]], [[z0, 1.33], [z0, 1.73]], [[z1, 1.33], [z1, 1.73]]]) add(beam(P(...a), P(...b), .03, .012, null, clothDark));
     }
-    // Snørekroker langs underkanten av kalesjen.
-    for (let z = -.05; z > -2.2; z -= .19) add(box(.018, .03, .03, null, s * (BW + .012), BELT - .03, z, steel));
+    // Trykknapper og snørekroker langs underkanten av kalesjen.
+    for (let z = ZB - .05; z > DZ + .02; z -= .17) add(box(.018, .03, .03, null, s * (BW + .012), BELT - .03, z, steel));
   });
-  // Bakre kalesjeduk: fald nederst og ved hjørnene.
-  add(box(1.66, .03, .012, null, 0, BELT + .005, -2.246, clothDark));
-  for (const x of [-.82, .82]) add(box(.03, 1.9 - BELT - .04, .012, null, x, BELT + .02, -2.246, clothDark));
+  add(box(1.66, .03, .012, null, 0, BELT + .005, DZ - .021, clothDark));
+  for (const x of [-.82, .82]) add(box(.03, 1.99 - BELT - .04, .012, null, x, BELT + .02, DZ - .021, clothDark));
 
-  // ---- Takgrind: rørramme over hele kalesjen ----
+  // ---- Takgrind over lasterommet: rørramme med netting, antennefester foran, GPS-kuppel ----
   const rack = mat('#5a6540', { roughness: .6, metalness: .3 });
+  const RZ = [ZB - .03, DZ + .05];
   sides((s) => {
-    add(rod([s * .74, 2.06, .86], [s * .74, 2.06, -2.18], .016, rack));
-    for (const z of [.86, -.2, -1.2, -2.18]) add(rod([s * .76, 1.97, z], [s * .74, 2.06, z], .014, rack));
+    add(rod([s * .74, 2.12, RZ[0]], [s * .74, 2.12, RZ[1]], .016, rack));
+    for (const z of [RZ[0], -.72, -1.36, RZ[1]]) add(rod([s * .78, 2.035, z], [s * .74, 2.12, z], .014, rack));
+    // Antennefeste på hjørnet foran, med fjær og piskantenne.
+    add(box(.12, .03, .1, null, s * .74, 2.105, RZ[0], rack), cyl(.03, .04, .09, null, s * .74, 2.135, RZ[0], 12, black));
+    add(cyl(.016, .016, .1, null, s * .74, 2.225, RZ[0], 8, steel), rod([s * .74, 2.32, RZ[0]], [s * .74, 3.3, RZ[0] - .03], .006, gloss));
   });
-  for (const z of [.86, .3, -.25, -.8, -1.35, -1.9, -2.18]) add(rod([-.74, 2.06, z], [.74, 2.06, z], .013, rack));
-  add(box(.1, .06, .08, null, .62, 2.07, .8, black)); // lampe/feste foran på grinden
-  add(box(.08, .1, .08, null, -.7, 1.98, .78, black), rod([-.7, 2.08, .78], [-.7, 3.2, .76], .006, gloss)); // piskantenne
+  for (let i = 0; i <= 6; i++) add(rod([-.74, 2.12, RZ[0] + (RZ[1] - RZ[0]) * i / 6], [.74, 2.12, RZ[0] + (RZ[1] - RZ[0]) * i / 6], .013, rack));
+  for (const x of [-.5, -.25, 0, .25, .5]) add(rod([x, 2.13, RZ[0]], [x, 2.13, RZ[1]], .006, rack)); // netting (langsgående)
+  add(box(.3, .02, .3, null, -.25, 2.11, -.4, rack), at(new THREE.Mesh(new THREE.SphereGeometry(.12, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#8d9286', { roughness: .6 })), -.25, 2.13, -.4)); // GPS-kuppel
 
-  // ---- Front: grill med vannrette ribber og stjerne, runde lykter, hvitt skilt ----
-  const FZ = 2.2;
-  add(fx([[-.42, .66], [.42, .66], [.42, 1.0], [-.42, 1.0]], FZ, FZ + .015, black, .004));
-  for (let i = 0; i < 6; i++) add(box(.8, .024, .02, null, 0, .68 + i * .054, FZ + .02, gloss));
+  // ---- Front: svart grill med vannrette ribber og stjerne i ring, runde lykter i svarte lyktehus, hvitt skilt ----
+  add(fx([[-.43, .64], [.43, .64], [.43, 1.08], [-.43, 1.08]], FZ, FZ + .015, black, .004));
+  for (let i = 0; i < 11; i++) add(box(.82, .016, .02, null, 0, .66 + i * .037, FZ + .018, gloss));
+  const starM = mat('#2a2d29', { roughness: .6, metalness: .2 });
   const star = new THREE.Group();
-  star.add(new THREE.Mesh(new THREE.TorusGeometry(.06, .008, 8, 28), black));
-  for (const a of [90, 210, 330]) { const sp = box(.01, .06, .008, null, 0, 0, 0, black); sp.position.set(Math.cos(a * DEG) * .03, Math.sin(a * DEG) * .03 - .03, 0); sp.rotation.z = (a - 90) * DEG; star.add(sp); }
-  star.position.set(0, .84, FZ + .04); add(star);
-  add(plane(.34, .1, mat('#ffffff', { map: militaryPlateTexture('NROF'), roughness: .5 }), -.245, .76, FZ + .045));
+  star.add(new THREE.Mesh(new THREE.TorusGeometry(.085, .009, 8, 32), starM));
+  for (const a of [90, 210, 330]) { const sp = box(.014, .085, .008, null, 0, 0, 0, starM); sp.position.set(Math.cos(a * DEG) * .0425, Math.sin(a * DEG) * .0425, 0); sp.rotation.z = (a - 90) * DEG; star.add(sp); }
+  star.position.set(0, .87, FZ + .042); add(star);
+  add(plane(.34, .09, plateM, -.255, .87, FZ + .045)); // skiltet sitter til venstre i grillen (sett forfra)
+  const rr = (x0, y0, x1, y1, r) => [...arcPts(x1 - r, y1 - r, r, 0, 90, 4), ...arcPts(x0 + r, y1 - r, r, 90, 180, 4), ...arcPts(x0 + r, y0 + r, r, 180, 270, 4), ...arcPts(x1 - r, y0 + r, r, 270, 360, 4)];
   sides((s) => {
-    add(box(.31, .32, .05, null, s * .62, .7, FZ - .005, black)); // kantete, svart lyktehus foran på skjermen
-    add(cylZ(.105, .03, s * .6, .86, FZ + .03, gloss, 28)); // lyktesokkel
-    add(cylZ(.088, .02, s * .6, .86, FZ + .045, lamp, 28));
-    add(at(new THREE.Mesh(new THREE.TorusGeometry(.095, .014, 8, 28), gloss), s * .6, .86, FZ + .055));
-    add(poly(Array.from({ length: 14 }, (_, i) => [s * .6 + Math.cos(i * Math.PI / 7) * .088, .86 + Math.sin(i * Math.PI / 7) * .088, FZ + .058]), lens, 2));
+    add(fx(rr(s * .62 - .15, .7, s * .62 + .15, 1.04, .05), FZ - .06, FZ + .04, black, .012)); // kantete, svart lyktehus
+    add(cylZ(.1, .03, s * .62, .87, FZ + .05, gloss, 28)); // lyktesokkel
+    add(cylZ(.085, .02, s * .62, .87, FZ + .065, lamp, 28));
+    add(at(new THREE.Mesh(new THREE.TorusGeometry(.093, .013, 8, 28), gloss), s * .62, .87, FZ + .075));
+    add(poly(Array.from({ length: 14 }, (_, i) => [s * .62 + Math.cos(i * Math.PI / 7) * .085, .87 + Math.sin(i * Math.PI / 7) * .085, FZ + .078]), lens, 2));
   });
-  // Støtfanger: kraftig stålprofil med slepeklo i midten og slepekroker.
-  add(topX([[-.86, FZ], [.86, FZ], [.86, FZ + .12], [.84, FZ + .14], [-.84, FZ + .14], [-.86, FZ + .12]], .44, .62, black, .008));
-  add(box(.16, .12, .1, null, 0, .44, FZ + .17, steel)); // slepeklo
-  add(cylX(.018, .14, 0, steel, 10)).position.set(0, .5, FZ + .21);
-  for (const x of [-.48, .48]) add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .013, 8, 18).rotateY(Math.PI / 2), steel), x, .48, FZ + .17));
-  add(beam([0, .44, FZ], [0, .32, 1.8], 1.1, .02, null, steel)); // understellsbeskyttelse
+  // Under grillen: styredemper og slepekroker. Støtfanger: kraftig stålprofil med slepeløkke i midten.
+  add(box(1.0, .06, .06, null, 0, .6, FZ - .01, black));
+  for (const x of [-.5, .5]) add(box(.07, .07, .07, null, x, .6, FZ + .04, black));
+  add(topX([[-.87, FZ - .02], [.87, FZ - .02], [.87, FZ + .1], [.85, FZ + .12], [-.85, FZ + .12], [-.87, FZ + .1]], .42, .6, bumperM, .01));
+  add(box(.3, .06, .006, null, 0, .47, FZ + .122, black)); // utsparing i støtfangeren
+  add(at(new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 8, 18).rotateY(Math.PI / 2), steel), 0, .655, FZ + .06)); // slepeløkke
+  add(beam([0, .42, FZ - .02], [0, .3, 1.75], 1.1, .02, null, steel)); // understellsbeskyttelse
 
   // ---- Bak: sidehengslet bakdør (hengsler på høyre side) med vindu og reservehjul, runde baklys ----
-  const DX0 = -.8, DX1 = .38, DZ = -2.245; // døra: fra høyre hjørne (−x) til kannebraketten
-  const door = (pts, m) => add(poly(pts.map(([x, y]) => [x, y, DZ - .012]), m, 2));
+  const DX0 = -.8, DX1 = .38; // døra: fra høyre hjørne (−x) til kannebraketten
+  const door = (pts, m) => add(poly(pts.map(([x, y]) => [x, y, DZ - .032]), m, 2));
   add(box(DX1 - DX0, BELT - .6, .02, null, (DX0 + DX1) / 2, .6, DZ - .01, camo)); // nedre stålpanel
-  for (const x of [DX0, DX1]) add(box(.008, 1.86 - .6, .008, null, x, .6, DZ - .022, seam)); // dørspalter
-  add(box(DX1 - DX0 + .008, .008, .008, null, (DX0 + DX1) / 2, .6, DZ - .022, seam));
-  // Øvre del av døra: stålramme med plastvindu (kalesjen ligger rundt).
+  for (const x of [DX0, DX1]) add(box(.008, 1.86 - .6, .008, null, x, .6, DZ - .025, seam)); // dørspalter
+  add(box(DX1 - DX0 + .008, .008, .008, null, (DX0 + DX1) / 2, .6, DZ - .025, seam));
   for (const [a, b] of [[[DX0 + .03, BELT], [DX0 + .03, 1.84]], [[DX1 - .03, BELT], [DX1 - .03, 1.84]], [[DX0 + .03, 1.84], [DX1 - .03, 1.84]], [[DX0 + .03, BELT + .02], [DX1 - .03, BELT + .02]]])
-    add(beam([a[0], a[1], DZ - .03], [b[0], b[1], DZ - .03], .05, .035, null, olive));
+    add(beam([a[0], a[1], DZ - .045], [b[0], b[1], DZ - .045], .05, .035, null, olive));
   door([[DX0 + .1, 1.36], [DX1 - .1, 1.36], [DX1 - .1, 1.78], [DX0 + .1, 1.78]], vinyl);
-  for (const y of [.72, 1.62]) add(box(.05, .1, .04, null, DX0 - .02, y, DZ - .03, gloss)); // hengsler
-  add(box(.14, .035, .03, null, DX1 - .13, 1.0, DZ - .035, black)); // dørhåndtak
-  // Reservehjul på døra, festet med brakett og mutter.
+  for (const y of [.72, 1.62]) add(box(.05, .1, .04, null, DX0 - .02, y, DZ - .04, gloss)); // hengsler
+  add(box(.14, .035, .03, null, DX1 - .13, 1.0, DZ - .04, black)); // dørhåndtak
   const spare = new THREE.Group();
   const sTire = lathe(tireProf, null, 44, tireMat); sTire.rotation.x = Math.PI / 2; spare.add(sTire);
-  spare.add(cylZ(.2, .1, 0, 0, 0, rimM, 32), cylZ(.2, .012, 0, 0, -.07, rimM, 32), cylZ(.15, .012, 0, 0, -.08, rimM, 28), cylZ(.05, .05, 0, 0, -.1, steel, 16));
+  spare.add(cylZ(.21, .1, 0, 0, 0, rimM, 32), cylZ(.205, .012, 0, 0, -.07, rimM, 32), cylZ(.15, .012, 0, 0, -.08, rimM, 28), cylZ(.05, .05, 0, 0, -.1, steel, 16));
   for (let i = 0; i < 8; i++) { const a = (i * 45 + 22.5) * DEG; spare.add(cylZ(.018, .006, Math.cos(a) * .12, Math.sin(a) * .12, -.087, mat('#20241a', { roughness: .8 }), 12)); }
   spare.position.set((DX0 + DX1) / 2 - .02, 1.0, DZ - .16);
-  add(spare, box(.12, .12, .05, null, (DX0 + DX1) / 2 - .02, .94, DZ - .055, steel));
+  add(spare, box(.12, .12, .05, null, (DX0 + DX1) / 2 - .02, .94, DZ - .06, steel));
   sides((s) => {
     const x0 = s * .7;
-    add(box(.18, .2, .02, null, x0, .46, -2.322, black)); // lyktehus i støtfangerhjørnet
-    add(cylZ(.068, .025, x0, .56, -2.335, red, 24), cylZ(.03, .02, x0 + s * .07, .63, -2.335, amber, 16));
+    add(box(.18, .2, .02, null, x0, .46, DZ - .077, black)); // lyktehus i støtfangerhjørnet
+    add(cylZ(.068, .025, x0, .56, DZ - .09, red, 24), cylZ(.03, .02, x0 + s * .07, .63, DZ - .09, amber, 16));
   });
-  add(topX([[-.86, -2.24], [.86, -2.24], [.86, -2.31], [.84, -2.33], [-.84, -2.33], [-.86, -2.31]], .44, .6, black, .008));
-  add(box(.12, .08, .08, null, 0, .4, -2.36, steel)); // slepekrok (militær)
-  add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .012, 8, 18), steel), 0, .44, -2.4));
-  // Kannebrakett med jerrykanne på venstre bakre hjørne; skiltet sitter på braketten (som på bildet).
-  add(box(.38, .05, .2, null, .62, .64, -2.34, steel)); // brakett
-  add(box(.32, .46, .16, null, .62, .69, -2.33, olive), box(.2, .04, .05, null, .62, 1.15, -2.33, olive)); // kanne med håndtak
-  for (const x of [.45, .79]) add(box(.02, .5, .2, null, x, .64, -2.34, steel)); // sidevanger
-  add(box(.38, .18, .02, null, .62, .66, -2.43, steel)); // skilteplate
-  add(plane(.34, .1, mat('#ffffff', { map: militaryPlateTexture('NROF'), roughness: .5 }), .62, .7, -2.442, Math.PI));
-  add(box(.08, .03, .04, null, .62, .83, -2.44, black)); // skiltlys
+  add(topX([[-.86, DZ], [.86, DZ], [.86, DZ - .07], [.84, DZ - .09], [-.84, DZ - .09], [-.86, DZ - .07]], .44, .6, bumperM, .008));
+  add(box(.12, .08, .08, null, 0, .4, DZ - .115, steel)); // slepekrok (militær)
+  add(at(new THREE.Mesh(new THREE.TorusGeometry(.04, .012, 8, 18), steel), 0, .44, DZ - .155));
+  // Kannebrakett med jerrykanne på venstre bakre hjørne; skiltet sitter på braketten.
+  add(box(.38, .05, .2, null, .62, .64, DZ - .095, steel));
+  add(box(.32, .46, .16, null, .62, .69, DZ - .085, olive), box(.2, .04, .05, null, .62, 1.15, DZ - .085, olive));
+  for (const x of [.45, .79]) add(box(.02, .5, .2, null, x, .64, DZ - .095, steel));
+  add(box(.38, .18, .02, null, .62, .66, DZ - .185, steel)); // skilteplate
+  add(plane(.34, .1, plateM, .62, .7, DZ - .197, Math.PI));
+  add(box(.08, .03, .04, null, .62, .83, DZ - .195, black)); // skiltlys
 
-  // ---- Interiør: enkel militær hytte, åpen bak mot lasteplanet med langsgående benker ----
+  // ---- Interiør: enkel militær hytte, åpen bak mot lasterommet med langsgående benker ----
   const mattM = mat('#23261f', { roughness: .97 }), dashM = mat('#24271f', { roughness: .75 }), metal = mat('#8b9094', { roughness: .4, metalness: .7 });
   const seatD = mat('#2f3529', { roughness: .95 }), dial = mat('#0e100d', { roughness: .3 }), ivory = mat('#d8d8c8', { roughness: .6 });
-  add(box(2 * (BW - SK) - .01, .06, .98, null, 0, .56, .42, mattM)); // gummimatte foran
-  add(box(2 * (BW - SK) - .01, .06, 2.12, null, 0, .56, -1.14, olive)); // lakkert lasteplan
-  for (let x = -.5; x <= .51; x += .2) add(box(.03, .012, 2.08, null, x, .62, -1.14, olive)); // ribber i gulvet
-  add(box(2 * (BW - SK) - .01, .56, .02, null, 0, .58, .94, inside)); // torpedovegg
-  add(box(.3, .16, .86, null, 0, .62, .46, mattM)); // tunnel
+  add(box(2 * (BW - SK) - .01, .06, .88, null, 0, .56, .29, mattM)); // gummimatte foran (slutter før torpedoveggen)
+  add(box(2 * (BW - SK) - .01, .06, 1.88, null, 0, .56, -1.09, olive)); // lakkert lasteromsgulv
+  for (let x = -.5; x <= .51; x += .2) add(box(.03, .012, 1.84, null, x, .62, -1.09, olive)); // ribber i gulvet
+  add(box(2 * (BW - SK) - .01, .56, .02, null, 0, .58, .745, inside)); // torpedovegg
+  add(box(.3, .16, .8, null, 0, .62, .3, mattM)); // tunnel
   // Dashbord med skrå front, hylle, instrumenter, knapperad og håndtak på passasjersiden.
-  add(sideExtrude([[.95, .88], [.95, 1.165], [.93, 1.18], [.7, 1.17], [.665, 1.14], [.69, .9], [.72, .88]], -BW + SK + .01, BW - SK - .01, dashM, .008));
-  add(topX([[.16, .71], [.64, .71], [.64, .9], [.16, .9]], 1.165, 1.245, dashM, .015)); // instrumenthus
-  for (const [x, rr] of [[.3, .048], [.42, .048], [.52, .03]]) add(cylZ(rr + .006, .012, x, 1.205, .708, metal, 24), cylZ(rr, .014, x, 1.205, .706, dial, 24), box(.004, rr * .8, .004, null, x, 1.205, .698, ivory));
-  for (let i = 0; i < 6; i++) add(cylZ(.011, .02, .12 - i * .05, 1.08, .668, i % 3 ? gloss : metal, 12));
-  add(box(.2, .06, .02, null, 0, .98, .672, gloss)); // varmeregulering
-  for (const x of [-.64, .68]) add(cylZ(.04, .02, x, 1.1, .672, gloss, 20)); // luftdyser
-  add(rod([-.56, 1.1, .64], [-.22, 1.1, .64], .012, gloss), rod([-.56, 1.1, .64], [-.56, 1.1, .68], .012, gloss), rod([-.22, 1.1, .64], [-.22, 1.1, .68], .012, gloss));
-  // Samband på hylla: radio med rørvern og håndsett.
-  add(box(.26, .11, .2, null, -.12, 1.18, .82, olive), box(.22, .07, .01, null, -.12, 1.2, .714, dial), cylZ(.014, .02, -.05, 1.235, .706, metal, 12), cylZ(.014, .02, -.19, 1.235, .706, metal, 12));
+  add(sideExtrude([[.75, .88], [.75, 1.165], [.73, 1.18], [.5, 1.17], [.465, 1.14], [.49, .9], [.52, .88]], -BW + SK + .01, BW - SK - .01, dashM, .008));
+  add(topX([[.16, .51], [.64, .51], [.64, .7], [.16, .7]], 1.165, 1.245, dashM, .015)); // instrumenthus
+  for (const [x, r] of [[.3, .048], [.42, .048], [.52, .03]]) add(cylZ(r + .006, .012, x, 1.205, .508, metal, 24), cylZ(r, .014, x, 1.205, .506, dial, 24), box(.004, r * .8, .004, null, x, 1.205, .498, ivory));
+  for (let i = 0; i < 6; i++) add(cylZ(.011, .02, .12 - i * .05, 1.08, .468, i % 3 ? gloss : metal, 12));
+  add(box(.2, .06, .02, null, 0, .98, .472, gloss)); // varmeregulering
+  for (const x of [-.64, .68]) add(cylZ(.04, .02, x, 1.1, .472, gloss, 20)); // luftdyser
+  add(rod([-.56, 1.1, .44], [-.22, 1.1, .44], .012, gloss), rod([-.56, 1.1, .44], [-.56, 1.1, .48], .012, gloss), rod([-.22, 1.1, .44], [-.22, 1.1, .48], .012, gloss));
+  // Samband på hylla: radio med håndsett.
+  add(box(.26, .11, .2, null, -.12, 1.18, .62, olive), box(.22, .07, .01, null, -.12, 1.2, .514, dial), cylZ(.014, .02, -.05, 1.235, .506, metal, 12), cylZ(.014, .02, -.19, 1.235, .506, metal, 12));
   // Ratt på skrå søyle, girspak, fordelergir, håndbrekk og pedaler.
   const wheel = new THREE.Group();
   wheel.add(shade(new THREE.Mesh(new THREE.TorusGeometry(.2, .015, 12, 44), gloss)), cylZ(.055, .04, 0, 0, .012, gloss, 22));
   for (const a of [0, 180, 270]) wheel.add(beam([Math.cos(a * DEG) * .045, Math.sin(a * DEG) * .045, .01], [Math.cos(a * DEG) * .195, Math.sin(a * DEG) * .195, 0], .032, .014, null, gloss));
-  wheel.position.set(.4, 1.13, .5); wheel.rotation.x = 32 * DEG;
-  add(wheel, rod([.4, 1.12, .52], [.4, .93, .8], .028, gloss), rod([.4, 1.09, .57], [.58, 1.11, .55], .007, gloss), rod([.4, 1.09, .57], [.22, 1.11, .55], .007, gloss));
+  wheel.position.set(.4, 1.13, .32); wheel.rotation.x = 32 * DEG;
+  add(wheel, rod([.4, 1.12, .34], [.4, .93, .62], .028, gloss), rod([.4, 1.09, .39], [.58, 1.11, .37], .007, gloss), rod([.4, 1.09, .39], [.22, 1.11, .37], .007, gloss));
   const lever = (x, z, y, tz, m = gloss) => add(rod([x, .76, z], [x, y, z + tz], .009, metal), ball(.024, x, y, z + tz, m));
-  lever(.03, .5, 1.03, -.05); lever(-.07, .42, .93, -.03); lever(-.07, .33, .9, -.02);
-  add(cylZ(.07, .1, .03, .78, .5, mattM, 18), rod([.14, .74, .12], [.14, .86, .36], .014, gloss));
-  for (const x of [.27, .38, .5]) add(box(.06, .075, .012, null, x, .7, .84, gloss), rod([x, .77, .846], [x, .9, .9], .008, metal));
+  lever(.03, .36, 1.03, -.05); lever(-.07, .28, .93, -.03); lever(-.07, .19, .9, -.02);
+  add(cylZ(.07, .1, .03, .78, .36, mattM, 18), rod([.14, .74, -.16], [.14, .86, .08], .014, gloss));
+  for (const x of [.27, .38, .5]) add(box(.06, .075, .012, null, x, .7, .64, gloss), rod([x, .77, .646], [x, .9, .7], .008, metal));
   // Seter: pute og rygg med runde kanter, nakkestøtte, ramme og sikkerhetsbelte.
   for (const x of [-.42, .42]) {
-    const cushion = topX([[x - .24, .06], [x + .24, .06], [x + .24, .56], [x - .24, .56]], .7, .84, seatM, .035);
-    add(cushion, box(.4, .07, .4, null, x, .62, .3, gloss));
-    for (const k of [-.08, .08]) add(box(.006, .004, .42, null, x + k, .84, .31, seatD)); // sømmer
-    const back = new THREE.Group(); back.position.set(x, .8, .08); back.rotation.x = -.2;
+    const cushion = topX([[x - .24, -.22], [x + .24, -.22], [x + .24, .28], [x - .24, .28]], .7, .84, seatM, .035);
+    add(cushion, box(.4, .07, .4, null, x, .62, .02, gloss));
+    for (const k of [-.08, .08]) add(box(.006, .004, .42, null, x + k, .84, .03, seatD)); // sømmer
+    const back = new THREE.Group(); back.position.set(x, .8, -.2); back.rotation.x = -.2;
     back.add(fx([[-.235, 0], [.235, 0], [.235, .5], [.2, .56], [-.2, .56], [-.235, .5]], -.055, .055, seatM, .03), fx([[-.12, .62], [.12, .62], [.12, .76], [-.12, .76]], -.04, .04, seatM, .025));
     for (const k of [-.06, .06]) back.add(rod([k, .54, 0], [k, .64, 0], .006, metal));
     for (const k of [-.08, .08]) back.add(box(.006, .46, .004, null, k, .05, .056, seatD));
     add(back);
-    const o = Math.sign(x), bx = o * (BW - .055); // belte ved dørstolpen
-    add(beam([bx, 1.6, .02], [bx, .72, .04], .045, .004, null, gloss), box(.05, .06, .03, null, bx, 1.58, .02, gloss));
+    const bx = Math.sign(x) * (BW - .055); // belte ved B-stolpen
+    add(beam([bx, 1.6, DOOR[1] - .02], [bx, .72, DOOR[1]], .045, .004, null, gloss), box(.05, .06, .03, null, bx, 1.58, DOOR[1] - .02, gloss));
   }
-  // Dørene innvendig: plate, armlene, håndtak og vinduskrank. Sidekledning bak.
+  // Dørene innvendig: plate, armlene, håndtak og vinduskrank. Benker i lasterommet.
   sides((s) => {
-    const X = s * (BW - SK - .008);
-    add(box(.014, .46, .8, null, X, .66, .5, inside), box(.05, .035, .3, null, s * (BW - SK - .03), .93, .42, gloss), box(.02, .03, .09, null, s * (BW - SK - .025), 1.06, .68, metal));
-    add(cylX(.028, .016, 0, gloss, 18)).position.set(s * (BW - SK - .022), .83, .66);
-    add(rod([s * (BW - SK - .03), .83, .66], [s * (BW - SK - .035), .76, .6], .008, metal));
-    // Trebenker på stålramme langs sidene, med ryggspiler.
-    for (const x of [.46, .56, .66]) add(box(.085, .022, 1.86, null, s * x, .98, -1.17, seatM));
-    for (const z of [-.3, -.95, -1.6, -2.05]) add(box(.3, .02, .03, null, s * .57, .958, z, steel), rod([s * .44, .62, z], [s * .44, .96, z], .011, steel));
-    for (const y of [1.2, 1.34]) add(box(.018, .07, 1.86, null, s * (BW - .06), y, -1.17, seatM));
-    add(box(.012, .42, .9, null, s * (BW - SK - .008), .68, -.3, olive));
-    add(box(.34, .1, .012, null, s * .38, 1.76, .84, seatD)); // solskjerm
+    const X = s * (BW - SK - .008), dc = (DOOR[0] + DOOR[1]) / 2;
+    add(box(.014, .46, DOOR[0] - DOOR[1] - .06, null, X, .66, dc, inside), box(.05, .035, .3, null, s * (BW - SK - .03), .93, dc - .08, gloss), box(.02, .03, .09, null, s * (BW - SK - .025), 1.06, dc + .18, metal));
+    add(cylX(.028, .016, 0, gloss, 18)).position.set(s * (BW - SK - .022), .83, dc + .16);
+    add(rod([s * (BW - SK - .03), .83, dc + .16], [s * (BW - SK - .035), .76, dc + .1], .008, metal));
+    for (const x of [.46, .56, .66]) add(box(.085, .022, 1.62, null, s * x, .98, -1.12, seatM));
+    for (const z of [-.4, -.95, -1.5, -1.88]) add(box(.3, .02, .03, null, s * .57, .958, z, steel), rod([s * .44, .62, z], [s * .44, .96, z], .011, steel));
+    for (const y of [1.2, 1.34]) add(box(.018, .07, 1.62, null, s * (BW - .06), y, -1.12, seatM));
+    add(box(.34, .1, .012, null, s * .38, 1.72, .62, seatD)); // solskjerm
   });
-  add(box(.2, .055, .02, null, 0, 1.66, .85, gloss), plane(.18, .042, mat('#9aa4a8', { roughness: .08, metalness: .9 }), 0, 1.6875, .839, Math.PI)); // innvendig speil
+  add(box(.2, .055, .02, null, 0, 1.64, .62, gloss), plane(.18, .042, mat('#9aa4a8', { roughness: .08, metalness: .9 }), 0, 1.6675, .609, Math.PI)); // innvendig speil
 
-  // ---- Understell: stigerammme, stive aksler, skrufjærer, tank, eksos ----
-  sides((s) => add(box(.1, .14, 4.2, null, s * .45, .34, 0, steel)));
-  for (const z of [1.9, .9, -.2, -1.6]) add(box(.8, .08, .08, null, 0, .36, z, steel));
+  // ---- Understell: stigeramme, stive aksler, skrufjærer, tank, eksos ----
+  sides((s) => add(box(.1, .14, 4.0, null, s * .45, .34, -.05, steel)));
+  for (const z of [1.85, .9, -.3, -1.7]) add(box(.8, .08, .08, null, 0, .36, z, steel));
   for (const zc of [zf, zr]) {
     add(rod([-.66, R, zc], [.66, R, zc], .045, steel));
     add(at(new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), steel), .12, R, zc));
@@ -1463,20 +1518,19 @@ function gwagen(o) {
       for (let i = 0; i < 4; i++) { const c = coil.clone(); c.rotation.x = Math.PI / 2; c.position.set(s * .5, R + .06 + i * .045, zc + .1); add(shade(c)); }
     });
   }
-  add(box(.32, .24, .5, null, .1, .34, .3, steel)); // fordelerkasse
-  add(box(.7, .22, .5, null, .05, .36, -1.85, steel)); // tank
-  add(rod([-.36, .3, .9], [-.36, .28, -2.2], .028, steel), cylZ(.035, .1, -.36, .28, -2.24, mat('#8c9197', { roughness: .4, metalness: .7 })));
+  add(box(.32, .24, .5, null, .1, .34, .2, steel)); // fordelerkasse
+  add(box(.7, .22, .45, null, .05, .36, -1.78, steel)); // tank
+  add(rod([-.36, .3, .9], [-.36, .28, DZ + .02], .028, steel), cylZ(.035, .1, -.36, .28, DZ - .01, mat('#8c9197', { roughness: .4, metalness: .7 })));
   add(rod([-.6, .46, zf + .25], [.6, .46, zf + .25], .02, steel)); // styrestag
 
-  // ---- Hjul: 7.50 R16 terrengdekk på grønne militære stålfelger ----
+  // ---- Hjul: terrengdekk på grønne militære stålfelger ----
   const rimD = mat('#56603c', { roughness: .7, metalness: .15, side: DS });
   for (const zc of [zf, zr]) sides((s) => {
     const wg = new THREE.Group();
     const tire = lathe(tireProf, null, 44, tireMat); tire.rotation.z = Math.PI / 2; wg.add(tire);
-    wg.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.205, .205, .18, 28, 1, true).rotateZ(Math.PI / 2), rimD)));
-    wg.add(cylX(.2, .015, .045, rimM, 32), cylX(.15, .012, .052, rimM, 28));
+    wg.add(shade(new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .18, 28, 1, true).rotateZ(Math.PI / 2), rimD)));
+    wg.add(cylX(.205, .015, .045, rimM, 32), cylX(.15, .012, .052, rimM, 28));
     add(wg);
-    // Felgringen: preget ring og hull (militær stålfelg).
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.155, .01, 6, 32).rotateY(Math.PI / 2), rimM); ring.position.x = .056; wg.add(ring);
     for (let i = 0; i < 8; i++) { const a = (i * 45 + 22.5) * DEG, c = cylX(.018, .006, .056, mat('#20241a', { roughness: .8 }), 12); c.position.set(.056, Math.cos(a) * .12, Math.sin(a) * .12); wg.add(c); }
     wg.add(cylX(.07, .05, .07, rimM, 22), cylX(.04, .03, .105, steel, 16));
@@ -1484,8 +1538,8 @@ function gwagen(o) {
     wg.position.set(s * GWAGEN.track, R, zc);
     if (s < 0) wg.scale.x = -1;
   });
-  boxProjectUV(g, [camo]);
-  boxProjectUV(g, [cloth], 1 / 2.6);
+  boxProjectUV(g, [camo], 1 / 3.3);
+  boxProjectUV(g, [cloth, clothDS], 1 / 3.3);
   add(contactShadow(GWAGEN.W * .95, GWAGEN.L * .95));
   g.scale.set(w / GWAGEN.W, h / GWAGEN.H, d / GWAGEN.L);
   return g;
