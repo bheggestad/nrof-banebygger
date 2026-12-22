@@ -1689,13 +1689,40 @@ const CAR_MODELS = { amarok: (o) => amarok(o), volvo240, gwagen };
 function carModel(o) { return (CAR_MODELS[variantKey(o)] || amarok)(o); }
 
 // ---------- Oppgaver ----------
+/** Olivengrønn militærmaling, litt slitt (riper og blankt metall der den er skrapt av). */
+function wornOlive(color = '#ffffff', opts = {}) {
+  const t = cachedTex('wornolive', () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = '#5b6646'; x.fillRect(0, 0, W, H);
+    speckle(x, W, H, 600, 41, .08, .06);
+    const r = rng(19);
+    for (let i = 0; i < 26; i++) {
+      x.strokeStyle = r() < .7 ? `rgba(150,150,140,${.25 + r() * .3})` : 'rgba(30,34,24,.35)'; x.lineWidth = .6 + r();
+      const u = r() * W, v = r() * H, a = r() * Math.PI, L = 2 + r() * 8;
+      x.beginPath(); x.moveTo(u, v); x.lineTo(u + Math.cos(a) * L, v + Math.sin(a) * L); x.stroke();
+    }
+  }, true));
+  return mat(color, { map: t, roughness: .68, metalness: .2, ...opts });
+}
+/**
+ * Ammokasse av stål (som M2A1): kasse med pregede felt på langsidene, bunnkant, lokk som går utenpå med hevet midtfelt,
+ * hengsel bak, låsebøyle på kortenden og nedfelt bærehåndtak på lokket.
+ */
 function ammoCan(o) {
   const { w, d, h } = dims(o);
-  const g = new THREE.Group(), od = mat(C.olive, { roughness: .7, metalness: .25 });
-  g.add(box(w * .96, h * .82, d * .92, null, 0, 0, 0, od));
-  g.add(box(w, h * .1, d, null, 0, h * .82, 0, od));
-  g.add(box(w * .45, h * .04, d * .14, null, 0, h * .92, 0, mat('#3f4630', { roughness: .6, metalness: .3 })));
-  g.add(box(w * .05, h * .32, d * .5, null, w * .49, h * .55, 0, mat('#4a5238', { roughness: .6, metalness: .3 })));
+  const g = new THREE.Group(), od = wornOlive(), dark = wornOlive('#9aa08c');
+  g.add(box(w * .94, h * .8, d * .9, null, 0, 0, 0, od));
+  g.add(box(w * .96, .012, d * .92, null, 0, 0, 0, od));
+  for (const s of [-1, 1]) g.add(box(w * .76, h * .5, .005, null, 0, h * .14, s * (d * .45 + .0024), od));
+  g.add(box(w, h * .12, d, null, 0, h * .8, 0, od));
+  g.add(box(w * .86, h * .03, d * .8, null, 0, h * .92, 0, od));
+  const hinge = cyl(.008, .008, w * .82, null, 0, 0, 0, 10, dark); hinge.rotation.z = Math.PI / 2; hinge.position.set(0, h * .86, -d / 2 - .002); g.add(hinge);
+  // Låsebøyle: plate som ligger an mot kortenden, med akse nede og krok over lokkanten.
+  g.add(box(.008, h * .36, d * .5, null, w / 2 + .006, h * .54, 0, dark));
+  g.add(box(.018, .012, d * .5, null, w / 2 - .001, h * .9, 0, dark));
+  const pin = cyl(.006, .006, d * .56, null, 0, 0, 0, 10, dark); pin.rotation.x = Math.PI / 2; pin.position.set(w / 2 + .006, h * .54, 0); g.add(pin);
+  // Bærehåndtak (nedfelt) med to fester.
+  g.add(box(w * .4, .007, d * .13, null, 0, h * .95 + .003, 0, dark));
+  for (const s of [-1, 1]) g.add(box(.02, .012, d * .2, null, s * w * .22, h * .95 - .002, 0, dark));
   return g;
 }
 /**
@@ -1767,7 +1794,7 @@ function handGrenade(o) {
 function m72Tube(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group(), R = .034, L = .67;
-  const olive = mat('#55603f', { roughness: .72 }), dark = mat('#2c331f', { roughness: .7 }), rubber = mat('#1f2326', { roughness: .9 });
+  const olive = wornOlive('#e6ead9', { roughness: .72, metalness: .05 }), dark = mat('#2c331f', { roughness: .7 }), rubber = mat('#1f2326', { roughness: .9 });
   const tubeX = (r, len, x, m) => { const c = shade(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 28).rotateZ(Math.PI / 2), m)); c.position.set(x, R + .004, 0); return c; };
   g.add(tubeX(R, L - .07, 0, olive));
   for (const s of [-1, 1]) {
@@ -1781,21 +1808,42 @@ function m72Tube(o) {
   g.add(box(.04, .018, .036, null, -.2, 2 * R + .002, 0, dark)); // bakre sikte (nedfelt)
   g.add(box(.03, .016, .03, null, .25, 2 * R + .002, 0, dark)); // fremre sikte (nedfelt)
   for (const x of [-.29, .29]) g.add(box(.012, .012, 2 * R + .012, null, x, R * 2 - .004, 0, dark)); // reimfester
+  // Bærereim: flat stropp fra feste til feste som ligger løst i en bue ved siden av røret.
+  const strap = mat('#3b412f', { roughness: .95 });
+  const sp = Array.from({ length: 11 }, (_, i) => { const t = i / 10; return [-.29 + .58 * t, .003, -(R + .014 + .045 * Math.sin(Math.PI * t))]; });
+  for (let i = 0; i < 10; i++) g.add(beam(sp[i], sp[i + 1], .003, .026, null, strap));
+  for (const x of [-.29, .29]) g.add(beam([x, .003, -(R + .014)], [x, R * 2 - .004, -R - .004], .022, .003, null, strap));
   g.scale.set(w / L, h / (2 * R + .03), d / (2 * R + .01));
   return g;
 }
+/**
+ * Quadkopter (sammenleggbar type, utfoldet): avrundet kropp med lysere topp, armer til fire børsteløse motorer med
+ * tobladede propeller, kamera på gimbal foran (+z), lys under fremre armer og landingsbein.
+ */
 function drone(o) {
   const { w, d, h } = dims(o);
-  const g = new THREE.Group(), dark = mat('#3a4047', { roughness: .5 }), light = mat('#c9d2d6', { roughness: .4 });
-  g.add(box(w * .32, h * .4, d * .42, null, 0, h * .3, 0, dark));
+  const g = new THREE.Group();
+  const shell = mat('#3a4047', { roughness: .45, metalness: .1 }), top = mat('#5d666f', { roughness: .4 }), black = mat('#151719', { roughness: .35 });
+  const metal = mat('#a3abb1', { roughness: .3, metalness: .7 }), propM = mat('#23272c', { roughness: .5 });
+  const bw = w * .3, bd = d * .58, bh = h * .38, by = h * .3;
+  const body = shade(new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 16), shell)); body.scale.set(bw, bh, bd); body.position.y = by + bh / 2; g.add(body);
+  const lid = shade(new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), top)); lid.scale.set(bw * .84, bh * .82, bd * .88); lid.position.y = by + bh / 2 + .003; g.add(lid);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const mx = sx * w * .36, mz = sz * d * .36;
-    g.add(beam([sx * w * .1, h * .5, sz * d * .12], [mx, h * .55, mz], .022, .015, null, dark));
-    g.add(cyl(.02, .02, h * .2, null, mx, h * .5, mz, 12, dark));
-    const prop = box(w * .26, .004, .02, null, 0, 0, 0, light); prop.position.set(mx, h * .72, mz); prop.rotation.y = (sx * sz) * .6; g.add(prop);
-    g.add(box(.012, h * .3, .012, null, sx * w * .1, 0, sz * d * .15, dark));
+    const mx = sx * (w / 2 - .075), mz = sz * (d / 2 - .07), my = by + bh * .55;
+    g.add(beam([sx * bw * .3, my, sz * bd * .22], [mx, my, mz], .016, .012, null, shell));
+    g.add(cyl(.016, .018, .022, null, mx, my - .012, mz, 18, shell));
+    g.add(cyl(.0145, .0145, .01, null, mx, my + .01, mz, 18, metal));
+    g.add(cyl(.0045, .0045, .008, null, mx, my + .02, mz, 8, metal));
+    const pg = new THREE.Group(); pg.position.set(mx, my + .026, mz); pg.rotation.y = sx * sz * .7 + .3;
+    for (const s of [-1, 1]) { const b = box(.07, .0025, .015, null, s * .039, 0, 0, propM); b.rotation.x = s * .14; pg.add(b); }
+    g.add(pg);
+    g.add(beam([mx * .92, my - .012, mz * .92], [mx * .97, 0, mz * .97], .007, .007, null, shell));
+    if (sz > 0) { const led = shade(new THREE.Mesh(new THREE.SphereGeometry(.005, 8, 6), mat(sx > 0 ? '#3ddc6a' : '#ff4136', { emissive: sx > 0 ? '#1f9a3e' : '#c01818' }))); led.position.set(mx, my - .025, mz); g.add(led); }
   }
-  g.add(box(.05, .04, .05, '#1c1f22', 0, h * .16, d * .16));
+  const cz = bd / 2 - .006, cy = by + bh * .2;
+  g.add(box(.032, .02, .022, null, 0, cy, cz, black));
+  const cam = shade(new THREE.Mesh(new THREE.SphereGeometry(.018, 18, 12), black)); cam.position.set(0, cy - .006, cz + .017); g.add(cam);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(.009, 18), mat('#0b1a2a', { roughness: .08, metalness: .6 })); lens.position.set(0, cy - .006, cz + .0352); g.add(lens);
   return g;
 }
 function magazine(o, rifle) {
@@ -1825,12 +1873,17 @@ const gunMats = () => ({
   rubber: mat('#141516', { roughness: .95 }),
   hole: mat('#070808', { roughness: 1 }),
 });
-/** Profil (mm) ekstrudert med avfaset kant. holes: hull i profilen (f.eks. avtrekkerbøylen). */
-function gx(pts, dz, m, bev = 1.2, zc = 0, holes = []) {
+/**
+ * Profil (mm) ekstrudert med avfaset kant. holes: hull i profilen (f.eks. avtrekkerbøylen).
+ * round: avrundet tverrsnitt (kolber, grep, forskjefter) – kanten rundes innover, så omrisset blir som profilen.
+ */
+function gx(pts, dz, m, bev = 1.2, zc = 0, holes = [], round = false) {
   const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   for (const hp of holes) sh.holes.push(new THREE.Path(hp.map(([x, y]) => new THREE.Vector2(x, y))));
   const core = Math.max(.2, dz - 2 * bev);
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: core, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev * .8, bevelSegments: 2, curveSegments: 6 });
+  const geo = new THREE.ExtrudeGeometry(sh, round
+    ? { depth: core, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 5, curveSegments: 8 }
+    : { depth: core, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev * .8, bevelSegments: 2, curveSegments: 6 });
   geo.translate(0, 0, zc - core / 2);
   return shade(new THREE.Mesh(geo, m));
 }
@@ -1861,7 +1914,7 @@ function layGun(gun, o) {
 function arRifle(o) {
   const M = gunMats(), g = new THREE.Group(), Y = 10; // løpets akse
   // Kolbe (polymer) med gummi-kolbeplate
-  g.add(gx([[0, 26], [12, 28], [180, 20], [188, 14], [188, -12], [150, -22], [62, -70], [20, -110], [0, -112]], 38, M.poly, 2));
+  g.add(gx([[0, 26], [12, 28], [180, 20], [188, 14], [188, -12], [150, -22], [62, -70], [20, -110], [0, -112]], 38, M.poly, 8, 0, [], true));
   g.add(gb(-6, 2, -114, 28, 40, M.rubber));
   g.add(gb(70, 120, -38, -30, 39, M.hole)); // utsparing i kolben
   g.add(gxc(15, 60, 222, Y, M.alu), gxc(17.5, 213, 222, Y, M.alu, 0, 10)); // bufferrør og låsemutter
@@ -1872,7 +1925,7 @@ function arRifle(o) {
   g.add(gzc(4.2, 333, -11, 11, 13.6, M.alu)); // magasinutløser
   g.add(gb(316, 326, -13, 1, 3, M.alu, -12.4)); // bolt catch
   // Pistolgrep, avtrekkerbøyle og avtrekker
-  g.add(gx([[252, -17], [296, -17], [292, -34], [285, -60], [275, -95], [266, -120], [246, -124], [236, -118], [244, -80], [250, -40], [246, -22]], 28, M.poly, 2));
+  g.add(gx([[252, -17], [296, -17], [292, -34], [285, -60], [275, -95], [266, -120], [246, -124], [236, -118], [244, -80], [250, -40], [246, -22]], 28, M.poly, 6, 0, [], true));
   g.add(gb(286, 330, -47, -43, 10, M.alu));
   g.add(gx([[304, -17], [310, -17], [312, -28], [309, -38], [305, -40], [306, -30]], 5, M.steel, .5));
   // Tom magasinbrønn: vegger og utvidet kant, åpen nedover
@@ -1915,7 +1968,7 @@ function pistolModel(o) {
   // Ramme: skinne under løpet, ramme bak, grep (vinklet), avtrekkerbøyle
   g.add(gx([[66, 4], [184, 4], [184, -4], [178, -10], [118, -11], [110, -6], [66, -6]], 26, frame, 1));
   for (const x of [140, 156, 170]) g.add(gb(x, x + 6, -11.6, -10, 18, M.hole));
-  g.add(gx([[-10, 3], [66, 3], [66, -6], [60, -8], [58, -20], [50, -44], [42, -70], [36, -92], [-20, -94], [-24, -88], [-12, -40], [-8, -26], [-16, -10], [-18, -4]], 30, frame, 1.5));
+  g.add(gx([[-10, 3], [66, 3], [66, -6], [60, -8], [58, -20], [50, -44], [42, -70], [36, -92], [-20, -94], [-24, -88], [-12, -40], [-8, -26], [-16, -10], [-18, -4]], 30, frame, 5, 0, [], true));
   g.add(gx([[-4, -32], [46, -36], [40, -62], [34, -84], [-14, -86], [-10, -54]], 30.8, mat('#1c1e20', { roughness: 1 }), .3)); // grepsflater
   g.add(gb(-16, 32, -95.2, -92.5, 20, M.hole)); // tom magasinbrønn i bunnen av grepet
   g.add(gx([[60, -8], [112, -6], [114, -10], [110, -30], [98, -38], [66, -40], [58, -30], [58, -20]], 14, frame, 1, 0,
@@ -1930,7 +1983,27 @@ function pistolModel(o) {
 
 
 // ---------- Ukjent våpen (våpenhåndtering) ----------
-const walnut = () => mat('#6b3f22', { roughness: .58 });
+/** Valnøtt med årer langs stokken. UV er i mm fra profilen: én flis = 420 × 105 mm. */
+function walnut() {
+  const t = cachedTex('walnut', () => {
+    const tx = canvasTex(512, 128, (x, W, H) => {
+      x.fillStyle = '#6e4124'; x.fillRect(0, 0, W, H);
+      const r = rng(23);
+      for (let i = 0; i < 70; i++) {
+        const y0 = r() * H, amp = 1.5 + r() * 6, fr = .004 + r() * .018, ph = r() * 6;
+        x.strokeStyle = r() < .65 ? `rgba(38,18,6,${.14 + r() * .3})` : `rgba(255,214,170,${.05 + r() * .09})`;
+        x.lineWidth = .5 + r() * 1.8;
+        x.beginPath();
+        for (let u = 0; u <= W; u += 8) { const v = y0 + Math.sin(u * fr + ph) * amp; if (u) x.lineTo(u, v); else x.moveTo(u, v); }
+        x.stroke();
+      }
+      speckle(x, W, H, 300, 29, .08, .04);
+    }, true);
+    tx.repeat.set(1 / 420, 1 / 105);
+    return tx;
+  });
+  return mat('#ffffff', { map: t, roughness: .5 });
+}
 const blued = () => mat('#23262a', { roughness: .38, metalness: .7 });
 /** Tynn kant langs en lukket 2D-kontur (mm) i høyden z – f.eks. stålforingen rundt remhullet. */
 function rim(g, pts, z, m, t = 2) {
@@ -1947,7 +2020,7 @@ function mauser98(o) {
   g.add(beam([396, 8, 12], [402, -18, 48], 9, 9, null, st)); // bøyd boltgrep (høyre side)
   g.add(at3(new THREE.Mesh(new THREE.SphereGeometry(11, 14, 10), st), 404, -22, 54));
   g.add(gxc(11, 560, 700, 0, st), gxc(9.5, 700, 900, 0, st), gxc(8.5, 900, 1110, 0, st), gxc(4, 1109.4, 1110.6, 0, M.hole, 0, 10));
-  g.add(gx(P.handguard, 34, wood, 2));
+  g.add(gx(P.handguard, 34, wood, 7, 0, [], true));
   g.add(gb(760, 776, -25, 15, 48, st), gb(985, 1030, -17, 12, 40, st), gb(1000, 1060, -24, -15, 14, st)); // bånd, nesehette, bajonettfeste
   g.add(gxc(3.2, 1030, 1066, -9, M.light, 0, 10)); // pussestokk
   g.add(gb(1076, 1102, 8, 16, 20, st), gb(1078, 1100, 30, 33, 18, st), gb(1087, 1091, 16, 27, 3, st)); // korn med hette
@@ -1960,8 +2033,8 @@ function mauser98(o) {
 /** Benelli M4-type hagle: pistolgrepskolbe, aluminiums låskasse med skinne og ghost ring, rørmagasin, korn med rød prikk. */
 function benelliM4(o) {
   const M = gunMats(), P = GUN_PROFILES.shotgun, g = new THREE.Group();
-  g.add(gx(P.stock, 40, M.poly, 2), gb(-14, -.5, -112, 22, 42, M.rubber));
-  g.add(gx(P.grip, 30, M.poly, 2), gx(P.receiver, 34, M.alu, 1.5));
+  g.add(gx(P.stock, 40, M.poly, 8, 0, [], true), gb(-14, -.5, -112, 22, 42, M.rubber));
+  g.add(gx(P.grip, 30, M.poly, 6, 0, [], true), gx(P.receiver, 34, M.alu, 1.5));
   g.add(gb(400, 470, 6, 22, 1, M.hole, 17.3), gb(410, 460, 10, 18, 1, M.light, 17.9), gzc(5, 440, 14, 17, 34, M.steel)); // utkastport, sluttstykke, ladehåndtak
   picatinny(g, 312, 520, 30, M.alu);
   g.add(gb(330, 362, 38, 44, 24, M.alu));
@@ -1970,7 +2043,7 @@ function benelliM4(o) {
   g.add(gx(P.guard, 14, M.poly, 1, 0, [P.guardHole]), gx([[388, -12], [394, -12], [396, -24], [390, -32], [386, -24]], 5, M.steel, .5));
   g.add(gxc(10.5, 520, 1010, 18, M.steel), gxc(9, 1009.4, 1010.6, 18, M.hole, 0, 14));
   g.add(gxc(13, 520, 930, -14, M.steel), gxc(14.5, 930, 962, -14, M.steel), gb(932, 952, -28, 30, 28, M.steel));
-  g.add(gx(P.forend, 46, M.poly, 2));
+  g.add(gx(P.forend, 46, M.poly, 9, 0, [], true));
   for (let x = 560; x < 780; x += 40) for (const s of [-1, 1]) g.add(gb(x, x + 24, -4, 4, .6, M.hole, s * 23.4));
   g.add(gb(980, 1004, 29, 34, 16, M.alu), gb(988, 994, 34, 46, 3, M.steel), gb(988, 994, 46, 48, 3.2, mat('#d0282c', { roughness: .4 })));
   for (const s of [-1, 1]) g.add(gb(980, 1004, 34, 52, 2.5, M.alu, s * 7));
@@ -1979,7 +2052,7 @@ function benelliM4(o) {
 /** AG-3 (G3): fast kolbe, trommelsikte, ladehåndtaksrør, smalt håndvern med lufthull, flammedemper og 20-skudds magasin. */
 function ag3(o) {
   const M = gunMats(), P = GUN_PROFILES.autoRifle, g = new THREE.Group(), grn = mat('#2d3329', { roughness: .8 });
-  g.add(gx(P.stock, 44, grn, 2.5), gb(-12, -.5, -128, 22, 44, M.rubber));
+  g.add(gx(P.stock, 44, grn, 9, 0, [], true), gb(-12, -.5, -128, 22, 44, M.rubber));
   g.add(gx(P.receiver, 40, M.steel, 1.5));
   g.add(gb(272, 300, 22, 30, 30, M.steel), gzc(14, 286, 40, -16, 16, M.steel)); // trommelsikte
   g.add(gxc(12, 570, 860, 30, M.steel), gxc(13, 860, 872, 30, M.steel), gzc(4, 700, 34, -40, -12, M.steel)); // ladehåndtaksrør og håndtak (venstre)
@@ -1987,9 +2060,9 @@ function ag3(o) {
   for (const s of [-1, 1]) g.add(gb(874, 900, 46, 56, 3, M.steel, s * 11));
   g.add(gxc(9, 570, 940, 8, M.steel), gxc(12, 940, 1025, 8, M.steel), gxc(5, 1024.4, 1025.6, 8, M.hole, 0, 12));
   for (const z of [-5, 0, 5]) g.add(gb(950, 1015, 19.4, 20.2, 2.2, M.hole, z));
-  g.add(gx(P.handguard, 52, grn, 2));
+  g.add(gx(P.handguard, 52, grn, 10, 0, [], true));
   for (let x = 600; x < 780; x += 34) for (const s of [-1, 1]) g.add(gb(x, x + 18, 2, 14, .6, M.hole, s * 26.4));
-  g.add(gx(P.lower, 34, grn, 2), gx(P.guard, 14, grn, 1, 0, [P.guardHole]), gx([[432, -26], [438, -26], [440, -36], [434, -42], [430, -34]], 5, M.steel, .5));
+  g.add(gx(P.lower, 34, grn, 6, 0, [], true), gx(P.guard, 14, grn, 1, 0, [P.guardHole]), gx([[432, -26], [438, -26], [440, -36], [434, -42], [430, -34]], 5, M.steel, .5));
   g.add(gb(452, 462, -36, -28, 20, M.steel), gb(460, 532, -30, -12, 38, M.steel)); // magasinutløser og brønn
   g.add(gx(P.mag, 28, M.steel, 1.5), gb(474, 540, -202, -192, 32, M.steel));
   for (const y of [-70, -120, -165]) g.add(gb(474, 532, y, y + 3, 29.2, M.light));
