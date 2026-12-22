@@ -463,6 +463,41 @@ body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50
 button.icon .ico { margin-right: 0; }
 h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-align: -.12em; color: #6b5a2a; }
 #docTitle .ico { color: #ffd27a; }
+
+/* «🔒 Skjult til 22.12.2026»: stager i et stevne som ikke er over */
+.hidden-tag { display: inline-flex; align-items: center; gap: 0; font-size: 11.5px; font-weight: 600; line-height: 1.5; padding: 0 7px; border-radius: 10px; background: #fff3d6; color: #6e4a00; border: 1px solid #ecd08f; white-space: nowrap; vertical-align: .08em; }
+.hidden-tag .ico, h3 .hidden-tag .ico, .lib-card h3 .hidden-tag .ico { width: 1em; height: 1em; margin-right: .3em; vertical-align: 0; color: inherit; }
+.topbar .hidden-tag { background: #ffffff1c; color: #ffd27a; border-color: #ffd27a70; font-size: 11px; }
+
+/* ---------- Omvisning (js/ui/tour.js) ---------- */
+.tour { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.tour-block { position: absolute; inset: 0; pointer-events: auto; background: transparent; transition: background .2s; }
+.tour-block.dim { background: rgba(12, 26, 18, .55); }
+.tour-spot { position: fixed; border-radius: 9px; box-shadow: 0 0 0 200vmax rgba(12, 26, 18, .55); outline: 3px solid #e0b25a; outline-offset: 0; transition: left .25s, top .25s, width .25s, height .25s; animation: tour-pulse 1.6s ease-in-out infinite; }
+.tour-card { position: fixed; width: min(380px, calc(100vw - 20px)); max-height: calc(100vh - 20px); overflow: auto; pointer-events: auto; background: #fff; color: var(--ink); border-radius: 12px; border-top: 5px solid var(--brand2); box-shadow: 0 14px 40px #0006; padding: 12px 16px 12px; font-size: 14px; line-height: 1.45; }
+.tour-card h3 { margin: 2px 0 6px; font-size: 17px; color: var(--brand); }
+.tour-card h3 .ico { color: var(--brand2); }
+.tour-text p { margin: 0 0 8px; white-space: normal; }
+.tour-text kbd { font: 600 11.5px/1.3 ui-monospace, Consolas, monospace; padding: 0 5px; border: 1px solid #c8d2ca; border-bottom-width: 2px; border-radius: 4px; background: #f6f8f6; }
+.tour-text .ico { color: var(--brand2); }
+.tour-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.tour-chapter { font-weight: 600; color: var(--brand2); }
+.tour-actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.tour-actions .tour-gap { flex: 1; }
+.tour-actions button.primary { min-width: 92px; }
+.tour-arrow { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; color: #e0b25a; filter: drop-shadow(0 2px 3px #0008); animation: tour-bob .7s ease-in-out infinite alternate; }
+.tour-arrow svg { width: 100%; height: 100%; fill: currentColor; stroke: #7a5a12; stroke-width: 1; stroke-linejoin: round; }
+@keyframes tour-bob { from { translate: 0 0; } to { translate: calc(var(--dx, 0) * 6px) calc(var(--dy, 0) * 6px); } }
+@keyframes tour-pulse { 0%, 100% { outline-color: #e0b25a; } 50% { outline-color: #ffe2a3; } }
+@media (prefers-reduced-motion: reduce) { .tour-arrow, .tour-spot { animation: none; } .tour-spot { transition: none; } }
+
+/* Omvisningen i Hjelp */
+.tour-pick { margin: 0 0 14px; padding: 12px 14px; background: #f1f7f2; border: 1px solid #cfe0d3; border-radius: 10px; }
+.tour-pick h3 { margin: 0 0 4px; }
+.tour-pick p { margin: 0 0 10px; }
+.tour-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.tour-btns button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; }
+.tour-btns button small { font-weight: 400; font-size: 12px; opacity: .85; }
 .mob-bar { display: none; }
 
 /* Tomme sider: hva som hører hjemme her, og en tydelig knapp */
@@ -501,6 +536,8 @@ h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-alig
   .topbar .menus > button:has(.ico), .topbar .menu > button:has(.ico), .toolbar button:has(.ico), .v3d-bar button:has(.ico) { font-size: 0; padding-left: 9px; padding-right: 9px; }
   .topbar .menus > button .ico, .topbar .menu > button .ico, .toolbar button .ico, .v3d-bar button .ico { width: 19px; height: 19px; margin: 0; vertical-align: middle; }
   .topbar .lbl, .toolbar .lbl { display: none; }
+  /* Menyene i toppfeltet åpnes i full bredde rett under knappen, så de ikke havner utenfor skjermen. */
+  .topbar .menu-list { position: fixed; left: 8px; right: 8px; top: auto; min-width: 0; margin-top: 4px; }
   .toolbar { gap: 4px; padding: 4px 5px; }
   .toolbar button { min-height: 34px; }
   .v3d-bar .ghost-pct input { width: 60px; }

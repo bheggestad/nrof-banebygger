@@ -3,13 +3,13 @@
 // Det finnes bare én type mal: banemal (voller, trekasser og andre faste ting på en bane),
 // knyttet til skyteanlegg og bane/banenummer. En banemal kan også ha med målene og operasjonsområdet (AO) – aldri NS –
 // og når den tas i bruk velger man med eller uten skiver (AO følger det samme valget).
-import { h, modal, toast, confirmBox, dateFmt } from './dom.js';
+import { h, modal, toast, confirmBox, dateFmt, hiddenTag } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, clone, autoLabel } from '../core/stage.js';
 import { CATALOG } from '../core/catalog.js';
 import { uid } from '../core/geometry.js';
 import { ulven11B, BUILTIN_FACILITIES } from '../core/facilities.js';
-import { isMember, isReleased, releaseDate, dmy } from '../core/matchaccess.js';
+import { isMember } from '../core/matchaccess.js';
 import { thumbSvg } from '../core/thumb.js';
 
 const MODE = { rifle: 'Rifle', pistol: 'Pistol', combined: 'Kombinert' };
@@ -178,14 +178,13 @@ export async function openLibrary(ctx, startTab = 'club') {
       if (can(user, 'deleteForever', r)) btn('Slett permanent', async () => { if (await confirmBox(`Slette «${r.title}» for godt, med all historikk? Dette kan ikke angres.`, 'Slett for godt')) await act(() => api.deleteStage(r.id)); }, '.danger');
     }
     const facts = [s.stageNo ? 'Nr. ' + s.stageNo : '', MODE[s.mode], s.facility, s.range ? 'Bane ' + s.range : '', s.minTotal != null ? `Min. ${s.minTotal} skudd` : '', s.targets ? s.targets + ' mål' : ''].filter(Boolean);
-    const mt = r.match_id ? matches.get(r.match_id) : null, secret = r.match_id && !(mt && isReleased(mt));
-    const rel = releaseDate(mt?.match_date);
+    const mt = r.match_id ? matches.get(r.match_id) : null;
     const svg = thumbSvg(s.thumb);
     const thumb = h('div.lib-thumb' + (svg ? '' : '.empty'), svg ? { html: svg, title: 'Klikk for å åpne' } : { text: 'Skisse vises etter neste lagring' });
     if (svg && !r.archived) thumb.addEventListener('click', () => go(r));
     return h('article.lib-card.with-thumb', {}, thumb,
-      h('div', {}, h('h3', { text: (secret ? '🔒 ' : '') + (r.title || 'Uten navn') }),
-        r.match_id ? h('p.match-tag', { text: `Stevne: ${mt?.name || '–'}` + (secret ? ` · skjult for klubben${rel ? ' til ' + dmy(rel) : ''}` : '') }) : null,
+      h('div', {}, h('h3', {}, r.title || 'Uten navn', r.match_id ? [' ', hiddenTag(mt)] : null),
+        r.match_id ? h('p.match-tag', { text: `Stevne: ${mt?.name || '–'}` }) : null,
         tab === 'archive' && isPrivate(r) ? h('p.match-tag', { text: 'Privat' }) : null,
         h('p.facts', { text: facts.join(' · ') }), s.description ? h('p.desc', { text: s.description }) : null,
         (r.tags || []).length ? h('div.chips', {}, ...r.tags.map((t) => h('span.chip', { text: t }))) : null,

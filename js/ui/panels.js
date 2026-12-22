@@ -16,6 +16,8 @@ const WEAPONS = [['rifle', 'Rifle'], ['pistol', 'Pistol'], ['both', 'Rifle og pi
 // Lange sammensatte ord i paletten deles der det er naturlig (ikke «Venstrebegr-ensning»).
 const SHY = { Startposisjon: 'Start­posisjon', Venstrebegrensning: 'Venstre­begrensning', Høyrebegrensning: 'Høyre­begrensning', Skytebukk: 'Skyte­bukk', Skytelinje: 'Skyte­linje', Sperrebånd: 'Sperre­bånd', Sperrelinje: 'Sperre­linje', Alpingjerdevegg: 'Alpin­gjerde­vegg', Øvingsgranatkast: 'Øvings­granat­kast', Øvingsgranat: 'Øvings­granat', Trafikkjegle: 'Trafikk­kjegle', Trekasse: 'Tre­kasse', Mikke: 'Mikke' };
 const shy = (name) => name.replace(/[A-Za-zÆØÅæøå]{11,}/g, (w) => SHY[w] || w);
+/** Ikoner som snus i skissen (f.eks. startposisjonens pil) vises i paletten og listene slik de står når de legges inn (pila peker oppover). */
+const upright = (c, svg) => (c?.iconRotates && c.defaultRot ? `<g transform="rotate(${c.defaultRot})">${svg}</g>` : svg);
 
 export function buildPalette(host, editor, opts = {}) {
   const search = h('input.search', { type: 'search', placeholder: 'Søk objekt …', 'aria-label': 'Søk i objekter' });
@@ -31,7 +33,7 @@ export function buildPalette(host, editor, opts = {}) {
       const grid = h('div.pal-grid');
       for (const [type, c] of types) {
         const how = c.kind === 'line' ? 'Klikk, og klikk punkter i skissen. Dobbeltklikk eller Enter avslutter.' : opts.place ? 'Klikk: legges midt i skissen. Eller dra det inn.' : 'Klikk og plasser i skissen, eller dra inn.';
-        const b = h('button.pal', { type: 'button', title: `${c.name}\n${how}${c.tip ? '\n' + c.tip : ''}`, html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${c.icon}</svg><span>${esc(shy(c.name))}</span>` });
+        const b = h('button.pal', { type: 'button', 'data-type': type, title: `${c.name}\n${how}${c.tip ? '\n' + c.tip : ''}`, html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${upright(c, c.icon)}</svg><span>${esc(shy(c.name))}</span>` });
         b.addEventListener('click', (e) => {
           if (b.dataset.dragged) { delete b.dataset.dragged; e.preventDefault(); return; } // var en dragning, ikke et klikk
           if (c.kind === 'line') editor.startDraw(type);
@@ -148,7 +150,7 @@ export function renderProps(host, store, editor) {
   const defKey = DEF_FOR_TYPE[o.type];
   // Trekasse og voll: navn, forklaring og «lukket figur» brukes nesten aldri og er skjult.
   const terrain = o.type === 'berm' || !!c.supports;
-  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${iconOf(o)}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: o.gen === 'site' ? 'Fra banetypen (Stage-fanen)' : 'Fra banemal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
+  host.append(h('div.props-head', {}, h('div.pal-mini', { html: `<svg viewBox="-50 -50 100 100">${upright(c, iconOf(o))}</svg>` }), h('div', {}, h('strong', { text: c.name }), o.layer === 'facility' ? h('div.badge', { text: o.gen === 'site' ? 'Fra banetypen (Stage-fanen)' : 'Fra banemal' }) : null), defKey ? h('button.link', { type: 'button', text: 'ⓘ Definisjon', onclick: () => showDefinition(defKey) }) : null));
   if (o.locked) host.append(h('p.notice', { text: o.gen === 'site' ? 'Vollen lages fra banetypen. Endre størrelse og type under Stage-fanen → Bane.' : 'Objektet er låst. Lås opp for å endre plassering eller form.' }));
   if (c.tip) host.append(h('p.tip', { text: c.tip }));
   if (!terrain) {
@@ -327,7 +329,7 @@ function objectList(store, editor) {
         const name = o.label || c.name;
         const extra = [o.label && o.label !== c.name && !o.label.startsWith(c.name) ? c.name : '', o.layer === 'facility' ? 'banemal' : ''].filter(Boolean).join(' · ');
         const row = h('button.obj-row', { type: 'button', title: 'Velg og vis ' + name, onclick: () => { store.select([o.id]); editor.reveal?.(o.id); } },
-          h('span.ic', { html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${iconOf(o)}</svg>` }), h('span.nm', { text: (o.locked ? '🔒 ' : '') + name }), extra ? h('small', { text: extra }) : null);
+          h('span.ic', { html: `<svg viewBox="-50 -50 100 100" aria-hidden="true">${upright(CATALOG[o.type], iconOf(o))}</svg>` }), h('span.nm', { text: (o.locked ? '🔒 ' : '') + name }), extra ? h('small', { text: extra }) : null);
         body.append(row);
       }
     }

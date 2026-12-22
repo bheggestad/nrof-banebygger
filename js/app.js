@@ -10,7 +10,7 @@ import { Plan2D } from './view/plan2d.js';
 import { api } from './data/api.js';
 import { can } from './data/perms.js';
 import { CONFIG } from './config.js';
-import { $, $$, h, esc, toast, modal, confirmBox, choiceBox, download, pickFile } from './ui/dom.js';
+import { $, $$, h, esc, toast, modal, confirmBox, choiceBox, download, pickFile, hiddenTag } from './ui/dom.js';
 import { mergeStage } from './core/stagemerge.js';
 import { buildPalette, renderProps, renderStagePanel, renderChecks, renderTargets, layoutThumb } from './ui/panels.js';
 import { openPrint } from './ui/print.js';
@@ -19,6 +19,7 @@ import { LAYOUTS, applySite } from './core/site.js';
 import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
 import { iconize, setText } from './ui/icons.js';
+import { startTour, CHAPTERS, tourSeenKey } from './ui/tour.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
 let editor, plan, view3d = null, view3dLoading = null;
@@ -83,7 +84,11 @@ function route() {
 function showApp() {
   $('#gate').hidden = true;
   $('#app').hidden = false;
-  if (!started) { started = true; startEditor(); }
+  if (!started) {
+    started = true; startEditor();
+    // En lenke/QR-kode til en stage åpnes først – da venter omvisningen til neste gang.
+    if (!localStorage.getItem(VIS_KEY) && !/[#&]vis=/.test(location.hash)) firstTour();
+  }
   outbox.start(api); // resultater fra skåring uten nett sendes så snart det er kontakt
   updateUserUi();
   openDeepLink(); // QR-kode/lenke til en stage
@@ -169,7 +174,7 @@ function matchBox() {
   const box = h('fieldset.box.match-link', {}, h('legend', { text: 'Stevne' }));
   if (d?.match_id) {
     const m = matchOf(d.match_id), rel = releaseDate(m?.match_date);
-    box.append(h('p', {}, h('strong', { text: '🔒 ' + (m?.name || 'Stevne') }), m?.match_date ? ' · ' + dmy(m.match_date) : ''));
+    box.append(h('p', {}, h('strong', { text: m?.name || 'Stevne' }), m?.match_date ? ' · ' + dmy(m.match_date) : '', ' ', hiddenTag(m)));
     box.append(h('p.small', { text: m && isReleased(m) ? 'Stevnet er over – stagen er delt med klubben.' : `Skjult for resten av klubben${rel ? ' til ' + dmy(rel) : ' til dagen etter stevnet'}. Bare arrangørene av stevnet ser den.` }));
     if (!m || isMember(m, api.user.id)) box.append(h('button.link', { type: 'button', text: 'Ta stagen ut av stevnet', onclick: async () => {
       if (await confirmBox('Ta stagen ut av stevnet? Den blir synlig for hele klubben når du lagrer.', 'Ta ut')) setDocMatch(null);
@@ -197,7 +202,8 @@ function setRightTab(t) {
 function updateTitle() {
   const s = store.stage, d = store.doc;
   const name = s.meta.title || 'Ny stage';
-  setText($('#docTitle'), (d?.match_id ? '🔒 ' : d?.visibility === 'private' ? 'Privat: ' : '') + name);
+  const dt = setText($('#docTitle'), (!d?.match_id && d?.visibility === 'private' ? 'Privat: ' : '') + name);
+  if (d?.match_id) { const tag = hiddenTag(matchOf(d.match_id)); if (tag) dt.append(' ', tag); }
   const auto = store.dirty && canAutosave() && !autoPaused;
   $('#docState').textContent = !store.dirty ? (d?.id ? 'lagret' : '') : autoError ? '● ikke lagret' : saving ? 'lagrer …' : auto ? '● lagres straks' : '● ikke lagret';
   $('#docState').className = store.dirty ? 'dirty' : 'clean';
@@ -887,8 +893,41 @@ async function loadDemo(ask = true) {
   requestAnimationFrame(() => plan.fit());
 }
 
+// ---------- Omvisning (js/ui/tour.js) ----------
+const tourCtx = {
+  openMenu: (id) => { closeMenus(); if (id === 'lagreMenu') updateTitle(); $('#' + id)?.classList.add('open'); },
+  closeMenus: () => closeMenus(),
+  setRightTab: (t) => setRightTab(t),
+  showPage: (p) => showPage(p),
+  page: () => ($('#page-match').hidden ? 'editor' : 'match'),
+  canRunMatches: () => can(api.user, 'run_matches'),
+  onEnd: (done) => { if (!done) toast('Du finner omvisningen igjen under «? Hjelp».'); },
+};
+const runTour = (part = 'all') => startTour(tourCtx, part);
+/** Første innlogging på denne enheten: omvisningen åpnes av seg selv når appen er klar (ikke i testene). */
+function firstTour() {
+  const q = new URLSearchParams(location.search);
+  if (q.has('test') && !q.has('tour')) return;
+  const key = tourSeenKey(api.user?.id);
+  if (localStorage.getItem(key)) return;
+  let tries = 0;
+  const tick = () => {
+    if ($('#app').hidden) return;
+    // Venter til dialoger (f.eks. nytt passord) er lukket og byggeren vises.
+    if (document.querySelector('dialog[open]') || $('#page-editor').hidden) { if (++tries < 40) setTimeout(tick, 1500); return; }
+    localStorage.setItem(key, new Date().toISOString());
+    runTour('all');
+  };
+  setTimeout(tick, 900);
+}
+
 function showHelp() {
-  const m = modal('Kom i gang', h('div.pad.help', {}, h('div', { html: `
+  const m = modal('Kom i gang', h('div.pad.help', {},
+    h('div.tour-pick', {}, h('h3', { text: 'Omvisning' }),
+      h('p.muted', { text: 'Piler og korte forklaringer viser deg rundt i appen. Ta hele omvisningen, eller bare den delen du lurer på.' }),
+      h('div.tour-btns', {}, ...CHAPTERS.map(([k, title, about]) => h('button' + (k === 'all' ? '.primary' : ''), { type: 'button', 'data-tour': k, onclick: () => { m.close(); runTour(k); } },
+        h('strong', { text: (k === 'all' ? '▶ ' : '') + title }), h('small', { text: about }))))),
+    h('div', { html: `
     <h3>Kom i gang – fem steg</h3>
     <ol class="steps">
       <li><strong>Hent banemal:</strong> <em>📂 Hent ▾ → ＋ Ny stage</em> og velg banemalen. Banen kommer med berm, trekasse og venstre-/høyrebegrensning ferdig på plass. (Ingen mal ennå? Velg en banetype i stedet.)</li>

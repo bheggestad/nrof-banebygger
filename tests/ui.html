@@ -52,6 +52,9 @@ try {
   ok(!$('[data-act="rotL"]') && !$('[data-act="rotR"]') && !$('[data-act="del"]') && $('[data-act="undo"]').textContent.includes('Angre') && $('[data-act="measure"]').textContent.includes('Målebånd') && /Snapping: (på|av)/.test($('[data-act="snap"]').textContent), 'verktøylinja har tekst, og ⟲ ⟳ 🗑 er fjernet');
   ok($('[data-3d="labels"]').textContent.includes('Navn') && $('[data-3d="shot"]').textContent.includes('Bilde'), '3D-knappene 🏷 og 📷 har tekst');
   ok($$('.pal span').some((s) => s.textContent === 'Venstre­begrensning'), 'palettnavn deles riktig («Venstre-begrensning»)');
+  { const g = $('.pal[data-type="start"] svg > g'), p = g?.querySelector('path'), bb = p?.getBoundingClientRect(), tip = p && [...p.getAttribute('d').matchAll(/-?\d+(\.\d+)?/g)].map((m) => Number(m[0]));
+    // Pila i ikonet peker nedover (spissen i y = 22); snudd 180° peker den oppover, slik den står når den legges inn.
+    ok(g?.getAttribute('transform') === 'rotate(180)' && tip?.[1] === 22 && $$('.pal[data-type]').length === $$('.pal').length, 'paletten: pila for startposisjon peker oppover, og alle knappene har data-type', g?.outerHTML.slice(0, 60)); }
 
   // Klikk i paletten: objektet legges midt i skissen, ferdig valgt (2B)
   const svg = $('.plan2d'), r = svg.getBoundingClientRect();
@@ -641,7 +644,7 @@ try {
     click(palV()); await sleep(80);
     ok(st0.stage.items.filter((o) => o.type === 'left').length === 1 && st0.stage.items.find((o) => o.type === 'left').x === x0 && $('#toast').textContent.includes('fast i banemalen'), 'fast venstrebegrensning flyttes ikke fra paletten (må låses opp)', $('#toast').textContent);
     st0.clearSelection(); click($('#sideTabs [data-tab="stage"]')); }
-  ok(await wait(() => !$('#page-editor').hidden && $('#docTitle').firstElementChild?.matches('.ico-lock') && $('#side .match-link')?.textContent.includes('Skjult')), 'stagen er merket som skjult og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
+  ok(await wait(() => !$('#page-editor').hidden && $('#docTitle .hidden-tag .ico-lock') && /Skjult til \d\d\.\d\d\.\d{4}$/.test($('#docTitle .hidden-tag').textContent) && $('#side .match-link .hidden-tag')), 'stagen er merket «Skjult til dd.mm.åååå» og koblet til stevnet', $('#docTitle').textContent + ' | ' + ($('#side .match-link')?.textContent || 'ingen boks: ' + $('#side').textContent.slice(0, 80)) + ' | dialog: ' + ($('dialog[open]')?.textContent.slice(0, 80) || '-'));
   click($('#saveBtn'));
   (await wait(() => $('dialog[open] form')))?.requestSubmit();
   ok(await wait(() => $('#docState').textContent === 'lagret'), 'stagen er lagret');
@@ -742,8 +745,80 @@ try {
     click($('.pal')); await sleep(300);
     ok(getComputedStyle($('#palette')).display === 'none', 'mobil: paletten lukkes når et objekt er lagt inn');
     const tb = $('.topbar').getBoundingClientRect();
-    ok(tb.height < 110 && getComputedStyle($('#printBtn')).fontSize === '0px', 'mobil: toppfeltet viser bare ikonene', `toppfelt ${Math.round(tb.height)} px`); }
+    ok(tb.height < 110 && getComputedStyle($('#printBtn')).fontSize === '0px', 'mobil: toppfeltet viser bare ikonene', `toppfelt ${Math.round(tb.height)} px`);
+    const inView = [];
+    for (const id of ['hentMenu', 'lagreMenu', 'userMenu']) { click($(`#${id} > button`)); await sleep(60); const r = $(`#${id} .menu-list`).getBoundingClientRect(), b = $(`#${id} > button`).getBoundingClientRect(); inView.push(`${id} ${Math.round(r.left)}–${Math.round(r.right)}, topp ${Math.round(r.top)} (knapp ${Math.round(b.bottom)})`); if (r.left < 0 || r.right > 390 || r.top < b.bottom - 1 || r.top > b.bottom + 12) inView.push('UTENFOR'); }
+    click(d.body);
+    ok(!inView.includes('UTENFOR'), 'mobil: menyene Hent, Lagre og konto åpnes innenfor skjermen', inView.join(' | ')); }
   f.style.width = '1400px'; f.style.height = '860px'; await sleep(300);
+
+  // ---------- Omvisningen: Hjelp → hele omvisningen, ett steg om gangen med pil og forklaring ----------
+  click($('#builderBtn')); await wait(() => !$('#page-editor').hidden);
+  closeModal();
+  ok(!$('.tour'), 'omvisningen åpnes ikke av seg selv i testene');
+  const TOUR = await w.eval('import(new URL("js/ui/tour.js", document.baseURI).href)');
+  const st9 = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
+  click($('#helpBtn'));
+  ok(await wait(() => $('dialog[open] .tour-btns [data-tour="all"]')) && $$('dialog[open] .tour-btns button').length === 4 && $('dialog[open]').textContent.includes('Kom i gang – fem steg'),
+    'Hjelp har omvisningen (hele + tre kapitler) over den vanlige hjelpen');
+  click($('dialog[open] .tour-btns [data-tour="all"]'));
+  ok(await wait(() => $('.tour .tour-card h3')) && !$('dialog[open]'), 'omvisningen starter fra Hjelp, og hjelpevinduet lukkes');
+  {
+    const tour = TOUR.currentTour(), W = f.clientWidth, H = f.clientHeight, bad = [], titles = [];
+    const settle = async (n) => { await wait(() => tour.step === n && $('.tour-count')?.textContent.startsWith(`${n + 1} av`)); await sleep(80); await wait(() => tour.lit || !$('.tour-card .tour-next'), 400); await sleep(60); };
+    for (let n = 0; n < tour.count; n++) {
+      await settle(n);
+      const t = tour.title, c = $('.tour-card').getBoundingClientRect(), place = tour.placement;
+      titles.push(t);
+      if (c.left < 0 || c.top < 0 || c.right > W + 1 || c.bottom > H + 1) bad.push(`${t}: kortet er utenfor skjermen`);
+      const centred = /Velkommen|Skyttere, skåring/.test(t);
+      if (!centred && !tour.lit) bad.push(`${t}: ingenting lyses opp`);
+      if (tour.lit && /below|above|right|left/.test(place)) {
+        const s = $('.tour-spot').getBoundingClientRect(), a = $('.tour-arrow');
+        const overlap = c.left < s.right - 1 && c.right > s.left + 1 && c.top < s.bottom - 1 && c.bottom > s.top + 1;
+        if (overlap) bad.push(`${t}: kortet dekker det som vises`);
+        if (a.hidden) bad.push(`${t}: mangler pil`);
+      }
+      if (/Hent/.test(t) && !$('#hentMenu.open')) bad.push('Hent-menyen er ikke åpen');
+      if (/Lagre/.test(t) && !$('#lagreMenu.open')) bad.push('Lagre-menyen er ikke åpen');
+      for (const [k, re] of [['props', /^Egenskaper$/], ['stage', /^Stage \/ brief$/], ['checks', /^Kontroll$/], ['targets', /^Mål$/]]) if (re.test(t) && !$(`#sideTabs [data-tab="${k}"].on`)) bad.push(`${t}: fanen ${k} er ikke valgt`);
+      if (/^(Stevne|＋ Nytt stevne|Skyttere)/.test(t) && $('#page-match').hidden) bad.push(`${t}: Stevne-siden vises ikke`);
+      if (/^\? Hjelp/.test(t) && $('#page-editor').hidden) bad.push('Hjelp-steget: tilbake i byggeren');
+      if (n < tour.count - 1) click($('.tour-card .tour-next'));
+    }
+    ok(!bad.length && tour.count >= 18, `hele omvisningen: ${tour.count} steg med pil, forklaring og riktig meny/fane/side`, bad.join(' | ') || titles.join(' › '));
+    ok(titles.some((x) => /Linjer/.test(x)) && titles.some((x) => /Skriv ut/.test(x)) && titles.some((x) => /Nytt stevne/.test(x)) && titles.some((x) => /Stage \/ brief/.test(x)), 'omvisningen dekker stage, objekter, linjer, briefen, utskrift og stevne');
+    ok($('.tour-card .tour-next').textContent.includes('Ferdig'), 'siste steg har «Ferdig»');
+    click($('.tour-card .tour-next'));
+    ok(await wait(() => !$('.tour')) && !$('.menu.open') && !$('#page-editor').hidden && !TOUR.currentTour(), 'Ferdig lukker omvisningen; byggeren vises og ingen meny står åpen');
+  }
+  // Kapittel med tastatur: → neste, ← tilbake, Delete sletter ikke noe i skissen, Esc avslutter
+  {
+    const key = (k) => d.body.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    if (!st9.selection.size && st9.stage.items[0]) st9.select([st9.stage.items[0].id]);
+    const n0 = st9.stage.items.length;
+    click($('#helpBtn')); await wait(() => $('dialog[open] [data-tour="brief"]'));
+    click($('dialog[open] [data-tour="brief"]'));
+    ok(await wait(() => $('.tour-card h3')?.textContent === 'Egenskaper') && $('.tour-chapter')?.textContent.includes('Brief'), 'kapittelet «Brief, kontroll og utskrift» starter på Egenskaper', $('.tour-card h3')?.textContent);
+    key('ArrowRight'); ok(await wait(() => $('.tour-card h3')?.textContent === 'Stage / brief' && $('#sideTabs [data-tab="stage"].on')), '→ går til neste steg og bytter fane');
+    key('ArrowLeft'); ok(await wait(() => $('.tour-card h3')?.textContent === 'Egenskaper'), '← går tilbake');
+    key('Delete'); key('r'); await sleep(100);
+    ok(st9.stage.items.length === n0 && $('.tour'), 'hurtigtastene i byggeren virker ikke mens omvisningen er åpen');
+    key('Escape');
+    ok(await wait(() => !$('.tour')) && /omvisningen igjen/.test($('#toast')?.textContent || ''), 'Esc avslutter, og meldingen sier at omvisningen finnes under Hjelp', $('#toast')?.textContent);
+  }
+  // Første gang man logger inn: omvisningen åpnes av seg selv (her med ?tour=1, siden testene ellers hopper over den)
+  {
+    const host = document.createElement('iframe'); host.style.cssText = 'width:1200px;height:800px;border:0'; // egen ramme, samme opprinnelse
+    const keys0 = Object.keys(w.localStorage).filter((k) => k.startsWith('nrof-tour-v1'));
+    keys0.forEach((k) => w.localStorage.removeItem(k));
+    host.src = '../index.html?test=1&tour=1'; document.body.append(host);
+    await new Promise((r) => host.addEventListener('load', r, { once: true }));
+    const d2 = host.contentDocument;
+    ok(await wait(() => d2.querySelector('.tour .tour-card h3')?.textContent.includes('Velkommen'), 9000), 'første innlogging: omvisningen åpnes av seg selv');
+    ok(Object.keys(w.localStorage).some((k) => k.startsWith('nrof-tour-v1')), 'det huskes at omvisningen er vist (på denne enheten)');
+    host.remove();
+  }
 } catch (e) { ok(false, 'testkjøring', e.stack); }
 ok(!errors.length, 'ingen ufangede feil i appen', errors.join(' | '));
 document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');

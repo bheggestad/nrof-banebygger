@@ -43,6 +43,13 @@ export function canSeeStage(row, matches, userId, now = new Date()) {
 /** «14.12.2026» fra «2026-12-14». */
 export const dmy = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
 
+/** «Skjult til 22.12.2026» for stager i et stevne som ikke er over (tom tekst når de er delt med klubben). */
+export function hiddenLabel(match, now = new Date()) {
+  if (isReleased(match, now)) return '';
+  const rel = releaseDate(match?.match_date);
+  return rel ? `Skjult til ${dmy(rel)}` : 'Skjult til dagen etter stevnet';
+}
+
 /** Kort tekst om hvem som ser stevnet. */
 export function accessText(match, now = new Date()) {
   if (isReleased(match, now)) return 'Delt med klubben';

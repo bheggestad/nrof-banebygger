@@ -1,5 +1,6 @@
 // Små DOM-hjelpere.
 import { iconize, hasEmoji } from './icons.js';
+import { hiddenLabel } from '../core/matchaccess.js';
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -21,6 +22,12 @@ export function h(tag, attrs = {}, ...children) {
   }
   for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
+}
+
+/** Merket «🔒 Skjult til 22.12.2026» for en stage i et stevne som ikke er over (null når stagene er delt). */
+export function hiddenTag(match) {
+  const label = hiddenLabel(match);
+  return label ? h('span.hidden-tag', { text: '🔒 ' + label, title: 'Skjult for resten av klubben til dagen etter stevnet. Bare arrangørene av stevnet ser den.' }) : null;
 }
 
 let toastTimer;

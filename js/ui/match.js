@@ -2,7 +2,7 @@
 // Øvelser kan legges inn med bane, type og skytebaneleder før de er tegnet, og tegnes i byggeren senere.
 // Et stevne er privat eller delt med valgte medarrangører. Stager laget for stevnet er skjult
 // for resten av klubben til dagen etter stevnet (se core/matchaccess.js og supabase/schema.sql).
-import { h, esc, toast, confirmBox, choiceBox, modal, download, dateFmt } from './dom.js';
+import { h, esc, toast, confirmBox, choiceBox, modal, download, dateFmt, hiddenTag } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, scoringTargets, totals, clone, newStage } from '../core/stage.js';
 import { RULE_REFS } from '../core/rules.js';
@@ -84,8 +84,7 @@ export async function renderMatches(host, api, ctx = {}) {
   try { [rows] = await Promise.all([api.listMatches(), api.memberNames?.()]); } catch (e) { host.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
   const list = h('div.lib-list');
   for (const r of rows.filter((x) => !x.archived)) {
-    const lock = isReleased(r) ? '' : '🔒 ';
-    list.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: lock + r.name }), h('p.facts', { text: accessText(r) }),
+    list.append(h('article.lib-card', {}, h('div', {}, h('h3', {}, r.name, ' ', hiddenTag(r)), h('p.facts', { text: accessText(r) }),
       h('p.muted.small', { text: [dmy(r.match_date), r.created_by === user.id ? 'opprettet av deg' : 'opprettet av ' + api.name(r.created_by), 'endret ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') })),
       h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'setup', ctx) }))));
   }
@@ -339,7 +338,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
         shots = h('small.muted', { text: 'Ikke tegnet' });
       } else {
         const st = s.stage, t = totals(st);
-        title = h('span', {}, h('strong', { text: (src?.match_id === m.id ? '🔒 ' : '') + s.title }));
+        title = h('span', {}, h('strong', { text: s.title }), src?.match_id === m.id ? [' ', hiddenTag(m)] : null);
         lane = h('span', { text: [st.meta.facility, st.meta.range ? 'bane ' + st.meta.range : ''].filter(Boolean).join(' ') || '–' });
         type = h('span', { text: MODE_NAME[st.mode] || '' });
         mags = h('small', { text: [rules.allMagsCarried ? 'Alle medbringes' : '', rules.forcedMagChange ? 'Tvungent bytte' : ''].filter(Boolean).join(' · ') || '–', title: 'Endres i byggeren: Stage-fanen → Magasiner' });
@@ -366,7 +365,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     const loose = lib.filter((r) => r.match_id === m.id && !r.archived && !m.stages.some((s) => s.sourceId === r.id));
     if (loose.length) {
       box.append(h('p.small', { text: 'Stager i stevnet som ikke er med i øvelsene:' }));
-      for (const r of loose) box.append(h('div.list-row', {}, h('span', { text: '🔒 ' + r.title }), h('small.muted', { text: api.name(r.created_by) }),
+      for (const r of loose) box.append(h('div.list-row', {}, h('span', {}, r.title, ' ', hiddenTag(m)), h('small.muted', { text: api.name(r.created_by) }),
         ctx.openStage ? h('button', { type: 'button', text: 'Åpne i byggeren', onclick: () => ctx.openStage(r.id) }) : null,
         mayRun ? h('button', { type: 'button', text: 'Legg til', onclick: () => addFromLibrary(r) }) : null));
     }
@@ -538,7 +537,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     const b = h('div.lib-list');
     const dm = modal('Velg stage', b, { wide: true });
     if (!rows.length) b.append(h('p.muted.pad', { text: 'Ingen lagrede stager.' }));
-    for (const r of rows) b.append(h('article.lib-card', {}, h('div', {}, h('h3', { text: (r.match_id ? '🔒 ' : '') + r.title }), h('p.facts', { text: [r.summary?.facility, r.summary?.minTotal != null ? 'min. ' + r.summary.minTotal + ' skudd' : ''].filter(Boolean).join(' · ') })),
+    for (const r of rows) b.append(h('article.lib-card', {}, h('div', {}, h('h3', {}, r.title, r.match_id ? [' ', hiddenTag(m)] : null), h('p.facts', { text: [r.summary?.facility, r.summary?.minTotal != null ? 'min. ' + r.summary.minTotal + ' skudd' : ''].filter(Boolean).join(' · ') })),
       h('div.actions', {}, h('button.primary', { type: 'button', text: 'Legg til', onclick: async () => { if (await addFromLibrary(r)) dm.close(); } }))));
   };
 

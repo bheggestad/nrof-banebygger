@@ -643,6 +643,10 @@ try {
     ok(MA.canSeeStage(row, maps, 'b', before) && !MA.canSeeStage(row, maps, 'c', before) && MA.canSeeStage(row, maps, 'c', after), 'stevnets stage er skjult for andre til dagen etter stevnet');
     ok(!MA.isReleased({ ...m, match_date: null }, after) && MA.canSeeStage({ id: 'x' }, maps, 'c', before), 'uten dato forblir stevnet skjult; vanlige stager er synlige');
     ok(MA.accessText({ organizers: [] , match_date: '2026-12-20' }, before).startsWith('Privat') && MA.accessText(m, before).includes('1 medarrangør'), 'tilgangstekst', MA.accessText(m, before));
+    ok(MA.hiddenLabel({ match_date: '2026-12-21' }, new Date('2026-12-21T10:00:00Z')) === 'Skjult til 22.12.2026' && MA.hiddenLabel(m, after) === '' && MA.hiddenLabel({}, before) === 'Skjult til dagen etter stevnet' && MA.hiddenLabel(null, before) === 'Skjult til dagen etter stevnet',
+      'merket «Skjult til 22.12.2026» (dagen etter stevnet), ingenting når stevnet er over', MA.hiddenLabel({ match_date: '2026-12-21' }, new Date('2026-12-21T10:00:00Z')));
+    { const { hiddenTag } = await import('../js/ui/dom.js'); const t = hiddenTag({ match_date: '2099-05-01' });
+      ok(t?.classList.contains('hidden-tag') && t.textContent === 'Skjult til 02.05.2099' && t.querySelector('svg.ico-lock') && hiddenTag({ match_date: '2001-01-01' }) === null, 'merket har låsikon og tekst, og vises ikke for stevner som er over', t?.outerHTML.slice(0, 80)); }
     const editor1 = { id: 'b', role: 'editor', active: true, perms: {} };
     ok(!can(editor1, 'edit', { created_by: 'a', kind: 'stage' }) && can(editor1, 'edit', { created_by: 'a', kind: 'stage', matchMember: true }), 'medarrangør kan endre andres stager i stevnet');
     // Lokal motor: stagen lagres med stevnet og legges inn i stevnets øvelser.
