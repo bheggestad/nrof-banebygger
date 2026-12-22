@@ -257,49 +257,104 @@ function paperFigure(o, ctx = {}) {
 }
 
 // ---------- Stål ----------
-const steelMat = () => mat(C.steel, { roughness: .55, metalness: .2 });
-function steelStand(g, w, d) {
-  g.add(box(w * .8, .03, .05, C.iron));
-  for (const s of [-1, 1]) g.add(box(.05, .03, d * .95, C.iron, s * w * .36, 0, 0));
+/**
+ * Gul sprøytemalt stålflate: ujevn tone der den er overmalt mellom skytterne, og blysprut (grå kjerne med stråler)
+ * der kuler har truffet. Teksturen dekker hele flaten (UV 0–1); Wp × Hp følger flatens sideforhold.
+ */
+function steelPaintTexture(Wp = 256, Hp = 256, seed = 5, hits = 9) {
+  return cachedTex(`steelpaint:${Wp}:${Hp}:${seed}:${hits}`, () => canvasTex(Wp, Hp, (x, W, H) => {
+    x.fillStyle = C.steel; x.fillRect(0, 0, W, H);
+    const r = rng(seed), M = Math.min(W, H);
+    for (let i = 0; i < 6; i++) {
+      const cx = r() * W, cy = r() * H, R = (.2 + r() * .3) * M, c = r() < .5 ? '255,216,80' : '206,152,18';
+      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, R);
+      gr.addColorStop(0, `rgba(${c},.4)`); gr.addColorStop(1, `rgba(${c},0)`);
+      x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    }
+    speckle(x, W, H, Math.round(W * H / 60), seed + 1, .05, .07);
+    x.lineCap = 'round';
+    for (let i = 0; i < hits; i++) {
+      const cx = W * (.14 + r() * .72), cy = H * (.14 + r() * .72), s = M * (.018 + r() * .02);
+      x.strokeStyle = 'rgba(160,162,165,.85)';
+      for (let j = 0, n = 9 + Math.floor(r() * 9); j < n; j++) {
+        const a = r() * Math.PI * 2, L = s * (1.5 + r() * 2.8);
+        x.lineWidth = .6 + r() * 1.8;
+        x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * L, cy + Math.sin(a) * L); x.stroke();
+      }
+      x.fillStyle = '#a6a9ac'; x.beginPath(); x.ellipse(cx, cy, s, s * (.75 + r() * .3), r() * 3, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#5b5f63'; x.beginPath(); x.arc(cx, cy, s * .42, 0, Math.PI * 2); x.fill();
+    }
+  }));
 }
+const steelMat = (tex) => mat('#ffffff', { map: tex || steelPaintTexture(), roughness: .5, metalness: .15 });
+/** Mørkt, umalt jern med litt overflaterust (stativ, føtter, hengsler). */
+function ironMat() {
+  const t = cachedTex('iron', () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = '#4b5157'; x.fillRect(0, 0, W, H);
+    speckle(x, W, H, 520, 3, .2, .06);
+    const r = rng(14);
+    for (let i = 0; i < 16; i++) { x.fillStyle = `rgba(${120 + r() * 30},${66 + r() * 20},34,${.15 + r() * .25})`; x.beginPath(); x.ellipse(r() * W, r() * H, 2 + r() * 9, 1 + r() * 5, r() * 3, 0, Math.PI * 2); x.fill(); }
+  }, true));
+  return mat('#ffffff', { map: t, roughness: .62, metalness: .45 });
+}
+const ironBox = (w, h, d, x = 0, y = 0, z = 0) => box(w, h, d, null, x, y, z, ironMat());
+/** Sekskantet boltehode (akse langs y). */
+const boltHead = (x, y, z) => cyl(.011, .011, .008, null, x, y, z, 6, ironMat());
+/** To føtter av vinkeljern langs skuddretningen og en tverrligger. */
+function steelStand(g, w, d) {
+  for (const s of [-1, 1]) {
+    const fx = s * w * .36;
+    g.add(ironBox(.045, .006, d * .95, fx, 0, 0), ironBox(.006, .04, d * .95, fx + s * .0195, 0, 0));
+  }
+  g.add(ironBox(w * .8, .035, .04, 0, 0, -.05));
+}
+/** Rund eller firkantet stålplate på stativ, vippet litt framover så blyspruten går ned i bakken. */
 function steelPlate(o, round) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group();
-  const face = Math.min(w, h * .85), low = h - face;
+  const face = Math.min(w, h * .85), low = h - face, mount = low + face * .3;
   steelStand(g, w, d);
-  g.add(box(.05, low + face * .4, .05, C.iron, 0, .03, -.035));
-  g.add(box(.12, .05, .03, C.iron, 0, low + face * .25, -.02));
+  g.add(ironBox(.04, mount - .01, .04, 0, .035, -.05));
+  for (const s of [-1, 1]) g.add(beam([0, .035, -.05 + s * .07], [0, .16, -.05 + s * .021], .008, .03, null, ironMat()));
+  g.add(ironBox(.11, .05, .042, 0, mount - .025, -.027));
+  for (const s of [-1, 1]) { const b = boltHead(s * .035, 0, 0); b.rotation.x = Math.PI / 2; b.position.set(s * .035, mount, -.052); g.add(b); }
+  const p = new THREE.Group();
+  p.position.set(0, mount, 0); p.rotation.x = 8 * DEG;
   if (round) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(face / 2, face / 2, .012, 40), steelMat());
-    m.rotation.x = Math.PI / 2; m.position.set(0, low + face / 2, .0);
-    g.add(shade(m));
-  } else g.add(box(face, face, .012, null, 0, low, 0, steelMat()));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(face / 2, face / 2, .012, 48), steelMat(steelPaintTexture(256, 256, 5, 8)));
+    m.rotation.x = Math.PI / 2; m.position.set(0, low + face / 2 - mount, 0);
+    p.add(shade(m));
+  } else p.add(box(face, face, .012, null, 0, low - mount, 0, steelMat(steelPaintTexture(256, 256, 11, 9))));
+  g.add(p);
   return g;
 }
 function popper(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group(), face = h * .93;
-  g.add(box(w * .9, .025, d * .9, C.iron));
-  g.add(box(w * .5, .05, .06, C.iron, 0, .025, 0));
-  const hinge = cyl(.016, .016, w * .55, C.iron); hinge.rotation.z = Math.PI / 2; hinge.position.set(0, .085, 0); g.add(hinge);
-  const b = board(popperProfile, w, face, .01, null, [], steelMat());
+  g.add(ironBox(w * .9, .02, d * .9));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(boltHead(sx * w * .37, .02, sz * d * .37));
+  for (const sx of [-1, 1]) g.add(ironBox(.012, .085, .06, sx * w * .2, .02, 0));
+  const hinge = cyl(.016, .016, w * .36, null, 0, 0, 0, 16, ironMat()); hinge.rotation.z = Math.PI / 2; hinge.position.set(0, .085, 0); g.add(hinge);
+  const b = board(popperProfile, w, face, .012, null, [], steelMat(steelPaintTexture(128, 352, 8, 7)));
+  const pos = b.geometry.attributes.position, uv = b.geometry.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + .5, pos.getY(i) / face);
   b.position.y = h - face;
   g.add(b);
-  g.add(beam([0, .03, -d * .42], [0, .32, -.012], .03, .03, C.iron));
+  g.add(beam([0, .02, -d * .42], [0, .32, -.012], .03, .03, null, ironMat()));
   return g;
 }
 
 function swinger(o, n, isSteel) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group(), pivot = h * .52;
-  g.add(box(w, .04, .06, C.iron));
-  for (const s of [-1, 1]) g.add(box(.06, .04, d * .96, C.iron, s * (w / 2 - .03), 0, 0));
-  g.add(box(.07, pivot, .07, C.iron, 0, .04, 0));
-  const axle = cyl(.025, .025, .14, C.iron); axle.rotation.x = Math.PI / 2; axle.position.set(0, pivot, .05); g.add(axle);
+  g.add(ironBox(w, .04, .06));
+  for (const s of [-1, 1]) g.add(ironBox(.06, .04, d * .96, s * (w / 2 - .03), 0, 0));
+  g.add(ironBox(.07, pivot, .07, 0, .04, 0));
+  const axle = cyl(.025, .025, .14, null, 0, 0, 0, 16, ironMat()); axle.rotation.x = Math.PI / 2; axle.position.set(0, pivot, .05); g.add(axle);
   const xs = n === 2 ? [-w * .26, w * .26] : [0];
   const colorKey = o.color === 'green' ? 'green' : 'brown';
   for (const x of xs) {
-    g.add(beam([0, pivot, .1], [x, h * (isSteel ? .74 : .6), .1], .035, .035, C.iron));
+    g.add(beam([0, pivot, .1], [x, h * (isSteel ? .74 : .6), .1], .035, .035, null, ironMat()));
     if (isSteel) {
       const r = h * .15, m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .012, 36), steelMat());
       m.rotation.x = Math.PI / 2; m.position.set(x, h - r, .12); g.add(shade(m));
@@ -512,16 +567,47 @@ function bench(o) {
   g.add(box(2 * lx + .01, .07, .03, null, 0, .12, -zf(.155), leg));
   return g;
 }
-function furniture(o, chair) {
+// Bord og stol i heltre (furu/bjørk) med årer. Delene som møtes er felt inn i hverandre, så ingen flater ligger oppå hverandre.
+const FURN = { top: '#c9a372', frame: '#a8784a', seat: '#b98d5e', legs: '#8f6640' };
+Object.values(FURN).forEach((c) => WOODS.add(c));
+function furniture(o, chair) { return chair ? chairModel(o) : tableModel(o); }
+/** Bord: plate av planker med smale fuger, zarge (ramme) 12 mm inn fra beina, fire bein og sprosser nede (H-form). */
+function tableModel(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group();
-  const top = chair ? h * .53 : h, t = Math.min(.04, top * .2), leg = Math.min(.05, w * .2, d * .2);
-  g.add(box(w, t, d, chair ? '#9c7658' : '#b88b61', 0, top - t));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(leg, top - t, leg, '#593d27', sx * (w - leg) / 2, 0, sz * (d - leg) / 2));
-  if (chair) {
-    for (const sx of [-1, 1]) g.add(box(leg, h - top, leg, '#593d27', sx * (w - leg) / 2, top, -(d - leg) / 2));
-    g.add(box(w - leg, (h - top) * .45, .025, '#7b5a3e', 0, h - (h - top) * .5, -(d - leg) / 2));
-  } else g.add(box(w - leg * 2, .08, .02, '#7b5a3e', 0, top - t - .08, -(d - leg) / 2 + .01));
+  const t = Math.min(.032, h * .1), n = Math.max(3, Math.round(d / .14)), gap = .004, pw = (d - gap * (n - 1)) / n;
+  for (let i = 0; i < n; i++) g.add(box(w, t, pw, FURN.top, 0, h - t, -d / 2 + pw / 2 + i * (pw + gap)));
+  const hl = h - t, ins = Math.min(.05, w * .08, d * .08), leg = Math.min(.055, w * .12, d * .12);
+  const lx = w / 2 - ins - leg / 2, lz = d / 2 - ins - leg / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(leg, hl, leg, FURN.frame, sx * lx, 0, sz * lz));
+  const ah = Math.min(.08, hl * .15), at = .022, rec = .012;
+  for (const sz of [-1, 1]) g.add(box(2 * lx, ah, at, FURN.frame, 0, hl - ah, sz * (lz + leg / 2 - rec - at / 2)));
+  for (const sx of [-1, 1]) g.add(box(at, ah, 2 * lz, FURN.frame, sx * (lx + leg / 2 - rec - at / 2), hl - ah, 0));
+  const sy = Math.min(.14, hl * .2), sh = .04, st = .026;
+  for (const sx of [-1, 1]) g.add(box(st, sh, 2 * lz, FURN.frame, sx * lx, sy, 0));
+  g.add(box(2 * lx, sh * .8, st * .85, FURN.frame, 0, sy + sh * .1, 0));
+  return g;
+}
+/** Stol: fire setefjøler, forbein til setet og bakbein som går opp i ryggen, to ryggspiler, sarg under setet og sprosser nede. */
+function chairModel(o) {
+  const { w, d, h } = dims(o);
+  const g = new THREE.Group();
+  const seatY = Math.min(.46, h * .54), t = .022, leg = Math.min(.038, w * .1);
+  const lx = w / 2 - leg / 2 - .01, lzF = d / 2 - leg / 2 - .02, lzB = -(d / 2 - leg / 2 - .01);
+  for (const sx of [-1, 1]) {
+    g.add(box(leg, seatY - t, leg, FURN.legs, sx * lx, 0, lzF));
+    g.add(box(leg, h, leg, FURN.legs, sx * lx, 0, lzB));
+  }
+  const n = 4, gap = .006, z0 = -d / 2 + .004, pd = (d - .004 - gap * (n - 1)) / n;
+  for (let i = 0; i < n; i++) g.add(box(w - .004, t, pd, FURN.seat, 0, seatY - t, z0 + pd / 2 + i * (pd + gap)));
+  const ah = .05, at = .018, sy = seatY - t - ah;
+  for (const z of [lzF, lzB]) g.add(box(2 * lx, ah, at, FURN.legs, 0, sy, z));
+  for (const sx of [-1, 1]) g.add(box(at, ah, lzF - lzB, FURN.legs, sx * lx, sy, (lzF + lzB) / 2));
+  for (const sx of [-1, 1]) g.add(box(at * .9, .028, lzF - lzB, FURN.legs, sx * lx, .16, (lzF + lzB) / 2));
+  g.add(box(2 * lx, .028, at * .9, FURN.legs, 0, .2, lzF));
+  const back = h - seatY;
+  g.add(box(2 * lx, Math.min(.08, back * .22), .02, FURN.seat, 0, h - .03 - Math.min(.08, back * .22), lzB));
+  g.add(box(2 * lx, Math.min(.055, back * .15), .02, FURN.seat, 0, seatY + back * .4, lzB));
   return g;
 }
 
@@ -538,33 +624,81 @@ function barrelUnit(o) {
   const prof = [[0, 0], [r - .03, 0], [r - .01, .01], [r, k(.04)], [r, k(.3)], [r + .008, k(.32)], [r + .008, k(.36)], [r, k(.38)], [r, k(.62)], [r + .008, k(.64)], [r + .008, k(.68)], [r, k(.7)], [r, k(.95)], [r - .012, H - .012], [r - .03, H], [0, H]];
   const g = new THREE.Group();
   const white = tintOf(o) === CATALOG.barrel.tints.white;
-  const body = lathe(prof, null, 36, white ? mat('#eef0ec', { roughness: .5 }) : mat(C.blue, { roughness: .45 }));
-  g.add(body);
-  for (const x of [-.15, .15]) g.add(cyl(.028, .028, .012, white ? '#cfd3cd' : '#1f4687', x, H, -.05, 14));
+  // Bruksspor: jord og støv nederst, riper og flekker (teksturen følger profilen: v = 0 i bunnen).
+  const dirt = cachedTex('barreldirt', () => canvasTex(128, 128, (x, W, H) => {
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+    const gr = x.createLinearGradient(0, H, 0, H * .5);
+    gr.addColorStop(0, 'rgba(92,78,58,.45)'); gr.addColorStop(1, 'rgba(92,78,58,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    speckle(x, W, H, 500, 31, .06, .1);
+    const r = rng(8);
+    for (let i = 0; i < 40; i++) {
+      x.strokeStyle = `rgba(255,255,255,${.12 + r() * .2})`; x.lineWidth = .7;
+      const u = r() * W, v = H * (.3 + r() * .6), L = 3 + r() * 10, a = (r() - .5) * .6;
+      x.beginPath(); x.moveTo(u, v); x.lineTo(u + Math.cos(a) * L, v + Math.sin(a) * L); x.stroke();
+    }
+  }, true));
+  const bodyMat = white ? mat('#eef0ec', { roughness: .5, map: dirt }) : mat(C.blue, { roughness: .45, map: dirt });
+  g.add(lathe(prof, null, 40, bodyMat));
+  // Hevet kant rundt lokket og to skrukorker (2" og 3/4") med riller.
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r - .022, .011, 8, 48), bodyMat);
+  rim.rotation.x = Math.PI / 2; rim.position.y = H - .004; g.add(shade(rim));
+  const capC = white ? '#d5d8d2' : '#1d4282';
+  for (const [x, rr] of [[-.14, .032], [.15, .021]]) {
+    g.add(cyl(rr + .008, rr + .008, .008, null, x, H - .004, -.05, 20, bodyMat));
+    g.add(cyl(rr, rr, .018, capC, x, H + .002, -.05, 12));
+  }
   g.scale.set(w / .58, h / H, d / .58);
   return g;
 }
+/** Bildekk uten felg: slitebane med mønster, avrundede skuldre og en ribbe på sideveggen. */
 function tireUnit(o) {
   const { w, d, h } = dims(o);
   const R = .325, ri = .205, H = .25;
   const prof = [[ri, .02], [ri + .02, 0], [R - .05, 0], [R - .012, .012], [R, .05], [R, H - .05], [R - .012, H - .012], [R - .05, H], [ri + .02, H], [ri, H - .02], [ri, .02]];
-  const m = lathe(prof, null, 40, mat(C.rubber, { roughness: .95 }));
-  m.scale.set(w / (2 * R), h / H, d / (2 * R));
-  return m;
+  const g = new THREE.Group(), rubber = mat(C.rubber, { roughness: .95 });
+  g.add(lathe(prof, null, 48, rubber));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(R + .004, R + .004, H - .1, 72, 1, true), mat('#ffffff', { roughness: .93, map: treadTexture(), bumpMap: treadTexture(), bumpScale: 1.6 }));
+  band.position.y = H / 2; g.add(shade(band));
+  for (const [rr, y] of [[(R + ri) / 2 + .015, H], [ri + .035, H]]) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(rr, .005, 6, 64), mat('#2a2e31', { roughness: .9 }));
+    t.rotation.x = Math.PI / 2; t.position.y = y; g.add(shade(t));
+  }
+  g.scale.set(w / (2 * R), h / H, d / (2 * R));
+  return g;
+}
+/** Vevd polypropylen (sandsekk): garn på ca. 3 mm i kryss, med litt støv. */
+function weaveTexture() {
+  return cachedTex('weave', () => {
+    const t = canvasTex(128, 128, (x, W, H) => {
+      x.fillStyle = '#c9b386'; x.fillRect(0, 0, W, H);
+      const s = 4;
+      for (let i = 0; i < W / s; i++) for (let j = 0; j < H / s; j++) {
+        x.fillStyle = (i + j) % 2 ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.1)';
+        x.fillRect(i * s, j * s, s, s);
+      }
+      x.fillStyle = 'rgba(0,0,0,.1)';
+      for (let i = 0; i < W; i += s) { x.fillRect(i, 0, 1, H); x.fillRect(0, i, W, 1); }
+      speckle(x, W, H, 220, 12, .05, .04);
+    }, true);
+    t.repeat.set(5, 3);
+    return t;
+  });
 }
 function sandbagUnit(o) {
   const { w, d, h } = dims(o);
-  const geo = new THREE.BoxGeometry(w, h, d, 8, 4, 6);
+  const geo = new THREE.BoxGeometry(w, h, d, 12, 5, 8);
   const p = geo.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     const nx = v.x / (w / 2), ny = v.y / (h / 2), nz = v.z / (d / 2);
     const k = 1 - .22 * (nx * nx * ny * ny + nz * nz * ny * ny) - .12 * nx * nx * nz * nz;
-    p.setXYZ(i, v.x * (1 - .06 * ny * ny), v.y * k, v.z * (1 - .08 * ny * ny));
+    const lump = ny > 0 ? 1 + .05 * Math.sin(nx * 4.1 + 1.3) * Math.cos(nz * 2.6) * ny : 1; // sanden ligger ujevnt
+    p.setXYZ(i, v.x * (1 - .06 * ny * ny), v.y * k * lump, v.z * (1 - .08 * ny * ny));
   }
   geo.computeVertexNormals();
   geo.translate(0, h / 2, 0);
-  return shade(new THREE.Mesh(geo, mat(C.sand, { roughness: 1 })));
+  return shade(new THREE.Mesh(geo, mat('#ffffff', { roughness: 1, map: weaveTexture() })));
 }
 
 // ---------- Bil: VW Amarok dobbeltkabin, matt grønn ----------
