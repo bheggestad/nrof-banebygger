@@ -337,6 +337,8 @@ function renderViewMenu() {
   // Gjelder denne nettleseren, ikke stagen (samme nøkkel som i view3d.js).
   const wood = h('input#sceneryOn', { type: 'checkbox', checked: localStorage.getItem('nrof-3d-skog') !== '0' });
   wood.addEventListener('change', () => { localStorage.setItem('nrof-3d-skog', wood.checked ? '1' : '0'); view3d?.setScenery(wood.checked); });
+  const night = h('input#nightOn', { type: 'checkbox', checked: localStorage.getItem('nrof-3d-kveld') === '1' });
+  night.addEventListener('change', () => { localStorage.setItem('nrof-3d-kveld', night.checked ? '1' : '0'); view3d?.setNight(night.checked); });
   const slider = (key, min, max, label) => {
     const out = h('output', { text: Math.round(s.view[key] * 100) + ' %' });
     const r = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: s.view[key], 'aria-label': label });
@@ -370,6 +372,7 @@ function renderViewMenu() {
   host.replaceChildren(
     h('div.vm-row', {}, h('label.check', {}, grid, ' Rutenett'), h('label.vm-step', {}, step, ' m')),
     h('div.vm-row', {}, h('label.check', { title: 'Skog, åser og himmel rundt banen i 3D. Slå av for enkel bakgrunn, f.eks. på en treg maskin eller for å spare blekk.' }, wood, ' Skog og himmel i 3D')),
+    h('div.vm-row', {}, h('label.check', { title: 'Mørk kveld med lyskastere over banen i 3D, slik banen ser ut på kveldsstevner om vinteren.' }, night, ' Kveldsmodus i 3D (lyskastere)')),
     h('div.vm-field', {}, h('span', { text: 'Navn i skissen' }), mode),
     h('details.vm-details', {}, h('summary', { text: 'Velg per objekttype' }), types),
     slider('symbolScale', 0.4, 5, 'Symbolstørrelse'),

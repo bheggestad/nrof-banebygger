@@ -70,6 +70,7 @@ if (q.get('plan')) {
 const v = new View3D(document.getElementById('v'), store, editor);
 v.setActive(true);
 if (q0.get('ghost')) v.setGhost(true, q0.get('ghost')); // ?ghost=60: gjennomsiktige vegger
+v.setNight(q0.has('night')); // ?night: kveldsmodus med lyskastere
 if (q0.get('sel')) { const o = store.stage.items.findLast((x) => x.type === q0.get('sel')); if (o) store.select([o.id]); }
 const look = (from, at) => { v.camera.position.set(...from); v.camera.up.set(0, 1, 0); v.camera.lookAt(...at); v.camera.updateMatrixWorld(); };
 const { toWorld } = await import('../js/core/geometry.js');

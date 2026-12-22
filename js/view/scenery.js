@@ -7,6 +7,22 @@ import { trackBerm, offsetPolyline, frontSign, bermHeightAt } from '../core/trac
 const FAR = 900; // så langt ut går terrenget (m)
 export const HAZE = '#b4b9be'; // himmelen ved horisonten; fjerne åser tones mot denne
 const PLAIN = '#c6dcec'; // enkel bakgrunn uten omgivelser
+const NIGHT = '#1a202b'; // kveldshimmelen ved horisonten (kveldsmodus)
+
+/** Kveldshimmel: mørk blå mot toppen, litt lysere ved horisonten (lys fra byen), og noen stjerner. */
+let nightSky = null;
+function nightSkyTexture() {
+  if (nightSky) return nightSky;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#05070d'); g.addColorStop(.55, '#0d1320'); g.addColorStop(.9, '#1a202b'); g.addColorStop(1, '#262a31');
+  x.fillStyle = g; x.fillRect(0, 0, 512, 256);
+  const r = rng(9);
+  for (let i = 0; i < 260; i++) { const y = r() ** 1.6 * 190; x.fillStyle = `rgba(235,240,255,${.25 + r() * .6})`; x.fillRect(r() * 512, y, r() < .1 ? 1.6 : 1, r() < .1 ? 1.6 : 1); }
+  nightSky = new THREE.CanvasTexture(c);
+  nightSky.colorSpace = THREE.SRGBColorSpace;
+  return nightSky;
+}
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -68,13 +84,17 @@ export class Scenery {
     this.ground.receiveShadow = true;
     scene.add(this.ground);
     // Himmelen følger kameraet.
+    this.daySky = photo('himmel.webp', { fill: '#c9cdd1', clamp: true });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: photo('himmel.webp', { fill: '#c9cdd1', clamp: true }), side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
+      new THREE.MeshBasicMaterial({ map: this.daySky, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false }));
     this.sky.renderOrder = -100;
     this.sky.frustumCulled = false;
     scene.add(this.sky);
     this.fog = new THREE.Fog(HAZE, 140, 760);
     scene.fog = this.fog;
+    this.night = false;
+    this.lamps = new THREE.Group(); // lyskastere (kveldsmodus): vises også uten skog og himmel
+    scene.add(this.lamps);
     this.treeMat = this.#treeMaterial('gran.webp', 3);
     this.frondMat = this.#treeMaterial('granbar.webp', 1);
     this.#environment();
@@ -84,11 +104,11 @@ export class Scenery {
 
   /** Himmelen lyser opp scenen (myke skygger og gjenskinn i stål, lakk og glass). */
   #environment() {
-    const img = this.sky.material.map.image;
+    const img = this.daySky.image;
     if (this.envFrom === img) return;
     this.envFrom = img;
     const pm = new THREE.PMREMGenerator(this.renderer), s = new THREE.Scene();
-    const dome = new THREE.Mesh(this.sky.geometry, new THREE.MeshBasicMaterial({ map: this.sky.material.map, side: THREE.BackSide, toneMapped: false }));
+    const dome = new THREE.Mesh(this.sky.geometry, new THREE.MeshBasicMaterial({ map: this.daySky, side: THREE.BackSide, toneMapped: false }));
     const floor = new THREE.Mesh(new THREE.SphereGeometry(1990, 24, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6d6e69', side: THREE.BackSide, toneMapped: false }));
     s.add(dome, floor);
     const old = this.env;
@@ -121,9 +141,24 @@ export class Scenery {
   setOn(on) {
     this.on = !!on;
     this.group.visible = this.sky.visible = this.on;
-    this.scene.background = new THREE.Color(this.on ? HAZE : PLAIN);
-    this.fog.color.set(this.on ? HAZE : PLAIN);
+    this.#colors();
     this.key = null; // bakken bygges på nytt (åser av/på)
+  }
+
+  /** Kveldsmodus: mørk himmel og dis, lite lys fra himmelen og lyskastere på master langs banen (plasseres i update). */
+  setNight(on) {
+    this.night = !!on;
+    this.sky.material.map = this.night ? nightSkyTexture() : this.daySky;
+    this.sky.material.needsUpdate = true;
+    this.scene.environmentIntensity = this.night ? .06 : 1;
+    this.#colors();
+    this.key = null;
+  }
+
+  #colors() {
+    const c = this.night ? NIGHT : this.on ? HAZE : PLAIN;
+    this.scene.background = new THREE.Color(c);
+    this.fog.color.set(c);
   }
 
   /** Terrenghøyde utenfor banen (bilineært i nettet, så trær og skytteren står på bakken). */
@@ -139,12 +174,60 @@ export class Scenery {
   update(stage, b) {
     const R = 10, q = { x0: Math.floor(b.minX / R) * R, z0: Math.floor(b.minY / R) * R, x1: Math.ceil(b.maxX / R) * R, z1: Math.ceil(b.maxY / R) * R };
     const bermed = stage.items.filter((o) => o.type === 'holderTrack' && trackBerm(o));
-    const key = JSON.stringify([this.on, q, bermed.map((o) => [o.points, o.d, o.h, o.trench, o.backH, o.flip, o.bermMode, o.bermShelf, o.bermH, o.bermTop])]);
+    const key = JSON.stringify([this.on, this.night, q, bermed.map((o) => [o.points, o.d, o.h, o.trench, o.backH, o.flip, o.bermMode, o.bermShelf, o.bermH, o.bermTop])]);
     if (key === this.key) return;
     this.key = key;
     this.fade.uMid.value.set((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, Math.hypot(q.x1 - q.x0, q.z1 - q.z0) / 2, 1);
     this.#terrain(q);
     this.#forest(q, bermed);
+    this.#floodlights(q);
+  }
+
+  /**
+   * Lyskastere (kveldsmodus): fire master, to på hver side av banen, som lyser på skrå inn over banen mot målene.
+   * Mobil og nettbrett: lys fra de to fremste mastene, uten skygger. Ellers lys fra alle fire, skygger fra de to fremste.
+   */
+  #floodlights(q) {
+    for (const o of [...this.lamps.children]) { o.removeFromParent(); o.traverse((m) => { m.geometry?.dispose(); if (m.isLight) m.dispose(); }); }
+    this.spots = [];
+    if (!this.night) return;
+    const W = q.x1 - q.x0, L = q.z1 - q.z0, cx = (q.x0 + q.x1) / 2, H = 10, off = 4;
+    const steel = new THREE.MeshStandardMaterial({ color: '#8d9194', roughness: .45, metalness: .6 });
+    const head = new THREE.MeshStandardMaterial({ color: '#2b2e31', roughness: .6, metalness: .3 });
+    const glow = new THREE.MeshBasicMaterial({ color: '#fff3d6', toneMapped: false });
+    const masts = [[q.x0 - off, q.z0 + L * .28], [q.x1 + off, q.z0 + L * .28], [q.x0 - off, q.z0 + L * .78], [q.x1 + off, q.z0 + L * .78]];
+    masts.forEach(([x, z], i) => {
+      const left = x < cx, aim = new THREE.Vector3(cx + (left ? 1 : -1) * W * .12, 0, z - L * (i < 2 ? .14 : .3));
+      const m = new THREE.Group();
+      m.position.set(x, this.heightAt(x, z), z);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.07, .12, H, 12), steel);
+      pole.position.y = H / 2; pole.castShadow = true; m.add(pole);
+      // Tverrbjelke og to lamper som peker mot banen.
+      const top = new THREE.Group(); top.position.y = H; m.add(top);
+      const dir = new THREE.Vector3(aim.x - x, 0, aim.z - z).normalize(), yaw = Math.atan2(dir.x, dir.z);
+      top.rotation.y = yaw;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, .08, .08), steel); top.add(bar);
+      for (const s of [-.5, .5]) {
+        const lamp = new THREE.Group(); lamp.position.set(s, -.05, .12); top.add(lamp);
+        const local = aim.clone().sub(m.position).sub(new THREE.Vector3(0, H, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+        lamp.rotation.x = Math.atan2(-local.y, Math.hypot(local.x, local.z)); // vippet ned mot siktepunktet
+        const box = new THREE.Mesh(new THREE.BoxGeometry(.6, .42, .16), head); lamp.add(box);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(.52, .34), glow); face.position.z = .081; lamp.add(face);
+      }
+      this.lamps.add(m);
+      if (this.lite && i > 1) return;
+      const from = new THREE.Vector3(x, m.position.y + H - .1, z), d = from.distanceTo(aim);
+      const spot = new THREE.SpotLight('#fff1d8', (this.lite ? 1.5 : 1) * .95 * d, 0, Math.min(1, Math.max(.45, Math.atan2(Math.max(W, L * .7) * (this.lite ? .7 : .55), d))), .6, 1);
+      spot.position.copy(from); spot.target.position.copy(aim);
+      if (!this.lite && i < 2) {
+        spot.castShadow = true;
+        spot.shadow.mapSize.setScalar(1024);
+        spot.shadow.bias = -.0006; spot.shadow.normalBias = .03;
+        spot.shadow.camera.near = 2; spot.shadow.camera.far = d * 2.5;
+      }
+      this.lamps.add(spot, spot.target);
+      this.spots.push(spot);
+    });
   }
 
   /** Avstand ut fra området, og hvor mye punktet ligger «bak vollen» (−z). */

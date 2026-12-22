@@ -23,6 +23,9 @@ const DRAG_PX = 4;
 const SCENERY_KEY = 'nrof-3d-skog';
 /** Skog og himmel i 3D av/på (huskes i nettleseren). */
 export const sceneryPref = () => localStorage.getItem(SCENERY_KEY) !== '0';
+const NIGHT_KEY = 'nrof-3d-kveld';
+/** Kveldsmodus i 3D av/på (huskes i nettleseren). */
+export const nightPref = () => localStorage.getItem(NIGHT_KEY) === '1';
 
 // Massive flater stopper sikten; nett, gjerder, glass og påmalte tall/bokstaver gjør det ikke.
 function blocksSight(m) {
@@ -93,6 +96,7 @@ export class View3D {
 
     this.scenery = new Scenery(scene, r, { lite });
     this.scenery.setOn(sceneryPref());
+    this.#night(nightPref());
     this.scenery.onChange = () => this.redraw();
     this.ground = this.scenery.ground;
     photoEvents.addEventListener('load', () => this.redraw(true));
@@ -217,6 +221,21 @@ export class View3D {
     if (!this.ready) return;
     this.scenery.setOn(on);
     if (this.active) this.sync();
+  }
+
+  /** Kveldsmodus i 3D: mørkt, svakt månelys og lyskastere langs banen. */
+  setNight(on) {
+    localStorage.setItem(NIGHT_KEY, on ? '1' : '0');
+    if (!this.ready) return;
+    this.#night(on);
+    if (this.active) this.sync();
+  }
+
+  #night(on) {
+    this.scenery.setNight(on);
+    this.sun.intensity = on ? .16 : 1.75;
+    this.sun.color.set(on ? '#9db3d9' : '#fff6e8');
+    this.redraw(true);
   }
 
   /** Fototeksturene er lastet (brukes før utskrift). */

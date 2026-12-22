@@ -151,6 +151,11 @@ try {
         sc.setOn(false); view3d.sync();
         ok(!sc.group.visible && sc.group.children.length === 0 && view3d.ground.geometry.attributes.position.count > 0, '3D: skog og himmel kan slås av, bakken står igjen');
         sc.setOn(true); view3d.sync();
+        // Kveldsmodus: mørk himmel, svakt lys fra himmelen og sola, lyskastere på master langs banen. Kan slås av igjen.
+        view3d.setNight(true);
+        const nSpots = sc.spots.length, nMasts = sc.lamps.children.filter((m) => m.isGroup).length, nDark = view3d.scene.background.getHSL({}).l < .2, nSun = view3d.sun.intensity, nEnv = view3d.scene.environmentIntensity;
+        view3d.setNight(false);
+        ok(nSpots >= 2 && nMasts === 4 && nDark && nSun < .5 && nEnv < .2 && sc.spots.length === 0 && view3d.sun.intensity > 1 && view3d.scene.environmentIntensity === 1, '3D: kveldsmodus gir mørk himmel og lyskastere på fire master, og kan slås av igjen', `${nSpots} lys, ${nMasts} master`);
         // G-Wagen: åpen kupé. Sikt fra setehøyde bakover til bakstykket, og rett ned til setet (ingen flate i vindushøyde).
         const { buildObject } = await import('../js/view/models3d.js');
         const gw = buildObject({ ...S.makeItem(st, 'car', { x: 0, y: 0 }), model: 'gwagen', ...(({ w, d, h }) => ({ w, d, h }))(CATALOG.car.variants.gwagen) }); gw.updateMatrixWorld(true);
