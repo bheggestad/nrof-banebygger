@@ -165,6 +165,11 @@ export function renderProps(host, store, editor) {
   if (c.variants) host.append(field(c.variantLabel || 'Modell', select(Object.entries(c.variants).map(([k, v]) => [k, v.name]), variantKey(o), (v) => upd((x) => { x.model = v; delete x.w; delete x.d; delete x.h; })), c.variantHint === undefined ? 'Målene følger modellen.' : c.variantHint || undefined));
   if (c.tints) host.append(tintField(o, c, upd));
   if (o.type === 'car' && variantKey(o) === 'amarok') host.append(check('Hardtop (plantopp) over lasteplanet', !o.noCanopy, (v) => upd((x) => (v ? delete x.noCanopy : (x.noCanopy = true)))));
+  if (o.type === 'propPistol') { // målene og 2D-symbolet følger valgene
+    host.append(field('Sikte', select([['rds', 'Rødpunktsikte'], ['irons', 'Jernsikter']], o.irons ? 'irons' : 'rds', (v) => upd((x) => (v === 'irons' ? (x.irons = true) : delete x.irons)))));
+    host.append(check('Lykt under løpet', !o.noLight, (v) => upd((x) => (v ? delete x.noLight : (x.noLight = true)))));
+    host.append(check('Sleiden i bakre stilling (låst åpen)', !!o.slideBack, (v) => upd((x) => (v ? (x.slideBack = true) : delete x.slideBack))));
+  }
   if (!o.points && (c.scoring || c.noShoot)) { const hold = holderOf(store.stage, o); if (hold) host.append(h('p.measure', { text: `Står i holder ${hold.n} på ${hold.track}.` })); }
 
   if (o.points) {
@@ -684,6 +689,9 @@ function sharedProps(store, items) {
     if (ct.variants) add(`${ct.variantLabel || 'Modell'} – ${ct.name}`, (o) => o.type === t, Object.entries(ct.variants).map(([k, v]) => [k, v.name]), (o) => variantKey(o), (x, v) => { x.model = v; delete x.w; delete x.d; delete x.h; });
     if (ct.signs) add(`Tegn på skiltet – ${ct.name}`, (o) => o.type === t, ct.signs.map((sg) => [sg, sg === '!' ? '! Utropstegn' : '? Spørsmålstegn']), (o) => (ct.signs.includes(o.sign) ? o.sign : ct.sign), (x, v) => (v === ct.sign ? delete x.sign : (x.sign = v)));
   }
+  add('Pistol: sikte', (o) => o.type === 'propPistol', [['rds', 'Rødpunktsikte'], ['irons', 'Jernsikter']], (o) => (o.irons ? 'irons' : 'rds'), (x, v) => (v === 'irons' ? (x.irons = true) : delete x.irons));
+  add('Pistol: lykt', (o) => o.type === 'propPistol', [['1', 'Med lykt'], ['', 'Uten lykt']], (o) => (o.noLight ? '' : '1'), (x, v) => (v ? delete x.noLight : (x.noLight = true)));
+  add('Pistol: sleide', (o) => o.type === 'propPistol', [['', 'Fremre stilling'], ['1', 'Bakre stilling (låst åpen)']], (o) => (o.slideBack ? '1' : ''), (x, v) => (v ? (x.slideBack = true) : delete x.slideBack));
   add('No Shoot: rødt kryss', (o) => isNoShoot(o.type), [['', 'Uten kryss'], ['1', 'Med rødt kryss']], (o) => (o.cross ? '1' : ''), (x, v) => (v ? (x.cross = true) : delete x.cross));
   add('Antall i høyden', (o) => !!c(o).stackable, [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (o) => String(o.stack || 1), (x, v) => (x.stack = +v));
   add('Sperrebånd: farge', (o) => o.type === 'tape', [['red', 'Rød/hvit'], ['yellow', 'Gul/svart']], (o) => o.tapeColor || 'red', (x, v) => (x.tapeColor = v));

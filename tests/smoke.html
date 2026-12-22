@@ -535,6 +535,21 @@ try {
       for (let i = 0; i < ix.count; i += 3) { A.fromBufferAttribute(p, ix.getX(i)); B.fromBufferAttribute(p, ix.getX(i + 1)); C.fromBufferAttribute(p, ix.getX(i + 2)); Nv.fromBufferAttribute(nn, ix.getX(i)); if (B.sub(A).cross(C.sub(A)).dot(Nv) <= 0) wrong++; }
       ok(MG.children.length === 1 && ix.count === 72 && wrong === 0, '3D: speilvendte deler får riktig forside når de slås sammen', wrong + ' feil');
     }
+    { // Pistol (Glock-type) med valg: lykt, sleide og sikte. Målene, 2D-symbolet og 3D-modellen følger valgene.
+      const C = await import('../js/core/catalog.js');
+      const bad = [];
+      for (const v of [{}, { noLight: true }, { slideBack: true }, { irons: true }, { noLight: true, slideBack: true, irons: true }]) {
+        const o = S.normalizeItem(JSON.parse(JSON.stringify({ ...S.makeItem(sE, 'propPistol', { x: 0, y: 0 }), ...v })));
+        for (const k of Object.keys(v)) if (o[k] !== true) bad.push(k + ' lagres ikke');
+        { const { coplanarOverlaps } = await import('./zscan.js'); const zh = coplanarOverlaps(buildObject(o)); if (zh.length) bad.push(JSON.stringify(v) + ' blafrer: ' + zh[0].a + ' / ' + zh[0].b); }
+        const D = dims(o), sz = new THREE.Box3().setFromObject(buildObject(o)).getSize(new THREE.Vector3());
+        if (Math.abs(sz.x - D.w) > .002 || Math.abs(sz.z - D.d) > .002 || Math.abs(sz.y - D.h) > .002) bad.push(`${JSON.stringify(v)}: 3D ${sz.x.toFixed(3)}×${sz.z.toFixed(3)}×${sz.y.toFixed(3)} / 2D ${D.w}×${D.d}×${D.h}`);
+      }
+      const P = (x) => ({ type: 'propPistol', ...x }), d0 = dims(P({})), dL = dims(P({ noLight: true })), dB = dims(P({ slideBack: true })), dI = dims(P({ irons: true }));
+      ok(!bad.length && dL.w < d0.w && dB.w > d0.w && dI.d < d0.d && C.iconOf(P({})) !== C.iconOf(P({ slideBack: true })) && S.normalizeItem({ type: 'propPistol', x: 0, y: 0, noLight: 0 }).noLight === undefined, 'pistol: lykt, sleide og sikte kan velges og lagres; målene, 2D-symbolet og 3D følger valgene', bad.join(' | ') || `${d0.w}×${d0.d} · uten lykt ${dL.w} · sleide bak ${dB.w} · jernsikter ${dI.d}`);
+      const mg = S.makeItem(sE, 'magPistol', { x: 0, y: 0 }), mD = dims(mg), mS = new THREE.Box3().setFromObject(buildObject(mg)).getSize(new THREE.Vector3());
+      ok(Math.abs(mS.x - mD.w) < .002 && Math.abs(mS.z - mD.d) < .002 && near(mD.d, .1285, .002) && !C.CATALOG.magPistol.icon.includes('#526075'), 'pistolmagasinet (Glock-type) har samme mål i 2D og 3D', `${mS.x.toFixed(3)}×${mS.z.toFixed(3)}`);
+    }
   }
 
   // ---------- 7c. Oppgaver, M72 og drone som utstyr ----------

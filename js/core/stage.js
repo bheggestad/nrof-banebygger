@@ -546,6 +546,7 @@ export function normalizeItem(r) {
     if (o.label && o.label.startsWith('Bil (VW Amarok)')) o.label = 'Bil' + o.label.slice(15); // gammelt automatisk navn
   }
   if (r.type === 'car' && r.noCanopy) o.noCanopy = true; // Amarok uten hardtop (standard er med)
+  if (r.type === 'propPistol') { if (r.noLight) o.noLight = true; if (r.slideBack) o.slideBack = true; if (r.irons) o.irons = true; } // pistolvalg (standard: lykt, sleide fremme, rødpunkt)
   if (c.tints && c.tints[r.tint] && r.tint !== Object.keys(c.tints)[0]) o.tint = r.tint;
   if (c.stackable) o.stack = Math.round(num(r.stack, 1, 4, 1));
   if (r.link) o.link = str(r.link, 80);

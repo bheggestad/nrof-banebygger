@@ -402,7 +402,7 @@ export class Plan2D {
     const p = this.px(1);
     const fp = localFootprint(o), fw = fp[1].x * 2, fd = Math.max(fp[2].y * 2, feetDepth(o));
     const board = figureBoard(o);
-    const sil = variantOf(o)?.silhouette || c.silhouette;
+    const sil = variantOf(o)?.silhouette || c.form?.(o)?.silhouette || c.silhouette; // form: pistolen (valgene endrer omrisset)
     let body = '';
     if (c.topView === 'car') body += this.#carTop(o, w, d);
     else if (c.topView === 'cone') body += this.#coneTop(w);

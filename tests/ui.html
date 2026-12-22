@@ -432,6 +432,14 @@ try {
   click(pal('Plasttønne (200 l)'));
   click(await wait(() => btnText($('#side'), 'Hvit')));
   ok(await wait(() => $('#side .props-head').innerHTML.includes('#f1f2ee')), 'tønna kan gjøres hvit');
+  // Pistol: sikte, lykt og sleide i egenskapene
+  click(pal('Pistol'));
+  { const sight = await wait(() => [...$$('#side select')].find((x) => [...x.options].some((o) => o.value === 'irons')));
+    const chk = (t) => [...$$('#side label.check')].find((l) => l.textContent.includes(t))?.querySelector('input');
+    const lightChk = chk('Lykt under løpet'), backChk = chk('bakre stilling');
+    ok(!!sight && sight.value === 'rds' && lightChk?.checked && backChk && !backChk.checked, 'pistol: sikte (rødpunkt), lykt (på) og sleide (fremme) i egenskapene');
+    if (backChk) { backChk.checked = true; backChk.dispatchEvent(new w.Event('change', { bubbles: true })); }
+    ok(await wait(() => st0.primary?.type === 'propPistol' && st0.primary.slideBack === true), 'pistol: sleiden kan settes i bakre stilling'); }
 
   // Navn i skissen (6C + egne ønsker): standard bare mål, NS og skilt; per type og per objekt; flytt navnet
   { const st = st0.stage, barrel = st0.primary, fig = st.items.find((o) => o.type === 'full');

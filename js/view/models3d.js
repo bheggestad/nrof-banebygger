@@ -1,7 +1,7 @@
 // 3D-modeller bygget fra katalogmålene. Lokalt: x = bredde, z = dybde (front mot +z), y = opp.
 // Alle modeller holder seg innenfor fotavtrykket w × d (sentrert i origo), slik at 3D stemmer med 2D.
 import * as THREE from 'three';
-import { CATALOG, dims, figureBoard, variantKey, tintOf, GUN_PROFILES, PANEL_FEET } from '../core/catalog.js';
+import { CATALOG, dims, figureBoard, variantKey, tintOf, GUN_PROFILES, PANEL_FEET, GLOCK, pistolOpts } from '../core/catalog.js';
 import { FIGURES, FIG_COLORS, BOARD_T, BOARD_Z, stadium, ringLabels } from '../core/figures.js';
 import { barricadeProfile, popperProfile, panelOpenings } from '../core/shapes.js';
 import { segmentsOf } from '../core/stage.js';
@@ -1888,12 +1888,7 @@ function pmag(o) {
   return layGun(g, o);
 }
 function magazine(o, rifle) {
-  if (rifle) return pmag(o);
-  const { w, d, h } = dims(o);
-  const g = new THREE.Group(), m = mat('#2f3338', { roughness: .55, metalness: .3 });
-  g.add(box(w * .9, h * .85, d * .92, null, 0, 0, -d * .02, m));
-  g.add(box(w, h * .95, d * .08, '#1c1f22', 0, 0, d * .46));
-  return g;
+  return rifle ? pmag(o) : glockMag(o);
 }
 // ---------- Våpen som utstyr (uten magasin, liggende på siden) ----------
 // Bygges i millimeter sett fra høyre side: x = mot munningen, y = opp, z = mot høyre side.
@@ -2030,29 +2025,96 @@ function arRifle(o) {
   return layGun(g, o);
 }
 
-/** Polymerpistol (slagstift): sleide med riller, sikter, skinne, avtrekkerbøyle og tom magasinbrønn. */
+/** Stiplet grep (som på klubbens pistol): mørk, ru overflate med lyse prikker. UV i mm: én flis = 24 mm. */
+function stippleMat() {
+  const t = cachedTex('stipple', () => {
+    const tx = canvasTex(128, 128, (x, W, H) => {
+      x.fillStyle = '#202225'; x.fillRect(0, 0, W, H);
+      const r = rng(77);
+      for (let i = 0; i < 900; i++) {
+        const v = r();
+        x.fillStyle = v < .5 ? `rgba(0,0,0,${.25 + r() * .4})` : v < .97 ? `rgba(150,155,160,${.12 + r() * .25})` : `rgba(190,190,180,${.3 + r() * .3})`;
+        x.beginPath(); x.arc(r() * W, r() * H, .5 + r() * 1.3, 0, Math.PI * 2); x.fill();
+      }
+    }, true);
+    tx.repeat.set(1 / 24, 1 / 24);
+    return tx;
+  });
+  return mat('#ffffff', { map: t, roughness: .95 });
+}
+/**
+ * Pistol (Glock 19-type, etter bilder av klubbens egen): polymerramme med stiplet grep, sleide med griperiller bak og
+ * foran, utkastport med kammeret synlig, korn og enten rødpunktsikte (lukket hus med glass) eller bakre sikte.
+ * Valg: lykt på skinnen (med brytere og riflet lykthode) og sleiden i bakre stilling (løpet stikker fram).
+ * Profilene står i GLOCK (catalog.js), samme som 2D-symbolet. Ingen skrift og uten magasin.
+ */
 function pistolModel(o) {
-  const M = gunMats(), g = new THREE.Group(), Y = 18;
-  const slide = mat('#1a1c1e', { roughness: .4, metalness: .6 }), frame = mat('#25272a', { roughness: .82 });
-  // Sleide med bakre griperiller, utkastport (kammeret synlig) og sikter
-  g.add(gx([[0, 4], [186, 4], [186, 28], [181, 33], [5, 33], [0, 29]], 25.5, slide, 1));
-  for (let i = 0; i < 8; i++) g.add(gb(8 + i * 4.5, 10 + i * 4.5, 8, 30, 26.3, M.hole));
-  g.add(gb(92, 138, 26, 33.3, 11, M.light, 6));
-  g.add(gb(14, 24, 33, 39, 7, slide, -6.5), gb(14, 24, 33, 39, 7, slide, 6.5), gb(174, 180, 33, 38.5, 3.5, slide));
-  g.add(gxc(6.5, 185.4, 186.6, Y, M.light, 0, 16), gxc(4.5, 186.4, 187.2, Y, M.hole, 0, 12));
-  // Ramme: skinne under løpet, ramme bak, grep (vinklet), avtrekkerbøyle
-  g.add(gx([[66, 4], [184, 4], [184, -4], [178, -10], [118, -11], [110, -6], [66, -6]], 26, frame, 1));
-  for (const x of [140, 156, 170]) g.add(gb(x, x + 6, -11.6, -10, 18, M.hole));
-  g.add(gx([[-10, 3], [66, 3], [66, -6], [60, -8], [58, -20], [50, -44], [42, -70], [36, -92], [-20, -94], [-24, -88], [-12, -40], [-8, -26], [-16, -10], [-18, -4]], 30, frame, 5, 0, [], true));
-  g.add(gx([[-4, -32], [46, -36], [40, -62], [34, -84], [-14, -86], [-10, -54]], 30.8, mat('#1c1e20', { roughness: 1 }), .3)); // grepsflater
-  g.add(gb(-16, 32, -95.2, -92.5, 20, M.hole)); // tom magasinbrønn i bunnen av grepet
-  g.add(gx([[60, -8], [112, -6], [114, -10], [110, -30], [98, -38], [66, -40], [58, -30], [58, -20]], 14, frame, 1, 0,
-    [[[66, -10], [106, -9], [103, -28], [95, -33], [70, -34], [64, -26]]]));
-  g.add(gx([[80, -8], [86, -8], [87, -18], [84, -28], [80, -30], [81, -18]], 6, M.poly, .5));
-  g.add(gb(81.6, 83.4, -26, -14, 7, M.hole)); // sikring i avtrekkeren
-  g.add(gb(56, 76, -2, 2, 1.5, slide, -14.6)); // sleidestopp
-  g.add(gb(60, 67, -14, -8, 31, frame)); // magasinutløser
-  g.add(gb(80, 90, -1, 3, 30, slide)); // demonteringsspak
+  const G = GLOCK, op = pistolOpts(o), dx = op.back ? -G.SB : 0, sh = (pts) => pts.map(([x, y]) => [x + dx, y]);
+  const M = gunMats(), g = new THREE.Group(), Y = 9.5; // løpets akse
+  const slide = mat('#1d2023', { roughness: .42, metalness: .55 }), frame = mat('#26292c', { roughness: .85 });
+  const barrel = mat('#5d6266', { roughness: .3, metalness: .8 }), red = mat('#b3262a', { roughness: .5 });
+  const housing = mat('#1b1d1f', { roughness: .55, metalness: .35 }), white = mat('#e8e6de', { roughness: .6 });
+  // Ramme: overdel med skinne, grep (avrundet) med stiplede flater, avtrekkerbøyle og avtrekker.
+  g.add(gx(G.upper, 26, frame, 1.5, 0, [], true));
+  g.add(gx(G.grip, 30, frame, 5, 0, [], true));
+  g.add(gx(G.gripPanel, 30.8, stippleMat(), .3));
+  g.add(gx(G.guard, 12.5, frame, 1.2, 0, [G.guardHole]));
+  g.add(gx(G.trigger, 6, red, .5), gb(98.4, 100.2, -30, -16, 6.6, M.hole)); // avtrekker med sikring
+  g.add(gb(-7, 57, -94.6, -92.4, 21, M.hole)); // tom magasinbrønn
+  for (const s of [-1, 1]) {
+    g.add(gb(48, 62, -5, -1, 1.2, slide, s * 13.7)); // sleidestopp
+    g.add(gb(91, 97, -5.5, -2, 1, M.steel, s * 13.6)); // demonteringsspak
+    g.add(gb(53, 62, -36, -28, .8, frame, s * 15.4)); // magasinutløser
+  }
+  g.add(gzc(1.6, 84, -6.5, -13.4, 13.4, M.light, 10), gzc(1.6, 67, -9, -13.4, 13.4, M.light, 10)); // pinner
+  if (!op.light) g.add(gb(146, 152, -11.1, -9.5, 22, M.hole)); // tverrspor i skinnen
+  // Sleide: griperiller bak og foran, utkastport (høyre side og toppen), utdrager, bakplate og korn.
+  g.add(gx(sh(G.slide), 25.5, slide, 1.2, 0, [], true));
+  for (let x = 5; x <= 29; x += 3.4) g.add(gb(x + dx, x + 1.6 + dx, 2.5, 17.5, 26.2, M.hole));
+  for (let x = 128; x <= 160; x += 3.4) g.add(gb(x + dx, x + 1.6 + dx, 3, 16.5, 26.2, M.hole));
+  g.add(gb(75 + dx, 106 + dx, 11, 19.5, .7, M.hole, 12.75), gb(75 + dx, 106 + dx, 19.2, 19.85, 11.5, M.hole, 7)); // porten
+  if (!op.back) g.add(gb(77, 104, 12.5, 20.3, 12.3, barrel, 7.6)); // kammeret (løpet) i porten
+  else g.add(gb(74, 79.3, 12, 20.2, 12.3, barrel, 7.6)); // kammeret så vidt synlig foran i den åpne porten
+  g.add(gb(68 + dx, 74 + dx, 12, 15.5, .9, M.light, 12.9)); // utdrager
+  g.add(gb(-.5 + dx, .3 + dx, 3, 16, 17, M.light)); // bakplate
+  g.add(gx(sh(G.front), 3.2, slide, .3));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(1.1, 12), white); dot.rotation.y = -Math.PI / 2; dot.position.set(160.2 + dx, 22.6, 0); g.add(dot);
+  // Løpet: munningen i fremre stilling, eller stikker fram foran sleiden i bakre stilling.
+  const mz = op.back ? 171.6 : 174.6;
+  g.add(gxc(6.2, op.back ? 100 : 150, mz, Y, barrel, 0, 20), gxc(4.3, mz - .1, mz + .3, Y, M.hole, 0, 16));
+  if (op.rds) {
+    // Lukket rødpunktsikte: plate, lav bakdel, hus med to sidevegger rundt glasset og avfaset tak.
+    const glass = mat('#2a4a46', { roughness: .05, metalness: .9 });
+    g.add(gb(12 + dx, 52 + dx, 19.5, 21.5, 22, housing));
+    g.add(gx(sh([[13, 21.5], [24.5, 21.5], [24.5, 28], [14.5, 27], [13, 25.5]]), 23, housing, 1, 0, [], true));
+    g.add(gb(24 + dx, 52 + dx, 21.5, 24.5, 23, housing));
+    for (const s of [-1, 1]) g.add(gb(24 + dx, 52 + dx, 24.5, 35.5, 2.6, housing, s * 10.2));
+    g.add(gx(sh([[24, 35.5], [52, 35.5], [52, 36], [47.5, 41], [27, 41], [24, 38]]), 23, housing, .8, 0, [], true));
+    g.add(gb(37 + dx, 37.6 + dx, 24.5, 35.5, 17.8, glass));
+    g.add(gzc(2.6, 19 + dx, 24, 11.5, 12.6, M.rubber, 12), gzc(2.6, 19 + dx, 24, -12.6, -11.5, M.rubber, 12)); // knapper
+  } else {
+    // Bakre sikte med hakk (to halvdeler) og hvite kanter.
+    for (const s of [-1, 1]) g.add(gx(sh(G.rear), 9, slide, .4, s * 6.25));
+  }
+  if (op.light) {
+    // Våpenlykt: feste på skinnen, kropp, brytere på begge sider foran avtrekkerbøylen, riflet lykthode og glass.
+    const lt = mat('#1b1d1f', { roughness: .5, metalness: .4 });
+    g.add(gx(G.lightClamp, 24, lt, 1), gx(G.light, 30, lt, 3, 0, [], true));
+    for (const s of [-1, 1]) g.add(gx(G.lightSwitch, 1, lt, .2, s * 15.5));
+    g.add(gxc(15.5, 183, 201, -29.5, lt, 0, 36));
+    for (let x = 185; x <= 198; x += 3) g.add(gxc(16, x, x + 1.3, -29.5, lt, 0, 36));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(13, 32), mat('#d6dde0', { roughness: .08, metalness: .5 })); lens.rotation.y = Math.PI / 2; lens.position.set(201.3, -29.5, 0); g.add(lens);
+  }
+  return layGun(g, o);
+}
+/** Pistolmagasin (Glock 17-type): svart polymer, utvidet bunnplate, oransje mater og hakk til magasinutløseren. Ligger som riflemagasinet. */
+function glockMag(o) {
+  const G = GLOCK.mag, g = new THREE.Group(), body = mat('#1f2124', { roughness: .7 });
+  g.add(gx(G.body, 23.5, body, 2.5, 0, [], true));
+  g.add(gx(G.floor, 25.5, body, 2, 0, [], true));
+  g.add(gx(G.follower, 12, mat('#e0702a', { roughness: .6 }), .4));
+  for (const s of [-1, 1]) g.add(gb(-14, 11, -1.5, 1.2, 3, body, s * 8.2)); // matelepper
+  g.add(gb(15.6, 17, -42, -35, 10, mat('#0c0d0e', { roughness: 1 }))); // hakk til magasinutløseren
   return layGun(g, o);
 }
 

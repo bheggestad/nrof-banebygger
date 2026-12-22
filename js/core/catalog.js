@@ -49,13 +49,11 @@ const icon = {
   task: taskIcon('#7a5a36', '!'),
   grenadeArea: '<circle r="32" fill="none" stroke="#947238" stroke-width="3" stroke-dasharray="6 4"/><circle r="16" fill="#d9d0ae" stroke="#947238" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15">ØV</text>',
   handGrenade: '<ellipse cy="10" rx="20" ry="25" fill="#2f6fd0" stroke="#1b437e" stroke-width="3"/><path d="M-9 -14V-26H9V-14Z" fill="#9aa3ab" stroke="#4d555c" stroke-width="2"/><path d="M9 -23L21 -10V16" fill="none" stroke="#4d555c" stroke-width="4"/><circle cx="-14" cy="-28" r="6" fill="none" stroke="#9aa3ab" stroke-width="3"/>',
-  // Rifle og pistol sett fra siden (= ovenfra når de ligger på siden). Tom magasinbrønn.
+  // Rifle sett fra siden (= ovenfra når den ligger på siden). Tom magasinbrønn. Pistolen og pistolmagasinet: se GLOCK.
   propRifle: '<path d="M-47.33 -3.61L-46 -4.06L-30.67 -3.61L-27.78 -3.17L-26.22 -2.28L-26.22 0.39L-29.56 1.28L-35.11 2.39L-39.56 4.83L-42.89 8.17L-44.44 11.28L-45.11 12.17L-47.33 12.39ZM-48.11 12.61L-47.22 12.61L-47.22 -4.06L-48.11 -4.06ZM-26.22 -0.17L-22.44 -0.17L-22.44 -3.5L-26.22 -3.5ZM-24.44 -2.72L-22.67 -2.72L-22.67 -3.61L-24.44 -3.61ZM-22.89 -0.5L-0.67 -0.5L-0.67 0.28L-1.56 1.17L-22.22 1.17L-22.89 0.39ZM-11.44 6.94L-2.11 6.94L-2.11 1.17L-11.44 1.17ZM-19.33 1.17L-14.44 1.17L-14.89 3.06L-15.67 5.94L-16.78 9.83L-17.78 12.61L-20 13.06L-21.11 12.39L-20.22 8.17L-19.56 3.72L-20 1.72ZM-22.89 -0.5L-1.78 -0.5L-1.78 -3.39L-22.22 -3.39L-22.89 -2.72ZM-22.67 -3.39L36.67 -3.39L36.67 -4.28L-22.67 -4.28ZM-1.78 1.72L36.67 1.5L37.33 0.94L37.33 -2.83L36.67 -3.39L-1.78 -3.39ZM37.33 -0.89L42.22 -0.89L42.22 -2.78L37.33 -2.78ZM42.22 -0.61L48.11 -0.61L48.11 -3.06L42.22 -3.06ZM-15.56 -4.28L-5.56 -4.28L-4.67 -4.94L-0.89 -6.72L-0.89 -7.39L-15.56 -7.39Z" fill="#2f3438" stroke="#121416" stroke-width=".8" stroke-linejoin="round"/><path d="M-15.33 1.17L-10.67 1.17L-10.67 1.94L-11.11 3.94L-12 4.72L-14.44 4.72L-15.22 3.94ZM-14.33 1.61L-11.44 1.61L-11.67 3.61L-12.33 4.17L-14 4.17L-14.33 3.5Z" fill="#2f3438" fill-rule="evenodd" stroke="#121416" stroke-width=".7"/><path d="M-25.11 -6.43L-19.56 -6.43L-19.56 -11.46L-25.11 -11.46ZM-19.56 -6.46L-17.33 -6.46L-17.33 -11.43L-19.56 -11.43ZM-17.33 -7.28L-0.67 -7.28L-0.67 -10.61L-17.33 -10.61ZM-14.89 -6.78L-13.44 -6.78L-13.44 -11.11L-14.89 -11.11ZM-2.44 -6.78L-1 -6.78L-1 -11.11L-2.44 -11.11ZM-12 -6.83L-7.78 -6.83L-7.78 -11.06L-12 -11.06ZM-11.44 -10.94L-8.33 -10.94L-8.33 -13.06L-11.44 -13.06ZM-0.67 -7.28L0.89 -6.83L5 -6.76L5 -11.13L0.89 -11.06L-0.67 -10.61Z" fill="#1f2326" stroke="#0c0d0e" stroke-width=".8" stroke-linejoin="round"/><path d="M3.53 0.63L3.86 0.5L4 0.17L3.86 -0.16L3.53 -0.3L0.91 -0.3L0.58 -0.16L0.44 0.17L0.58 0.5L0.91 0.63ZM8.64 0.63L8.97 0.5L9.11 0.17L8.97 -0.16L8.64 -0.3L6.02 -0.3L5.69 -0.16L5.56 0.17L5.69 0.5L6.02 0.63ZM13.76 0.63L14.09 0.5L14.22 0.17L14.09 -0.16L13.76 -0.3L11.13 -0.3L10.8 -0.16L10.67 0.17L10.8 0.5L11.13 0.63ZM18.87 0.63L19.2 0.5L19.33 0.17L19.2 -0.16L18.87 -0.3L16.24 -0.3L15.91 -0.16L15.78 0.17L15.91 0.5L16.24 0.63ZM23.98 0.63L24.31 0.5L24.44 0.17L24.31 -0.16L23.98 -0.3L21.36 -0.3L21.03 -0.16L20.89 0.17L21.03 0.5L21.36 0.63ZM29.09 0.63L29.42 0.5L29.56 0.17L29.42 -0.16L29.09 -0.3L26.47 -0.3L26.14 -0.16L26 0.17L26.14 0.5L26.47 0.63ZM34.2 0.63L34.53 0.5L34.67 0.17L34.53 -0.16L34.2 -0.3L31.58 -0.3L31.25 -0.16L31.11 0.17L31.25 0.5L31.58 0.63ZM1.56 -1.17L4.89 -1.17L5.78 -2.83L2.44 -2.83ZM6.67 -1.17L10 -1.17L10.89 -2.83L7.56 -2.83ZM11.78 -1.17L15.11 -1.17L16 -2.83L12.67 -2.83ZM16.89 -1.17L20.22 -1.17L21.11 -2.83L17.78 -2.83ZM22 -1.17L25.33 -1.17L26.22 -2.83L22.89 -2.83ZM27.11 -1.17L30.44 -1.17L31.33 -2.83L28 -2.83ZM-12.28 -5.33L-11.92 -5.48L-11.78 -5.83L-11.92 -6.19L-12.28 -6.33L-13.72 -6.33L-14.08 -6.19L-14.22 -5.83L-14.08 -5.48L-13.72 -5.33ZM-9.17 -5.33L-8.81 -5.48L-8.67 -5.83L-8.81 -6.19L-9.17 -6.33L-10.61 -6.33L-10.96 -6.19L-11.11 -5.83L-10.96 -5.48L-10.61 -5.33ZM-6.22 -5.5L-5.91 -5.63L-5.78 -5.94L-5.91 -6.26L-6.22 -6.39L-7.56 -6.39L-7.87 -6.26L-8 -5.94L-7.87 -5.63L-7.56 -5.5Z" fill="#0c0d0e"/>',
-  propPistol: '<path d="M-32 -17H34V-4H30V2H-8L-15 30H-34L-26 0L-34 -4Z" fill="#2c3034" stroke="#111315" stroke-width="2" stroke-linejoin="round"/><path d="M-8 2Q-6 13 4 13Q9 13 9 2" fill="none" stroke="#2c3034" stroke-width="3.2"/><path d="M-31 27H-17" stroke="#08090a" stroke-width="3.5"/><path d="M28 -17V-21H31V-17M-27 -17V-21H-21V-17" fill="#2c3034" stroke="#2c3034" stroke-width="2"/><path d="M-26 -14V-7M-22 -14V-7M-18 -14V-7" stroke="#111315" stroke-width="1.5"/>',
   // M72-rør
   m72: '<rect x="-44" y="-6" width="88" height="12" rx="3" fill="#55603f" stroke="#2c331f" stroke-width="2"/><rect x="-48" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="41" y="-7.5" width="7" height="15" rx="2" fill="#1f2326"/><rect x="-8" y="-4" width="18" height="8" rx="1" fill="#3a4430"/><path d="M-30 -6V6M24 -6V6" stroke="#2c331f" stroke-width="1.5"/>',
   drone: '<path d="M-30 -22L30 22M30 -22L-30 22" stroke="#385466" stroke-width="7"/><rect x="-11" y="-14" width="22" height="28" rx="8" fill="#476a7d"/><g fill="#d9e7eb" stroke="#385466" stroke-width="2"><circle cx="-30" cy="-22" r="11"/><circle cx="30" cy="-22" r="11"/><circle cx="-30" cy="22" r="11"/><circle cx="30" cy="22" r="11"/></g>',
-  magPistol: '<path d="M-10 -28H10L7 26H-9Z" fill="#526075" stroke="#25313f" stroke-width="3"/>',
   magRifle: '<path d="M-15.34 -32.83L2.16 -32.83L3.72 -30.02L3.72 -28.38L3.72 -26.9L3.72 -25.41L3.72 -23.93L3.72 -22.44L3.72 -20.96L3.72 -19.47L3.72 -17.99L3.72 -16.57L3.74 -15.23L3.78 -13.88L3.84 -12.53L3.92 -11.19L4.01 -9.84L4.13 -8.49L4.27 -7.14L4.42 -5.8L4.6 -4.45L4.8 -3.1L5.01 -1.75L5.25 -0.39L5.5 0.96L5.78 2.31L6.07 3.67L6.39 5.02L6.72 6.38L7.08 7.74L7.45 9.1L7.85 10.46L8.26 11.83L8.7 13.19L9.16 14.56L9.63 15.92L10.13 17.29L10.65 18.66L11.19 20.04L11.75 21.41L12.33 22.79L-5.2 30.29L-5.87 28.7L-6.52 27.11L-7.14 25.51L-7.75 23.91L-8.33 22.31L-8.88 20.71L-9.42 19.11L-9.93 17.51L-10.42 15.9L-10.89 14.29L-11.33 12.69L-11.75 11.08L-12.15 9.46L-12.53 7.85L-12.88 6.24L-13.21 4.62L-13.51 3.01L-13.79 1.39L-14.05 -0.23L-14.28 -1.85L-14.5 -3.47L-14.68 -5.09L-14.85 -6.71L-14.99 -8.33L-15.11 -9.95L-15.2 -11.57L-15.27 -13.19L-15.32 -14.82L-15.34 -16.44L-15.34 -17.99L-15.34 -19.47L-15.34 -20.96L-15.34 -22.44L-15.34 -23.93L-15.34 -25.41L-15.34 -26.9L-15.34 -28.38L-15.34 -29.87L-15.34 -31.35ZM-6.9 30.68L13.21 22.07L14.44 22.57L15.34 23.88L14.91 25.25L-4.63 33.62L-6.2 33.1ZM-10.63 17.15L-9.74 16.87L-9.41 17.92L-10.31 18.2ZM7.74 11.41L8.64 11.14L8.96 12.18L8.07 12.46ZM-9.7 20.06L-8.81 19.76L-8.46 20.79L-9.35 21.09ZM8.53 13.88L9.42 13.58L9.77 14.62L8.88 14.92ZM-8.7 22.95L-7.82 22.63L-7.44 23.66L-8.32 23.98ZM9.39 16.36L10.27 16.04L10.64 17.07L9.76 17.39Z" fill="#26292c" stroke="#0e0f10" stroke-width=".9" stroke-linejoin="round"/><path d="M1.38 -22.15L1.38 -20.96L1.38 -19.77L1.38 -18.58L1.38 -17.4L1.38 -16.28L1.4 -15.18L1.43 -14.07L1.47 -12.97L1.53 -11.86L1.6 -10.76L1.68 -9.65L1.77 -8.55L1.88 -7.44L2 -6.34L2.13 -5.23L2.28 -4.13L2.44 -3.02L2.61 -1.91L2.79 -0.81L-11.37 1.64L-11.58 0.37L-11.78 -0.9L-11.96 -2.17L-12.13 -3.43L-12.28 -4.7L-12.42 -5.97L-12.54 -7.24L-12.65 -8.51L-12.75 -9.78L-12.82 -11.05L-12.89 -12.33L-12.94 -13.6L-12.97 -14.87L-12.99 -16.14L-13 -17.4L-13 -18.58L-13 -19.77L-13 -20.96L-13 -22.15Z" fill="#3b3f43"/><path d="M-12.06 -20.96L0.44 -20.96M-12.06 -19.06L0.44 -19.06M-12.06 -17.16L0.44 -17.16M-12.04 -15.14L0.46 -15.38M-11.98 -13.12L0.51 -13.59M-11.89 -11.11L0.59 -11.81M-11.76 -9.09L0.71 -10.03M-11.59 -7.08L0.86 -8.24M-11.38 -5.06L1.04 -6.46M-11.14 -3.05L1.26 -4.67M-10.85 -1.04L1.51 -2.88" stroke="#151617" stroke-width=".7"/>',
   text: '<text y="14" text-anchor="middle" font-size="44" font-weight="700" fill="#20353c">T</text>',
   ao: '<path d="M-38 -30H38V30H-38Z" fill="none" stroke="#248b65" stroke-width="4" stroke-dasharray="8 5"/><text y="9" text-anchor="middle" font-size="22" font-weight="700" fill="#248b65">AO</text>',
@@ -150,6 +148,83 @@ function gunIcon(key) {
 }
 const GUN_ICONS = Object.fromEntries(Object.keys(GUN_PROFILES).map((k) => [k, gunIcon(k)]));
 
+/**
+ * Pistol (Glock 19-type, etter bilder av klubbens egen) og magasinet (Glock 17-type, passer begge).
+ * Millimeter sett fra høyre side: x mot munningen (0 = bakkant av sleiden i fremre stilling), y opp (0 = underkant av
+ * sleiden). Brukes både til 2D-symbolet og 3D-modellen, så målene alltid stemmer. Sleiden, siktene og rødpunktsiktet
+ * flyttes SB mm bakover når sleiden står i bakre stilling (låst åpen); løpet stikker da fram foran sleiden.
+ */
+export const GLOCK = {
+  SB: 26,
+  slide: [[0, 0], [174, 0], [174, 14], [168.5, 19.5], [1.5, 19.5], [0, 18]],
+  port: [[75, 11], [106, 11], [106, 19.5], [75, 19.5]], // utkastport (høyre side og toppen)
+  hood: [[77, 12.5], [104, 12.5], [104, 19.5], [77, 19.5]], // løpets kammer synlig i porten (fremre stilling)
+  hoodBack: [[74, 12], [79.3, 12], [79.3, 18.5], [74, 18.5]], // kammeret så vidt synlig foran i porten (bakre stilling)
+  barrelOut: [[147.5, 3.3], [171.6, 3.3], [171.6, 15.7], [147.5, 15.7]], // løpet foran sleiden (bakre stilling)
+  front: [[160, 19.5], [165.5, 19.5], [165.5, 24.5], [161.5, 24.5]], // korn
+  rear: [[5, 19.5], [18, 19.5], [18, 25], [7.5, 25], [5, 23]], // bakre sikte (jernsikter)
+  rds: [[12, 19.5], [52, 19.5], [52, 36], [47.5, 41], [27, 41], [24, 38], [24, 28], [14.5, 27], [12, 24]], // rødpunktsikte med plate
+  upper: [[-3, 0], [174, 0], [174, -10.5], [121, -10.5], [118, -15], [76, -15], [70, -19], [-2, -16], [-3.5, -12], [-3.2, -5]],
+  grip: [[-2, -14], [71, -17], [70, -44], [64, -60], [57, -78], [52.5, -89], [51.5, -94], [-8, -94], [-12, -91], [-14, -80], [-12, -60], [-8.5, -42], [-4.5, -24]],
+  gripPanel: [[-1, -26], [58, -29], [58, -48], [54, -68], [47, -86], [-7, -86], [-9.5, -70], [-6.5, -46]], // stiplet grepsflate
+  guard: [[69, -14], [123, -12], [123, -42], [119, -46.5], [76, -46.5], [69, -42]],
+  guardHole: [[76, -15.5], [116, -15.5], [117.5, -18], [117.5, -38], [114.5, -41], [80, -41], [76, -37]],
+  trigger: [[95, -15.5], [101.5, -15.5], [103, -24], [102, -36], [98.5, -38.5], [97, -27]],
+  light: [[124, -14], [183, -14], [183, -45], [130, -45], [124, -40]], // våpenlykt på skinnen
+  lightClamp: [[121, -10.5], [176, -10.5], [176, -15], [121, -15]],
+  lightSwitch: [[113, -15], [126, -15], [128, -36], [119, -38], [113, -28]], // brytere på begge sider foran avtrekkerbøylen
+  bezel: [[183, -45.5], [201, -45.5], [201, -13.5], [183, -13.5]], // lykthodet (sylinder, r 16 om y −29,5)
+  mag: {
+    body: [[-16.5, -1], [12, -1], [16.5, -6], [16.5, -119], [-17, -119], [-17, -4]],
+    floor: [[-19.5, -118], [16.5, -118], [19, -120.5], [18.5, -126], [15, -128], [-19, -128], [-20, -124]],
+    follower: [[-13, -2], [10, -2], [10, .5], [-13, .5]], // oransje mater
+  },
+};
+/** Pistolvalgene: lykt (standard med), sleide i bakre stilling (standard fremre), rødpunktsikte (standard) eller jernsikter. */
+export const pistolOpts = (item) => ({ light: !item?.noLight, back: !!item?.slideBack, rds: !item?.irons });
+const pistolCache = new Map();
+/** Form for en pistol med valgene: 2D-symbol, silhuettboks og mål (w langs løpet, d sideprofilen, h tykkelse). */
+export function pistolForm(item) {
+  const op = pistolOpts(item), key = `${+op.light}${+op.back}${+op.rds}`;
+  if (pistolCache.has(key)) return pistolCache.get(key);
+  const G = GLOCK, dx = op.back ? -G.SB : 0, sh = (pts) => pts.map(([x, y]) => [x + dx, y]);
+  const metal = '#1d2023', poly = '#2a2d30', dark = '#0c0d0e', lite = '#1b1d1f';
+  const parts = [];
+  if (op.back) parts.push(['#6a6f73', G.barrelOut]);
+  parts.push([poly, G.grip], ['#1f2123', G.gripPanel, null, true], [poly, G.upper], [poly, G.guard, G.guardHole], ['#b8302c', G.trigger]);
+  if (op.light) parts.push([lite, G.lightSwitch], [lite, G.light], [lite, G.lightClamp], [lite, G.bezel]);
+  parts.push([metal, sh(G.slide)], [dark, sh(G.port)], ['#5b6064', op.back ? G.hoodBack : G.hood, null, true], [metal, sh(G.front)]);
+  parts.push(op.rds ? [lite, sh(G.rds)] : [metal, sh(G.rear)]);
+  const pts = parts.flatMap((p) => p[1]), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = 98 / (x1 - x0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const pt = ([x, y]) => `${((x - cx) * k).toFixed(2)} ${(-(y - cy) * k).toFixed(2)}`;
+  const ring = (p) => 'M' + p.map(pt).join('L') + 'Z';
+  let svg = parts.map(([fill, shape, hole, flat]) => `<path d="${ring(shape) + (hole ? ring(hole) : '')}" fill="${fill}" fill-rule="evenodd"${flat ? '' : ` stroke="${dark}" stroke-width=".7" stroke-linejoin="round"`}/>`).join('');
+  // Griperiller bak og foran på sleiden, og riller på lykthodet.
+  const lines = [];
+  for (let x = 5; x <= 29; x += 3.4) lines.push([[x + dx, 2.5], [x + dx, 17.5]]);
+  for (let x = 128; x <= 160; x += 3.4) lines.push([[x + dx, 3], [x + dx, 16.5]]);
+  if (op.light) for (let x = 186; x <= 199; x += 3) lines.push([[x, -44], [x, -15]]);
+  svg += `<path d="${lines.map(([a, b]) => 'M' + pt(a) + 'L' + pt(b)).join('')}" stroke="${dark}" stroke-width=".55"/>`;
+  const hh = (y1 - y0) / 2 * k;
+  const f = { icon: svg, silhouette: [-49, -hh, 49, hh], w: +((x1 - x0) / 1000).toFixed(4), d: +((y1 - y0) / 1000).toFixed(4), h: op.light ? .032 : .031, box: [x0, x1, y0, y1] };
+  pistolCache.set(key, f);
+  return f;
+}
+/** Pistolmagasinet (Glock 17-type) stående sett fra høyre: toppen opp, fronten mot +x. */
+const glockMagForm = (() => {
+  const M = GLOCK.mag, parts = [['#1f2124', M.body], ['#1f2124', M.floor], ['#e0702a', M.follower]];
+  const pts = parts.flatMap((p) => p[1]), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = 70 / (y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const pt = ([x, y]) => `${((x - cx) * k).toFixed(2)} ${(-(y - cy) * k).toFixed(2)}`;
+  const svg = parts.map(([fill, shape]) => `<path d="M${shape.map(pt).join('L')}Z" fill="${fill}" stroke="#0c0d0e" stroke-width=".9" stroke-linejoin="round"/>`).join('')
+    + `<path d="M${pt([16.5, -35])}L${pt([14.5, -35])}L${pt([14.5, -42])}L${pt([16.5, -42])}" fill="#0c0d0e"/>`; // hakket til magasinutløseren
+  const hw = (x1 - x0) / 2 * k, hh = (y1 - y0) / 2 * k;
+  return { icon: svg, silhouette: [-hw, -hh, hw, hh], w: +((x1 - x0) / 1000).toFixed(4), d: +((y1 - y0) / 1000).toFixed(4) };
+})();
+
 const T = (o) => ({ kind: 'object', resizable: false, facing: false, scoring: null, figures: 1, ...o });
 const CARD = FIG_COLORS.brown.fill;
 
@@ -211,7 +286,7 @@ export const CATALOG = {
   grenadeArea: T({ name: 'Øvingsgranatkast, mål', cat: 'oppgave', w: 1.0, d: 1.0, h: .03, resizable: true, topView: 'grenade', icon: icon.grenadeArea, fill: '#d9d0ae', tip: 'Velg form og størrelse i egenskapene (rund/oval eller firkantet).' }),
   handGrenade: T({ name: 'Håndgranat (blå øving)', cat: 'oppgave', loose: true, w: .08, d: .08, h: .11, icon: icon.handGrenade, fill: '#2f6fd0' }),
   drone: T({ name: 'Drone', cat: 'oppgave', loose: true, w: .44, d: .36, h: .13, icon: icon.drone, fill: '#476a7d', tip: 'Drone som ligger på bakken, eller oppå et bord, en tønne e.l.' }),
-  magPistol: T({ name: 'Magasin, pistol', cat: 'oppgave', loose: true, w: .045, d: .14, h: .035, icon: icon.magPistol, fill: '#526075' }),
+  magPistol: T({ name: 'Magasin, pistol', cat: 'oppgave', loose: true, silhouette: glockMagForm.silhouette, w: glockMagForm.w, d: glockMagForm.d, h: .0255, icon: glockMagForm.icon, fill: '#1f2124', tip: 'Tomt pistolmagasin (Glock-type), liggende på siden. Slipp det på et bord, en tønne e.l., så havner det oppå.' }),
   magRifle: T({ name: 'Magasin, rifle', cat: 'oppgave', loose: true, silhouette: [-15.34, -33.62, 15.34, 33.62], w: 0.098, d: 0.215, h: .029, icon: icon.magRifle, fill: '#26292c' }),
   text: T({ name: 'Tekst / nummer', cat: 'oppgave', w: .6, d: .3, h: 0, icon: icon.text, fill: 'none', noFootprint: true }),
   // Våpen som utstyr: uten magasin, liggende på siden (utkastet opp). Legges oppå bord, tønne o.l.
@@ -226,7 +301,8 @@ export const CATALOG = {
     } }),
   // Såret soldat: figur i full størrelse (1:1) i norsk skogskamuflasje, liggende på ryggen. Hodet mot lokal −y.
   woundedSoldier: T({ name: 'Såret soldat', cat: 'oppgave', w: .74, d: 1.88, h: .34, silhouette: [-20.75, -50, 20.75, 50], icon: icon.soldier, fill: '#5d6a3e', tip: 'Soldat i full størrelse i norsk skogskamuflasje som ligger på bakken, f.eks. en såret kamerat i en oppgave. Beskriv hva som skal gjøres med «Annen oppgave».' }),
-  propPistol: T({ name: 'Pistol', cat: 'oppgave', loose: true, silhouette: [-34, -21, 34, 30], w: .21, d: .135, h: .031, icon: icon.propPistol, fill: '#2c3034', tip: 'Pistol uten magasin, liggende på siden. Slipp den på et bord, en tønne e.l., så havner den oppå.' }),
+  // Målene og 2D-symbolet følger valgene (lykt, sleide, sikte): se pistolForm().
+  propPistol: T({ name: 'Pistol', cat: 'oppgave', loose: true, ...(({ icon, silhouette, w, d, h }) => ({ icon, silhouette, w, d, h }))(pistolForm({})), form: pistolForm, fill: '#2a2d30', tip: 'Pistol uten magasin, liggende på siden. Velg lykt, sleide og sikte i egenskapene. Slipp den på et bord, en tønne e.l., så havner den oppå.' }),
 
   // --- Linjer og områder (punktlister i banekoordinater) ---
   ao: { kind: 'line', closedDefault: true, mustClose: true, name: 'AO – operasjonsområde', cat: 'linje', d: .05, h: .01, icon: icon.ao, stroke: '#248b65', dash: [0.5, 0.35], widthPx: 3 },
@@ -263,7 +339,7 @@ export const isPaper = (type) => ['paper3', 'paper2'].includes(CATALOG[type]?.sc
 /** Faktiske mål for et objekt: katalogverdi med eventuell overstyring. */
 export function dims(item) {
   const c = CATALOG[item.type] || {};
-  const v = variantOf(item) || c;
+  const v = variantOf(item) || c.form?.(item) || c;
   return { w: item.w ?? v.w ?? c.w ?? 1, d: item.d ?? v.d ?? c.d ?? .1, h: item.h ?? v.h ?? c.h ?? 1, top: item.top ?? c.top ?? 0 };
 }
 
@@ -300,7 +376,7 @@ export function iconOf(item) {
   if (c.signs) return taskIcon(tintOf(item).fill, c.signs.includes(item.sign) ? item.sign : c.sign);
   if (c.noShoot && c.figure && item.cross) return fig(c.figure, 'ns', { ns: true, cross: true });
   if (c.colors && item.color === 'green') return greenIcon[item.type] || c.icon;
-  return (variantOf(item) || tintOf(item))?.icon || c.icon;
+  return (variantOf(item) || tintOf(item) || c.form?.(item))?.icon || c.icon;
 }
 
 /** Figurplaten: bredde, høyde og høyde over foten (stativet/staken). null for andre typer. */
