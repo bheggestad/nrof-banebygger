@@ -66,7 +66,7 @@ try {
   const dup = await as('red', ent, [M1, { time: 99 }]);
   ok(/duplicate key|unique/i.test(dup.err || ''), 'et nytt resultat kan ikke legges oppå et som finnes', dup.err);
   const at = (await as('red', 'select updated_at::text t from public.match_entries')).rows[0].t;
-  await new Promise((r) => setTimeout(r, 5)); // PGlite har bare millisekunder i klokka: la tiden gå før endringen
+  await new Promise((r) => setTimeout(r, 5)); // klokka må gå litt før endringen (står stille mellom spørringene når testen kjøres med virtuell tid)
   const up = 'update public.match_entries set data = $1 where match_id = $2 and updated_at = $3::timestamptz returning id';
   const u1 = await as('red', up, [{ time: 11 }, M1, at]), u2 = await as('red', up, [{ time: 12 }, M1, at]);
   ok(u1.rows.length === 1 && u2.rows.length === 0, 'endring lagres bare når ingen andre har ført noe siden', J([at, u1.rows.length, u1.err, u2.rows.length, u2.err]));
