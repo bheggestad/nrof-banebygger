@@ -2103,54 +2103,93 @@ function uniformCamoTexture() {
       blob('#3f4b28', 14, 34); blob('#5e4630', 9, 24); blob('#1e211a', 11, 15);
       speckle(x, W, H, 1500, 7, .05, .04);
     }, true);
-    tex.repeat.set(1.5, 1.5);
+    tex.repeat.set(1, 1); // flisstørrelsen styres av UV-ene på hver kroppsdel
     return tex;
   });
 }
 /**
- * Soldat i full størrelse som ligger på ryggen: hjelm, kamuflert uniform med vest, støvler. Venstre kne er bøyd opp,
- * armene ligger oppe ved hodet, høyre lår har trykkbandasje og tourniquet. Hodet mot lokal −z (samme som 2D), føttene mot +z.
- * Nominelt 0,66 × 1,88 × 0,34 m (1,8 m høy soldat med hjelm og støvler).
+ * Soldat i full størrelse som ligger på ryggen: hjelm med trekk og ballistiske briller, uniform i skogskamuflasje,
+ * platebærer med magasinlommer, belte, hansker og støvler. Venstre kne er bøyd opp, armene ligger oppe ved hodet,
+ * høyre lår har trykkbandasje og tourniquet. Hodet mot lokal −z (samme som 2D), føttene mot +z.
+ * Nominelt 0,74 × 1,88 × 0,34 m (1,8 m høy soldat med hjelm og støvler).
  */
 function woundedSoldier(o) {
   const { w, d, h } = dims(o);
   const g = new THREE.Group(), m = new THREE.Group();
   const camo = mat('#ffffff', { map: uniformCamoTexture(), roughness: .95 });
-  const vest = mat('#434b31', { roughness: .95 }), dark = mat('#1c1d1b', { roughness: .85 }), skin = mat('#c99a72', { roughness: .75 });
-  const white = mat('#f2f0ea', { roughness: .9 }), blood = mat('#7d1c1c', { roughness: .8 });
+  const vest = mat('#454d33', { roughness: .92 }), vestDark = mat('#363d27', { roughness: .92 }), dark = mat('#1c1d1b', { roughness: .85 });
+  const skin = mat('#c99a72', { roughness: .75 }), glove = mat('#2e3226', { roughness: .9 }), sole = mat('#141412', { roughness: .95 });
+  const white = mat('#f2f0ea', { roughness: .9 }), blood = mat('#7d1c1c', { roughness: .8 }), metal = mat('#6d7073', { roughness: .4, metalness: .6 });
+  const lens = mat('#111417', { roughness: .08, metalness: .4 });
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const limb = (a, b, r, mt) => { const L = a.distanceTo(b), c = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(.001, L), 6, 14), mt); c.position.copy(a).add(b).multiplyScalar(.5); c.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); return shade(c); };
-  const ball = (r, p, mt) => { const s = shade(new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mt)); s.position.copy(p); return s; };
-  const ell = (rx, ry, rz, p, mt) => { const s = ball(1, p, mt); s.scale.set(rx, ry, rz); return s; };
-  // Overkropp (bryst og mage), vest med magasinlommer og samband, hofter, skuldre.
+  // Kamuflasjen legges ut i virkelig størrelse på hver del (én flis = 30 cm), så mønsteret ikke strekkes langs armer og bein.
+  // Rundt hver del går mønsteret et helt antall ganger, så skjøten ikke synes.
+  const T = .3, uvScale = (geo, su, sv) => { su = Math.max(1, Math.round(su)); const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return geo; };
+  const limb = (a, b, r, mt) => {
+    // Kapselens egne UV-er bruker nesten hele høyden på endene; her følger v den faktiske lengden langs aksen.
+    const L = a.distanceTo(b), geo = new THREE.CapsuleGeometry(r, Math.max(.001, L), 6, 16), pos = geo.attributes.position, uv = geo.attributes.uv;
+    const su = Math.max(1, Math.round(2 * Math.PI * r / T));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, (pos.getY(i) + L / 2 + r) / T);
+    const c = new THREE.Mesh(geo, mt);
+    c.position.copy(a).add(b).multiplyScalar(.5); c.quaternion.setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); return shade(c);
+  };
+  const ell = (rx, ry, rz, p, mt) => {
+    const s = shade(new THREE.Mesh(uvScale(new THREE.SphereGeometry(1, 24, 16), 2 * Math.PI * Math.max(rx, rz) / T, Math.PI * (rx + ry + rz) / 3 / T), mt));
+    s.position.copy(p); s.scale.set(rx, ry, rz); return s;
+  };
+  const ball = (r, p, mt) => ell(r, r, r, p, mt);
+  // Overkropp (bryst og mage), hofter og skuldre.
   m.add(ell(.19, .12, .27, V(0, .12, -.38), camo), ell(.165, .1, .2, V(0, .1, -.13), camo));
-  m.add(ell(.185, .085, .2, V(0, .155, -.36), vest));
-  for (const x of [-.085, 0, .085]) m.add(box(.07, .05, .1, null, x, .2, -.24, vest));
-  m.add(box(.1, .04, .07, null, .1, .21, -.47, dark)); // samband
   m.add(limb(V(-.1, .1, -.02), V(.1, .1, -.02), .1, camo));
   for (const s of [-1, 1]) m.add(ball(.07, V(s * .2, .13, -.5), camo));
+  // Platebærer: vest over brystet, skulderstropper, tre magasinlommer med lokk, førstehjelpslomme og samband.
+  m.add(ell(.2, .133, .215, V(0, .122, -.37), vest));
+  for (const s of [-1, 1]) m.add(beam([s * .11, .2, -.52], [s * .13, .17, -.6], .055, .02, null, vestDark));
+  for (const x of [-.08, 0, .08]) {
+    m.add(box(.07, .055, .095, null, x, .222, -.29, vest));
+    m.add(box(.074, .012, .05, null, x, .275, -.315, vestDark));
+  }
+  m.add(box(.16, .045, .07, null, 0, .23, -.41, vestDark));
+  m.add(box(.07, .045, .1, null, .115, .228, -.47, dark), beam([.13, .25, -.49], [.17, .27, -.66], .006, .006, null, dark)); // samband med antenne (bøyd ned langs skulderen)
+  // Belte med spenne.
+  m.add(box(.36, .03, .055, null, 0, .175, -.04, vestDark), box(.05, .036, .045, null, 0, .178, -.04, metal));
   // Bein: høyre strakt (støvel peker opp), venstre bøyd (foten flatt i bakken).
   const hipR = V(.1, .1, 0), kneR = V(.15, .09, .44), ankR = V(.19, .075, .8);
   const hipL = V(-.1, .1, 0), kneL = V(-.17, .21, .36), ankL = V(-.21, .07, .68);
   m.add(limb(hipR, kneR, .085, camo), limb(kneR, ankR, .065, camo), limb(hipL, kneL, .085, camo), limb(kneL, ankL, .065, camo));
-  // Støvler: skaft rundt ankelen og fot med såle. Høyre fot peker opp, venstre står flatt.
+  // Benlommer på utsiden av lårene.
+  const pocket = (hip, knee, s) => { const a = hip.clone().lerp(knee, .42).add(V(s * .082, 0, 0)), b = hip.clone().lerp(knee, .72).add(V(s * .078, 0, 0)); return beam([a.x, a.y, a.z], [b.x, b.y, b.z], .03, .1, null, camo); };
+  m.add(pocket(hipR, kneR, 1), pocket(hipL, kneL, -1));
+  // Støvler: skaft rundt ankelen, fot og såle. Høyre fot peker opp, venstre står flatt.
   const shaft = (k, a, r) => limb(k.clone().lerp(a, .72), a, r, dark);
-  m.add(shaft(kneR, ankR, .07), limb(ankR, V(.21, .21, .86), .055, dark));
-  m.add(shaft(kneL, ankL, .07), limb(V(-.215, .05, .7), V(-.23, .055, .86), .052, dark));
+  m.add(shaft(kneR, ankR, .07), limb(ankR, V(.21, .21, .86), .055, dark), beam([.22, .1, .89], [.22, .25, .89], .09, .03, null, sole));
+  m.add(shaft(kneL, ankL, .07), limb(V(-.215, .05, .7), V(-.23, .055, .86), .052, dark), box(.1, .02, .26, null, -.225, 0, .76, sole));
   // Trykkbandasje og tourniquet på høyre lår.
   const thigh = (t) => hipR.clone().lerp(kneR, t);
-  m.add(limb(thigh(.22), thigh(.3), .09, dark), limb(thigh(.5), thigh(.66), .091, white));
-  m.add(ball(.03, thigh(.58).add(V(0, .085, 0)), blood));
-  // Armene oppe ved hodet, hender.
+  m.add(limb(thigh(.2), thigh(.27), .092, dark), limb(thigh(.5), thigh(.66), .093, white));
+  m.add(ball(.03, thigh(.58).add(V(0, .088, 0)), blood));
+  // Armene oppe ved hodet, med hansker (håndflate og tommel).
   const shR = V(.22, .14, -.5), elR = V(.31, .07, -.72), wrR = V(.27, .06, -.85);
   const shL = V(-.22, .14, -.5), elL = V(-.31, .07, -.72), wrL = V(-.27, .06, -.85);
   m.add(limb(shR, elR, .055, camo), limb(elR, wrR, .046, camo), limb(shL, elL, .055, camo), limb(elL, wrL, .046, camo));
-  m.add(ball(.048, V(.25, .055, -.89), skin), ball(.048, V(-.25, .055, -.89), skin));
-  // Hals, hode med ansiktet opp, hjelm med kamuflasjetrekk.
+  for (const [el, wr, s] of [[elR, wrR, 1], [elL, wrL, -1]]) {
+    const dir = wr.clone().sub(el).normalize(), side = V(-s, 0, 0);
+    m.add(limb(wr.clone().addScaledVector(dir, .01), wr.clone().addScaledVector(dir, .085), .03, glove));
+    m.add(limb(wr.clone().addScaledVector(dir, .03).addScaledVector(side, .028), wr.clone().addScaledVector(dir, .07).addScaledVector(side, .04), .012, glove));
+  }
+  // Hals, hode med ansiktet opp, ører og ballistiske briller.
   m.add(limb(V(0, .13, -.6), V(0, .13, -.68), .05, skin));
   m.add(ball(.1, V(0, .13, -.78), skin), ball(.018, V(0, .23, -.79), skin));
-  const helmet = shade(new THREE.Mesh(new THREE.SphereGeometry(.13, 22, 12, 0, Math.PI * 2, 0, Math.PI * .56), camo));
-  helmet.position.set(0, .13, -.79); helmet.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -.45, -1).normalize()); m.add(helmet);
+  for (const s of [-1, 1]) m.add(ell(.012, .03, .022, V(s * .1, .13, -.78), skin));
+  for (const s of [-1, 1]) m.add(ell(.03, .01, .02, V(s * .037, .222, -.812), lens));
+  m.add(box(.016, .006, .008, null, 0, .222, -.814, lens));
+  // Hjelm med kamuflasjetrekk, kant og hakestropp.
+  const axis = V(0, -.45, -1).normalize(), hc = V(0, .13, -.79);
+  const helmet = shade(new THREE.Mesh(uvScale(new THREE.SphereGeometry(.13, 24, 12, 0, Math.PI * 2, 0, Math.PI * .56), 2 * Math.PI * .13 / T, Math.PI * .13 / T), camo));
+  helmet.position.copy(hc); helmet.quaternion.setFromUnitVectors(V(0, 1, 0), axis); m.add(helmet);
+  const brim = shade(new THREE.Mesh(new THREE.TorusGeometry(.127, .009, 6, 40), vestDark));
+  brim.position.copy(hc).addScaledVector(axis, .13 * Math.cos(Math.PI * .56)); brim.quaternion.setFromUnitVectors(V(0, 0, 1), axis); m.add(brim);
+  for (const s of [-1, 1]) m.add(beam([s * .11, .1, -.73], [s * .07, .17, -.69], .008, .015, null, dark));
   // Modellen er laget for 0,74 m bredde (albuene ytterst), 0,34 m høyde og 1,88 m lengde.
   m.scale.set(w / .74, h / .34, d / 1.88);
   g.add(m);
