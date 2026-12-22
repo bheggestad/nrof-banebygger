@@ -1913,12 +1913,11 @@ function layGun(gun, o) {
 /**
  * Rifle (AR-type, etter bilder av klubbens egen): 16" løp med A2-flammedemper, lang frittflytende M-LOK-handguard med
  * utfresinger og skinne over hele toppen, justerbar kolbe, polymergrep, utvidet avtrekkerbøyle og kort kikkertsikte
- * (1–6×) i utkraget montasje. Oransje kammerflagg med rødt bånd i utkastporten. Ingen magasin og ingen skrift.
+ * (1–6×) i utkraget montasje. Ingen magasin og ingen skrift.
  */
 function arRifle(o) {
   const M = gunMats(), g = new THREE.Group(), Y = 10, SY = 74; // løpets og kikkertens akse (mm)
   const optic = mat('#17191b', { roughness: .5, metalness: .25 }), glass = mat('#1d3038', { roughness: .04, metalness: .9 });
-  const orange = mat('#ff7a1a', { roughness: .55 }), red = mat('#d0242b', { roughness: .8 });
   /** Avlangt hull med runde ender (mm). */
   const slot = (x0, x1, yc, hh, n = 5) => {
     const pts = [];
@@ -1958,9 +1957,6 @@ function arRifle(o) {
   g.add(gb(282, 294, 12, 22, 6, M.alu, 14));
   g.add(gxc(7, 238, 264, 14, M.alu, 14.5, 14), gxc(8, 232, 239, 14, M.alu, 14.5, 14));
   g.add(gb(206, 222, 18, 26, 18, M.alu), gb(206, 213, 17, 27, 42, M.alu));
-  // Kammerflagg (oransje) som stikker ut av utkastporten, med rødt bånd uten skrift langs låskassa.
-  g.add(gb(306, 344, 8, 14, 18, orange, 4), gb(314, 336, 10, 14, 32, orange, 26));
-  g.add(gb(336, 392, 6, 16, 1, red, 13.4));
   // Skinne over hele toppen (låskasse og handguard).
   picatinny(g, 222, 756, 24, M.alu);
   // Handguard (M-LOK): én rad spor og en rad skrå utfresinger på hver side; løp, gassrør og gassblokk synes gjennom.
