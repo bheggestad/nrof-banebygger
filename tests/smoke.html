@@ -1287,6 +1287,25 @@ try {
     ok(!sb3.user, 'uten nett: en annen brukers lagrede profil slipper ikke inn');
     localStorage.removeItem('nrof-user-v1'); localStorage.removeItem('sb-127-auth-token');
   }
+  // Omvisningen huskes på profilen (alle enheter) og på enheten
+  {
+    const { tourDue, tourSeenKey } = await import('../js/ui/tour.js');
+    const mem = new Map(), st = { getItem: (k) => mem.get(k) ?? null };
+    const due = [tourDue({ id: 'a' }, st), tourDue({ id: 'a', tour_seen_at: '2026-12-22T10:00:00Z' }, st)];
+    mem.set(tourSeenKey('a'), 'x'); due.push(tourDue({ id: 'a' }, st), tourDue({ id: 'b' }, st), tourDue(null, st));
+    ok(due.join() === 'true,false,false,true,true', 'omvisningen: åpnes bare når verken profilen eller enheten har sett den', due.join());
+    const calls = [], fake = (res) => ({ from: (t) => ({ update: (v) => ({ eq: async (c, id) => { calls.push([t, Object.keys(v).join(), c, id]); return res; } }) }) });
+    const s1 = new SupabaseApi(); s1.user = { id: 'u1' }; s1.sb = fake({ error: null });
+    const r1 = await s1.markTourSeen();
+    const s2 = new SupabaseApi(); s2.user = { id: 'u2' }; s2.sb = fake({ error: { code: 'PGRST204', message: "Could not find the 'tour_seen_at' column of 'profiles'" } });
+    let thrown = ''; const r2 = await s2.markTourSeen().catch((e) => { thrown = e.message; });
+    const s3 = new SupabaseApi(); s3.user = { id: 'u3' }; s3.offline = true; s3.sb = fake({ error: null });
+    const r3 = await s3.markTourSeen();
+    ok(r1 === true && !!s1.user.tour_seen_at && calls[0].join() === 'profiles,tour_seen_at,id,u1', 'omvisningen lagres på egen profil (tour_seen_at)', JSON.stringify(calls));
+    ok(r2 === false && !thrown && !s2.user.tour_seen_at && r3 === false && calls.length === 2, 'før SQL-oppdateringen er kjørt (eller uten nett) stopper ingenting', thrown);
+    const L = new (await import('../js/data/api.js')).LocalApi();
+    ok(await L.markTourSeen() && !!L.user.tour_seen_at, 'lokal modus: omvisningen huskes også');
+  }
 } catch (e) { ok(false, 'testkjøring', e.stack); }
 document.getElementById('out').textContent = `${fails ? 'FEIL: ' + fails : 'ALT OK'}\n` + out.join('\n');
 document.title = fails ? 'FAIL' : 'OK';

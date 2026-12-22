@@ -115,6 +115,18 @@ class SupabaseApi {
   async updateMyName(full_name) { const { error } = await this.sb.from('profiles').update({ full_name }).eq('id', this.user.id); if (error) throw friendly(error); this.user.full_name = full_name; }
   /** Lokalavdeling velges selv ved første innlogging (etterpå kan bare administrator endre den). */
   async updateMyBranch(branch) { const { error } = await this.sb.from('profiles').update({ branch }).eq('id', this.user.id); if (error) throw friendly(error); this.user.branch = branch; }
+  /** Omvisningen er vist: huskes på profilen, så den ikke åpnes igjen på en annen enhet. Feil (uten nett, eller før
+   *  oppdateringen med kolonnen tour_seen_at er kjørt) stopper ingenting – enheten husker det uansett. */
+  async markTourSeen() {
+    if (!this.user?.id || this.offline) return false;
+    const at = new Date().toISOString();
+    try {
+      const { error } = await this.sb.from('profiles').update({ tour_seen_at: at }).eq('id', this.user.id);
+      if (error) { console.warn(error); return false; }
+    } catch (e) { console.warn(e); return false; }
+    this.user.tour_seen_at = at;
+    return true;
+  }
 
   // --- Navn ---
   async memberNames() {
@@ -320,6 +332,7 @@ class LocalApi {
   async signOut() {}
   async updateMyName(n) { this.user.full_name = n; }
   async updateMyBranch(b) { this.user.branch = b; }
+  async markTourSeen() { this.user.tour_seen_at = new Date().toISOString(); return true; }
 
   async listStages() {
     const db = this.#db(), matches = new Map(this.#table(db, 'matches').map((m) => [m.id, m]));

@@ -19,6 +19,7 @@ try {
   ok(true, 'schema.sql kan kjøres to ganger');
   await db.exec(await file('oppdatering-2026-12-qr-uten-navn.sql')); await db.exec(await file('oppdatering-2026-12-gjenoppretting.sql')); await db.exec(await file('oppdatering-2026-12-gjenoppretting.sql'));
   await db.exec(await file('oppdatering-2026-12-autolagring.sql')); await db.exec(await file('oppdatering-2026-12-autolagring.sql'));
+  await db.exec(await file('oppdatering-2026-12-omvisning.sql')); await db.exec(await file('oppdatering-2026-12-omvisning.sql'));
   ok(true, 'oppdateringsfilen kan kjøres to ganger');
 
   const U = { admin: '11111111-1111-4111-8111-111111111111', red: '22222222-2222-4222-8222-222222222222', red2: '33333333-3333-4333-8333-333333333333', leser: '44444444-4444-4444-8444-444444444444' };
@@ -33,6 +34,11 @@ try {
     try { return { rows: (await db.query(sql, args)).rows }; } catch (e) { return { rows: [], err: e.message }; } finally { await db.exec('reset role'); }
   };
   const J = JSON.stringify;
+  // Omvisningen: egen profil kan merkes som sett, ikke andres
+  const tq = 'update public.profiles set tour_seen_at = now() where id = $1 returning id';
+  const t1 = await as('red', tq, [U.red]), t2 = await as('red', tq, [U.red2]);
+  ok(!t1.err && t1.rows.length === 1, 'omvisning: brukeren kan merke sin egen profil (tour_seen_at)', t1.err);
+  ok(!t2.err && t2.rows.length === 0, 'omvisning: men ikke andres profil', t2.err);
 
   // ---------- Tilgang ----------
   const S1 = 'aaaaaaaa-0000-4000-8000-000000000001', S2 = 'aaaaaaaa-0000-4000-8000-000000000002', S3 = 'aaaaaaaa-0000-4000-8000-000000000003', M1 = 'bbbbbbbb-0000-4000-8000-000000000001', F1 = 'cccccccc-0000-4000-8000-000000000001';
@@ -60,6 +66,7 @@ try {
   const dup = await as('red', ent, [M1, { time: 99 }]);
   ok(/duplicate key|unique/i.test(dup.err || ''), 'et nytt resultat kan ikke legges oppå et som finnes', dup.err);
   const at = (await as('red', 'select updated_at::text t from public.match_entries')).rows[0].t;
+  await new Promise((r) => setTimeout(r, 5)); // PGlite har bare millisekunder i klokka: la tiden gå før endringen
   const up = 'update public.match_entries set data = $1 where match_id = $2 and updated_at = $3::timestamptz returning id';
   const u1 = await as('red', up, [{ time: 11 }, M1, at]), u2 = await as('red', up, [{ time: 12 }, M1, at]);
   ok(u1.rows.length === 1 && u2.rows.length === 0, 'endring lagres bare når ingen andre har ført noe siden', J([at, u1.rows.length, u1.err, u2.rows.length, u2.err]));

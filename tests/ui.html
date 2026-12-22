@@ -826,6 +826,8 @@ try {
     const d2 = host.contentDocument;
     ok(await wait(() => d2.querySelector('.tour .tour-card h3')?.textContent.includes('Velkommen'), 9000), 'første innlogging: omvisningen åpnes av seg selv');
     ok(Object.keys(w.localStorage).some((k) => k.startsWith('nrof-tour-v1')), 'det huskes at omvisningen er vist (på denne enheten)');
+    const A2 = (await host.contentWindow.eval('import(new URL("js/data/api.js", document.baseURI).href)')).api;
+    ok(!!A2.user?.tour_seen_at, 'det huskes også på brukeren (tour_seen_at), så den ikke åpnes igjen på en annen enhet');
     host.remove();
   }
 } catch (e) { ok(false, 'testkjøring', e.stack); }

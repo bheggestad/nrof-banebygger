@@ -19,7 +19,7 @@ import { LAYOUTS, applySite } from './core/site.js';
 import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui/login.js';
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
 import { iconize, setText } from './ui/icons.js';
-import { startTour, CHAPTERS, tourSeenKey } from './ui/tour.js';
+import { startTour, CHAPTERS, tourSeenKey, tourDue } from './ui/tour.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
 let editor, plan, view3d = null, view3dLoading = null;
@@ -907,18 +907,24 @@ const tourCtx = {
   onEnd: (done) => { if (!done) toast('Du finner omvisningen igjen under «? Hjelp».'); },
 };
 const runTour = (part = 'all') => startTour(tourCtx, part);
-/** Første innlogging på denne enheten: omvisningen åpnes av seg selv når appen er klar (ikke i testene). */
+/** Første innlogging: omvisningen åpnes av seg selv når appen er klar (ikke i testene). Det huskes på profilen
+ *  (alle enheter) og på enheten. */
 function firstTour() {
   const q = new URLSearchParams(location.search);
   if (q.has('test') && !q.has('tour')) return;
   const key = tourSeenKey(api.user?.id);
-  if (localStorage.getItem(key)) return;
+  if (!tourDue(api.user)) {
+    // Sett på denne enheten før det ble lagret på profilen: skriv det inn, så den ikke åpnes på andre enheter.
+    if (api.user && !api.user.tour_seen_at) api.markTourSeen();
+    return;
+  }
   let tries = 0;
   const tick = () => {
     if ($('#app').hidden) return;
     // Venter til dialoger (f.eks. nytt passord) er lukket og byggeren vises.
     if (document.querySelector('dialog[open]') || $('#page-editor').hidden) { if (++tries < 40) setTimeout(tick, 1500); return; }
     localStorage.setItem(key, new Date().toISOString());
+    api.markTourSeen();
     runTour('all');
   };
   setTimeout(tick, 900);

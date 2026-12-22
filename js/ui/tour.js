@@ -1,10 +1,12 @@
 // Interaktiv omvisning: lyser opp én del av skjermen om gangen, med en pil og en kort forklaring.
-// Åpnes av seg selv første gang man logger inn (på denne enheten), og fra «? Hjelp» – hele omvisningen eller ett kapittel.
+// Åpnes av seg selv første gang man logger inn (huskes på profilen og på enheten), og fra «? Hjelp» – hele omvisningen eller ett kapittel.
 // Mens omvisningen pågår, er resten av appen dempet og kan ikke klikkes; menyene og fanene åpnes av omvisningen selv.
 import { h } from './dom.js';
 
 const SEEN = 'nrof-tour-v1';
 export const tourSeenKey = (userId) => `${SEEN}:${userId || 'lokal'}`;
+/** Skal omvisningen åpnes av seg selv? Nei hvis brukeren har sett den (på profilen) eller den er vist på denne enheten. */
+export const tourDue = (user, store = localStorage) => !user?.tour_seen_at && !store.getItem(tourSeenKey(user?.id));
 
 /** Kapitlene i Hjelp: [nøkkel, tittel, forklaring]. */
 export const CHAPTERS = [

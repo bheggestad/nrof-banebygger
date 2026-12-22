@@ -489,6 +489,8 @@ $$;
 -- Lokalavdeling
 -- ---------------------------------------------------------------------
 alter table public.profiles add column if not exists branch text check (branch is null or char_length(branch) between 1 and 60);
+-- Når brukeren fikk omvisningen første gang (huskes på alle enheter).
+alter table public.profiles add column if not exists tour_seen_at timestamptz;
 
 create or replace function public.my_branch() returns text
 language sql stable security definer set search_path = public as $$
