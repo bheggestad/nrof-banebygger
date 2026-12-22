@@ -1910,48 +1910,94 @@ function layGun(gun, o) {
   return new THREE.Group().add(lay);
 }
 
-/** AR-15 (M4-type: sammenskjøvet kolbe, 16" løp, frittflytende M-LOK-handguard, sammenfelte sikter). Ingen magasin. */
+/**
+ * Rifle (AR-type, etter bilder av klubbens egen): 16" løp med A2-flammedemper, lang frittflytende M-LOK-handguard med
+ * utfresinger og skinne over hele toppen, justerbar kolbe, polymergrep, utvidet avtrekkerbøyle og kort kikkertsikte
+ * (1–6×) i utkraget montasje. Oransje kammerflagg med rødt bånd i utkastporten. Ingen magasin og ingen skrift.
+ */
 function arRifle(o) {
-  const M = gunMats(), g = new THREE.Group(), Y = 10; // løpets akse
-  // Kolbe (polymer) med gummi-kolbeplate
-  g.add(gx([[0, 26], [12, 28], [180, 20], [188, 14], [188, -12], [150, -22], [62, -70], [20, -110], [0, -112]], 38, M.poly, 8, 0, [], true));
-  g.add(gb(-6, 2, -114, 28, 40, M.rubber));
-  g.add(gb(70, 120, -38, -30, 39, M.hole)); // utsparing i kolben
-  g.add(gxc(15, 60, 222, Y, M.alu), gxc(17.5, 213, 222, Y, M.alu, 0, 10)); // bufferrør og låsemutter
-  // Undre låskasse
+  const M = gunMats(), g = new THREE.Group(), Y = 10, SY = 74; // løpets og kikkertens akse (mm)
+  const optic = mat('#17191b', { roughness: .5, metalness: .25 }), glass = mat('#1d3038', { roughness: .04, metalness: .9 });
+  const orange = mat('#ff7a1a', { roughness: .55 }), red = mat('#d0242b', { roughness: .8 });
+  /** Avlangt hull med runde ender (mm). */
+  const slot = (x0, x1, yc, hh, n = 5) => {
+    const pts = [];
+    for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + Math.PI * i / n; pts.push([x1 - hh + Math.cos(a) * hh, yc + Math.sin(a) * hh]); }
+    for (let i = 0; i <= n; i++) { const a = Math.PI / 2 + Math.PI * i / n; pts.push([x0 + hh + Math.cos(a) * hh, yc + Math.sin(a) * hh]); }
+    return pts;
+  };
+  // Kolbe (justerbar, polymer) med kinnstøtte, innfelt felt, QD-feste og gummiplate.
+  g.add(gx([[0, 26], [12, 30], [150, 26], [176, 22], [190, 14], [190, -10], [160, -18], [110, -28], [70, -50], [40, -80], [26, -108], [20, -116], [0, -118]], 40, M.poly, 8, 0, [], true));
+  g.add(gb(-7, 1, -120, 30, 42, M.rubber));
+  g.add(gx([[44, 8], [140, 8], [140, -6], [100, -18], [64, -38], [44, -60]], 1.2, mat('#1a1b1d', { roughness: .92 }), .3, 20.2));
+  g.add(gzc(6.5, 172, 2, 19.5, 21.2, M.alu, 16), gzc(3.6, 172, 2, 20.9, 21.5, M.hole, 12));
+  g.add(gxc(15, 60, 224, Y, M.alu), gxc(17.5, 213, 223, Y, M.alu, 0, 10), gb(219, 224, -8, 27, 30, M.alu)); // bufferrør, låsemutter, endeplate
+  // Undre låskasse: pinner, sikring, magasinutløser, bolt catch.
   g.add(gx([[220, -2], [420, -2], [420, -9], [412, -17], [226, -17], [220, -10]], 22, M.alu, 1));
   for (const [x, y] of [[232, -8], [414, -8]]) g.add(gzc(3.2, x, y, -12.2, 12.2, M.alu));
-  g.add(gzc(5.5, 262, -8, -12.8, -11, M.alu), gb(256, 278, -10, -6, 1.6, M.alu, -13.2)); // sikringsvelger
-  g.add(gzc(4.2, 333, -11, 11, 13.6, M.alu)); // magasinutløser
-  g.add(gb(316, 326, -13, 1, 3, M.alu, -12.4)); // bolt catch
-  // Pistolgrep, avtrekkerbøyle og avtrekker
+  for (const x of [294, 314]) g.add(gzc(2.4, x, -9, -11.8, 11.8, M.light, 10)); // hane- og avtrekkerpinne
+  g.add(gzc(5.5, 262, -8, -12.8, -11, M.alu), gb(256, 278, -10, -6, 1.6, M.alu, -13.2));
+  g.add(gzc(5.5, 262, -8, 11, 12.8, M.alu), gb(262, 274, -9, -7, 1.6, M.alu, 13.2)); // sikringsvelger også på høyre side
+  g.add(gzc(4.2, 333, -11, 11, 13.6, M.alu));
+  g.add(gb(316, 326, -13, 1, 3, M.alu, -12.4));
+  // Pistolgrep, utvidet avtrekkerbøyle i polymer og avtrekker.
   g.add(gx([[252, -17], [296, -17], [292, -34], [285, -60], [275, -95], [266, -120], [246, -124], [236, -118], [244, -80], [250, -40], [246, -22]], 28, M.poly, 6, 0, [], true));
-  g.add(gb(286, 330, -47, -43, 10, M.alu));
+  for (let y = -50; y > -112; y -= 7) g.add(gb(264 + (y + 50) * .25, 278 + (y + 50) * .25, y, y + 2.2, 1, mat('#1a1b1d', { roughness: 1 }), 13.6)); // grepsmønster
+  g.add(gx([[288, -17], [330, -17], [330, -24], [326, -42], [318, -49], [296, -49], [289, -42]], 10, M.poly, 1, 0,
+    [[[297, -21], [323, -21], [321, -39], [315, -44], [300, -44], [297, -38]]]));
   g.add(gx([[304, -17], [310, -17], [312, -28], [309, -38], [305, -40], [306, -30]], 5, M.steel, .5));
-  // Tom magasinbrønn: vegger og utvidet kant, åpen nedover
-  g.add(gb(326, 330, -80, -17, 26, M.alu), gb(400, 404, -80, -17, 26, M.alu));
-  for (const s of [-1, 1]) g.add(gb(326, 404, -80, -17, 3, M.alu, s * 11.5), gb(323, 407, -83, -78, 3, M.alu, s * 13.5));
-  g.add(gb(323, 330, -83, -78, 30, M.alu), gb(400, 407, -83, -78, 30, M.alu));
+  // Tom magasinbrønn: vegger og utvidet kant, åpen nedover.
+  g.add(gb(326, 330, -66, -17, 26, M.alu), gb(400, 404, -66, -17, 26, M.alu));
+  for (const s of [-1, 1]) g.add(gb(326, 404, -66, -17, 3, M.alu, s * 11.5), gb(323, 407, -69, -64, 3, M.alu, s * 13.5));
+  g.add(gb(323, 330, -69, -64, 30, M.alu), gb(400, 407, -69, -64, 30, M.alu));
   g.add(gb(330, 400, -19, -17.5, 20, M.hole));
-  // Øvre låskasse med utkastport (åpen, sluttstykket synlig), hylsedeflektor og forward assist
+  // Øvre låskasse: åpen utkastport med sluttstykket, nedfelt støvdeksel, hylsedeflektor, forward assist og ladehåndtak.
   g.add(gx([[220, -2], [410, -2], [410, 24], [226, 24], [220, 18]], 24, M.alu, 1));
   g.add(gb(298, 360, 3, 18, 1, M.hole, 12.3), gb(304, 352, 6, 15, 1, M.light, 12.7));
+  g.add(gb(300, 358, -9, 1, 1.2, M.alu, 13.2));
   g.add(gb(282, 294, 12, 22, 6, M.alu, 14));
   g.add(gxc(7, 238, 264, 14, M.alu, 14.5, 14), gxc(8, 232, 239, 14, M.alu, 14.5, 14));
-  picatinny(g, 222, 410, 24, M.alu);
-  g.add(gb(206, 222, 18, 26, 18, M.alu), gb(206, 213, 17, 27, 42, M.alu)); // ladehåndtak
-  // Handguard (M-LOK) med skinne på toppen og spor på sidene
-  g.add(gx([[410, -22], [716, -20], [720, -16], [720, 20], [716, 24], [410, 24]], 46, M.alu, 2));
-  picatinny(g, 410, 718, 24, M.alu);
-  for (const x of [440, 490, 540, 590, 640, 680]) for (const s of [-1, 1]) g.add(gb(x, x + 30, -4, 4, .6, M.hole, s * 23.3));
-  for (const x of [450, 530, 610]) g.add(gb(x, x + 30, -22.4, -21.6, 9, M.hole));
-  // Sammenfelte reservesikter
-  g.add(gb(228, 250, 32, 40, 21, M.alu), gb(694, 714, 32, 40, 21, M.alu));
-  // Løp, flammedemper (A2) og munning
-  g.add(gxc(8.5, 716, 800, Y, M.steel));
-  g.add(gxc(11, 800, 852, Y, M.steel));
-  for (const z of [-5, 0, 5]) g.add(gb(810, 842, Y + 10.4, Y + 11.2, 2.2, M.hole, z));
-  g.add(gxc(3.6, 851, 853.2, Y, M.hole, 0, 12));
+  g.add(gb(206, 222, 18, 26, 18, M.alu), gb(206, 213, 17, 27, 42, M.alu));
+  // Kammerflagg (oransje) som stikker ut av utkastporten, med rødt bånd uten skrift langs låskassa.
+  g.add(gb(306, 344, 8, 14, 18, orange, 4), gb(314, 336, 10, 14, 32, orange, 26));
+  g.add(gb(336, 392, 6, 16, 1, red, 13.4));
+  // Skinne over hele toppen (låskasse og handguard).
+  picatinny(g, 222, 756, 24, M.alu);
+  // Handguard (M-LOK): én rad spor og en rad skrå utfresinger på hver side; løp, gassrør og gassblokk synes gjennom.
+  const hgHoles = [];
+  for (let x = 430; x + 32 <= 748; x += 46) hgHoles.push(slot(x, x + 32, -8, 4.2));
+  for (let x = 440; x + 40 <= 750; x += 46) hgHoles.push([[x, 4], [x + 30, 4], [x + 38, 19], [x + 8, 19]]);
+  g.add(gx([[410, -22], [756, -20], [762, -15], [762, 19], [756, 24], [410, 24]], 46, M.alu, 2, 0, hgHoles));
+  g.add(gxc(8.5, 400, 806, Y, M.steel), gxc(2.4, 410, 602, Y + 12.5, M.steel, 0, 10), gb(586, 612, -1, 24, 24, M.steel));
+  // Pakning, A2-flammedemper med spalter oppe og på siden, og munning.
+  g.add(gxc(10.5, 800, 806, Y, M.steel, 0, 6));
+  g.add(gxc(11, 806, 859, Y, M.steel));
+  for (const z of [-5, 0, 5]) g.add(gb(814, 850, Y + 10.4, Y + 11.2, 2.2, M.hole, z));
+  for (const y of [-5, 0, 5]) g.add(gb(814, 850, Y + y - 1.1, Y + y + 1.1, 1, M.hole, 10.7));
+  g.add(gxc(3.6, 858, 859.2, Y, M.hole, 0, 12));
+  // Utkraget montasje: fot med tverrbolter på skinnen, utfrest kropp og to ringer (delt).
+  g.add(gx([[286, 32], [376, 32], [384, 38], [418, 54], [418, 60], [286, 60]], 20, M.alu, 1.2, 0, [slot(298, 320, 46, 4.5), slot(326, 348, 46, 4.5), slot(354, 374, 47, 4)]));
+  for (const x of [300, 352]) g.add(gzc(5, x, 30, 10, 16, M.alu, 6));
+  for (const x0 of [292, 404]) {
+    g.add(gxc(19.5, x0, x0 + 13, SY, M.alu, 0, 36));
+    for (const s of [-1, 1]) g.add(gb(x0 - .2, x0 + 13.2, SY - .5, SY + .5, 2, M.hole, s * 19.4));
+  }
+  // Kikkertsikte 1–6×: okular med vippelokk, riflet forstørrelsesring med spak, rør, tårnhus med høyde-, side- og lysknapp, objektiv.
+  const sx = (r, x0, x1, m = optic, seg = 36) => g.add(gxc(r, x0, x1, SY, m, 0, seg));
+  sx(22.6, 207, 214); g.add(gb(200, 208, SY + 14, SY + 26, 10, optic));
+  sx(22, 214, 246); sx(20.5, 246, 250);
+  sx(21.6, 250, 270); for (let x = 251; x < 269; x += 3) sx(22.4, x, x + 1.6, optic, 40);
+  g.add(gb(256, 264, SY - 3, SY + 3, 20, optic, 31));
+  sx(15, 270, 420);
+  sx(19, 318, 356); g.add(gb(321, 353, SY - 18, SY + 18, 34, optic));
+  const turret = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 18, 36), optic); turret.position.set(337, SY + 18 + 9, 0); g.add(shade(turret));
+  for (let a = 0; a < 24; a++) { const t = gb(-.8, .8, SY + 30, SY + 37, 2, optic); t.position.set(337 + Math.cos(a * Math.PI / 12) * 14.2, SY + 33.5, Math.sin(a * Math.PI / 12) * 14.2); g.add(t); }
+  g.add(gzc(14, 337, SY, 17, 35, optic, 36), gzc(14.6, 337, SY, 29, 35, optic, 48)); // sidetårn (høyre)
+  g.add(gzc(12, 337, SY, -31, -17, optic, 28)); // lysknapp (venstre)
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(15, 19, 14, 36), optic); cone.rotation.z = Math.PI / 2; cone.position.set(427, SY, 0); g.add(shade(cone));
+  sx(19, 434, 466); sx(19.7, 464, 471);
+  const lensF = new THREE.Mesh(new THREE.CircleGeometry(16, 32), glass); lensF.rotation.y = Math.PI / 2; lensF.position.set(472, SY, 0); g.add(lensF);
+  const lensR = new THREE.Mesh(new THREE.CircleGeometry(18, 32), glass); lensR.rotation.y = -Math.PI / 2; lensR.position.set(206, SY, 0); g.add(lensR);
   return layGun(g, o);
 }
 
