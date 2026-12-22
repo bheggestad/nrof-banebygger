@@ -1846,19 +1846,52 @@ function drone(o) {
   const lens = new THREE.Mesh(new THREE.CircleGeometry(.009, 18), mat('#0b1a2a', { roughness: .08, metalness: .6 })); lens.position.set(0, cy - .006, cz + .0352); g.add(lens);
   return g;
 }
+/**
+ * Riflemagasin som Magpul PMAG 30 (5,56): svart polymer, kropp som er rett øverst og krummer forover nederst, hevet
+ * grepsfelt med riller på begge sider, tre ribber foran og bak nederst, utvidet bunnplate med leppe foran, mater og
+ * leppene på toppen. Ingen skrift. Bygges stående sett fra høyre (x = forover, y = opp, toppen i y = 0, mm) og legges
+ * på venstre side som våpnene, så det ligger samme vei som riflen: toppen mot −z og bunnen krummer mot +x (munningen).
+ * 2D-symbolet (icon.magRifle i catalog.js) er laget av det samme omrisset, så målene stemmer.
+ */
+const PMAG = { L: 190, HALF: 30.5, BEND: 30, STRAIGHT: 50 };
+function pmagFrame(t) {
+  const c = (u) => { const y = -PMAG.L * u, s = Math.max(0, (-y - PMAG.STRAIGHT) / (PMAG.L - PMAG.STRAIGHT)); return [PMAG.BEND * s * s, y]; };
+  const a = c(Math.max(0, t - .002)), b = c(Math.min(1, t + .002)), n = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const T = [(b[0] - a[0]) / n, (b[1] - a[1]) / n];
+  return { p: c(t), T, N: [-T[1], T[0]] }; // N peker forover (fronten)
+}
+/** Punkt ved andel t av lengden, n mm forover fra midtlinjen og s mm videre langs magasinet. */
+function pmagAt(t, n, s = 0) { const f = pmagFrame(t); return [f.p[0] + f.N[0] * n + f.T[0] * s, f.p[1] + f.N[1] * n + f.T[1] * s]; }
+function pmag(o) {
+  const g = new THREE.Group(), H = PMAG.HALF;
+  const body = mat('#1d1f21', { roughness: .72 }), panel = mat('#303336', { roughness: .85 }), groove = mat('#111213', { roughness: 1 });
+  const ts = Array.from({ length: 41 }, (_, i) => i / 40);
+  const outline = [[-H, 0], [H - 5, 0], [H, -9], ...ts.filter((t) => t > .05).map((t) => pmagAt(t, H)), ...ts.slice(1).reverse().map((t) => pmagAt(t, -H))];
+  g.add(gx(outline, 24, body, 3, 0, [], true));
+  g.add(gx([[-36, -1], [34, -1], [37, 2], [38, 7], [35, 10.5], [-33, 10.5], [-37, 7]].map(([n, s]) => pmagAt(1, n, s)), 29, body, 3, 0, [], true));
+  const seg = (t, n, ln, lt, dz, m, zc) => {
+    const f = pmagFrame(t), p = pmagAt(t, n), b = new THREE.Mesh(new THREE.BoxGeometry(ln, lt, dz), m);
+    b.position.set(p[0], p[1], zc); b.rotation.z = Math.atan2(f.N[1], f.N[0]); return shade(b);
+  };
+  // Grepsfelt med tverrgående riller på begge sider.
+  const tp = Array.from({ length: 20 }, (_, i) => .18 + i * .02);
+  const pan = [...tp.map((t) => pmagAt(t, 23)), ...tp.slice().reverse().map((t) => pmagAt(t, -23))];
+  for (const s of [-1, 1]) {
+    g.add(gx(pan, 1.4, panel, .3, s * 12.2));
+    for (let t = .2; t <= .54; t += .016) g.add(seg(t, 0, 42, 1.1, .6, groove, s * 13));
+  }
+  // Grepsribber foran og bak nederst.
+  for (const t of [.8, .845, .89]) for (const s of [-1, 1]) g.add(seg(t, s * (H + .3), 3, 3.5, 18, body, 0));
+  // Mater (grå) og matelepper på toppen.
+  g.add(gb(-24, 20, -2, .4, 14, mat('#55595d', { roughness: .6 })));
+  for (const s of [-1, 1]) g.add(gb(-20, 16, 0, 2.5, 3, body, s * 8.5));
+  return layGun(g, o);
+}
 function magazine(o, rifle) {
+  if (rifle) return pmag(o);
   const { w, d, h } = dims(o);
   const g = new THREE.Group(), m = mat('#2f3338', { roughness: .55, metalness: .3 });
-  if (rifle) {
-    // Svakt buet riflemagasin liggende flatt: lengden langs z, buen i x.
-    const n = 10, hw = w * .375, cx = (t) => w * .25 * (1 - 4 * (t - .5) ** 2) - w * .125;
-    const left = Array.from({ length: n + 1 }, (_, i) => [cx(i / n) - hw, -d / 2 + d * i / n]);
-    const right = Array.from({ length: n + 1 }, (_, i) => [cx(1 - i / n) + hw, d / 2 - d * i / n]);
-    const shape = new THREE.Shape([...left, ...right].map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: h * .85, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2);
-    g.add(shade(new THREE.Mesh(geo, m)));
-  } else g.add(box(w * .9, h * .85, d * .92, null, 0, 0, -d * .02, m));
+  g.add(box(w * .9, h * .85, d * .92, null, 0, 0, -d * .02, m));
   g.add(box(w, h * .95, d * .08, '#1c1f22', 0, 0, d * .46));
   return g;
 }
