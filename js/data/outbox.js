@@ -31,6 +31,15 @@ const writeM = (o) => {
   for (const fn of listeners) { try { fn(); } catch { /* ignorer */ } }
 };
 
+// Klasse satt av en skårer uten nett: { '<stevne>|<skytter>': { match_id, competitor_id, cls, queued_at } }. En skårer kan ikke
+// lagre selve stevnet, bare klassen (set_competitor_class i databasen).
+const CKEY = 'nrof-outbox-class-v1';
+const readC = () => { try { return JSON.parse(localStorage.getItem(CKEY) || '{}') || {}; } catch { return {}; } };
+const writeC = (o) => {
+  try { if (Object.keys(o).length) localStorage.setItem(CKEY, JSON.stringify(o)); else localStorage.removeItem(CKEY); } catch { /* fullt lager */ }
+  for (const fn of listeners) { try { fn(); } catch { /* ignorer */ } }
+};
+
 let flushing = null;
 let started = false;
 
@@ -61,6 +70,8 @@ export const outbox = {
   },
   dropMatch(matchId, queuedAt = null) { const o = readM(); if (o[matchId] && (!queuedAt || o[matchId].queued_at === queuedAt)) { delete o[matchId]; writeM(o); } },
   matchCount: () => Object.keys(readM()).length,
+  queueClass(matchId, competitorId, cls) { writeC({ ...readC(), [matchId + '|' + competitorId]: { match_id: matchId, competitor_id: competitorId, cls, queued_at: new Date().toISOString() } }); },
+  pendingClasses: (matchId) => Object.values(readC()).filter((x) => !matchId || x.match_id === matchId),
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   isFlushing: () => !!flushing,
   /**
@@ -84,6 +95,11 @@ export const outbox = {
           writeM({ ...readM(), [id]: { ...p, error: e.message } });
         }
       }
+      for (const [k, x] of Object.entries(readC())) {
+        const drop = () => { const o = readC(); if (o[k]?.queued_at === x.queued_at) { delete o[k]; writeC(o); } };
+        try { await withTimeout(api.setClass(x.match_id, x.competitor_id, x.cls), 15000); drop(); }
+        catch (e) { if (isNetworkError(e)) break; drop(); } // avvist (f.eks. ikke skårer lenger): det er ikke mer å gjøre
+      }
       for (const item of read()) {
         try {
           const saved = await withTimeout(api.saveEntry(item, item.base ?? null), 15000);
@@ -106,7 +122,7 @@ export const outbox = {
   start(api) {
     if (started) return;
     started = true;
-    const tryFlush = () => { if ((read().length || outbox.matchCount()) && navigator.onLine !== false) outbox.flush(api).catch(() => {}); };
+    const tryFlush = () => { if ((read().length || outbox.matchCount() || outbox.pendingClasses().length) && navigator.onLine !== false) outbox.flush(api).catch(() => {}); };
     window.addEventListener('online', tryFlush);
     setInterval(tryFlush, 30000);
     tryFlush();

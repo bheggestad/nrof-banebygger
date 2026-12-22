@@ -1,6 +1,6 @@
 // Appskall: innlogging, sider, verktøylinje, paneler, lagring og hurtigtaster.
 import { store } from './core/store.js';
-import { outbox } from './data/outbox.js';
+import { outbox, withTimeout } from './data/outbox.js';
 import { newStage, normalizeStage, serialize, FORMAT, LABEL_MODES, typeLabelOn, labelByDefault } from './core/stage.js';
 import { CATALOG, CATEGORIES } from './core/catalog.js';
 import { stageThumb } from './core/thumb.js';
@@ -20,6 +20,11 @@ import { renderLogin, renderInactive, renderBranchPick, openAccount } from './ui
 import { isMember, isReleased, releaseDate, dmy } from './core/matchaccess.js';
 import { iconize, setText } from './ui/icons.js';
 import { startTour, CHAPTERS, tourSeenKey, tourDue } from './ui/tour.js';
+import { showNotice } from './ui/notice.js';
+import { openFeedback } from './ui/feedback.js';
+import { watchErrors, sendErrors, reportError } from './data/errorlog.js';
+import { watchUpdates, applyUpdate } from './data/updates.js';
+import { VERSION } from './version.js';
 
 const DRAFT = 'nrof-banebygger-draft-v1';
 let editor, plan, view3d = null, view3dLoading = null;
@@ -30,11 +35,12 @@ let myMatches = []; // stevner brukeren kan se (for kobling stage ↔ stevne)
 
 // ======================= Oppstart =======================
 async function boot() {
+  watchErrors(api);
   document.title = CONFIG.appName;
   iconize(document.body); // knappene i index.html
   rememberDeepLink();
   window.addEventListener('hashchange', () => { if (api.user?.active && !$('#app').hidden) openDeepLink(); else openDeepLinkAnon(); });
-  registerOffline();
+  watchNet();
   try { await api.init(); } catch (e) { console.error(e); toast('Kunne ikke koble til serveren: ' + e.message, 'err', 10000); }
   // QR-kode skannet uten innlogging: stager i et stevne vises for alle fra og med stevnedagen.
   if (!api.user?.active) openDeepLinkAnon();
@@ -47,24 +53,40 @@ async function boot() {
 
 // ---------- Uten nett (4A) ----------
 // Service workeren (sw.js) lagrer appens filer på enheten, så den kan åpnes uten nett etter første gang.
-function registerOffline() {
+function watchNet() {
   const upd = () => { const b = $('#netBadge'); if (b) b.hidden = navigator.onLine !== false && !api.offline; };
   window.addEventListener('online', () => setTimeout(upd, 1500)); window.addEventListener('offline', upd);
   setInterval(upd, 10000); setTimeout(upd, 1500);
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  if (/[?&]test=1\b/.test(location.search) && !/[?&]sw=1\b/.test(location.search)) return; // testene kjører uten
-  navigator.serviceWorker.register('sw.js').then(() => warmCache()).catch((e) => console.warn('Service worker:', e));
 }
-/** Henter det appen allerede har lastet (og delene som lastes senere, som 3D) én gang via service workeren, så alt ligger lagret. */
+/** Lagrer appen på enheten og følger med på nye versjoner. Bare for dem som er logget inn (ikke for den som bare skanner en QR-kode). */
+let offlineStarted = false;
+async function startOffline() {
+  if (offlineStarted || !('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  offlineStarted = true;
+  const q = new URLSearchParams(location.search);
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && q.get('sw') !== '1') { // utvikling og tester: alltid filene fra disken
+    for (const r of await navigator.serviceWorker.getRegistrations().catch(() => [])) r.unregister();
+    return;
+  }
+  try {
+    await watchUpdates(() => showNotice('versjon', 'En ny versjon av banebyggeren er klar.', [['Oppdater nå', updateNow, true], ['Senere']]));
+    warmCache();
+  } catch (e) { console.warn('Service worker:', e); }
+}
+/** Ny versjon: det som er tegnet, lagres først. Påbegynt skåring ligger allerede på enheten (data/drafts.js). */
+async function updateNow() {
+  if (store.dirty && canAutosave() && !autoPaused) { try { await withTimeout(saving || pushStage(true), 5000); } catch { /* utkastet på enheten tar vare på resten */ } }
+  if (editor) writeDraft();
+  applyUpdate();
+}
+/** Bibliotekene fra jsdelivr og delene som lastes senere (3D, QR-kode) hentes én gang via service workeren, så de er lagret. Appens egne filer lagrer den selv. */
 async function warmCache() {
   if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
   await new Promise((r) => setTimeout(r, 3000));
   if (navigator.onLine === false) return;
-  const own = (u) => u.startsWith(location.origin) && !u.includes('/tests/');
-  const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]).filter((u) => own(u) || u.startsWith('https://cdn.jsdelivr.net/')));
-  for (const u of urls) { try { await fetch(u, { cache: 'no-cache' }); } catch { /* prøves neste gang */ } }
-  for (const p of ['./view/view3d.js', './ui/stageview.js', './ui/match.js', './ui/print.js', './ui/library.js', './core/xlsx.js']) { try { await import(p); } catch { /* ignorer */ } }
-  try { for (const u of (await import('./view/photo.js')).TEXTURE_URLS) await fetch(u); } catch { /* 3D bruker jevne flater uten teksturene */ }
+  const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name.split('#')[0]).filter((u) => u.startsWith('https://cdn.jsdelivr.net/')));
+  for (const u of urls) { try { await fetch(u); } catch { /* prøves neste gang */ } }
+  for (const p of ['./view/view3d.js', './ui/print.js']) { try { const m = await import(p); await m.qrCode?.('x'); } catch { /* ignorer */ } }
   window.dispatchEvent(new Event('nrof-offline-ready'));
 }
 
@@ -72,7 +94,8 @@ async function warmCache() {
 function freshStage() { const s = newStage(); s.meta.rso = (api.user?.full_name || '').slice(0, 80); return s; }
 
 let started = false;
-function route() {
+function route() { try { showRoute(); } finally { window.nrofReady?.(); } } // «Laster …» fjernes (index.html)
+function showRoute() {
   const gate = $('#gate');
   if (!api.user) { gate.hidden = false; $('#app').hidden = true; renderLogin(gate, api); return; }
   if (!api.user.active) { gate.hidden = false; $('#app').hidden = true; renderInactive(gate, api); return; }
@@ -87,11 +110,30 @@ function showApp() {
   if (!started) {
     started = true; startEditor();
     // En lenke/QR-kode til en stage åpnes først – da venter omvisningen til neste gang.
-    if (!localStorage.getItem(VIS_KEY) && !/[#&]vis=/.test(location.hash)) firstTour();
+    if (!localStorage.getItem(VIS_KEY) && !/[#&](vis|res)=/.test(location.hash)) firstTour();
+    startOffline();
+    setTimeout(() => { sendErrors(); remindBackup(); }, 4000);
   }
   outbox.start(api); // resultater fra skåring uten nett sendes så snart det er kontakt
   updateUserUi();
   openDeepLink(); // QR-kode/lenke til en stage
+}
+
+/** Antall ubehandlede tilbakemeldinger på Admin-knappen (bare administrator). */
+async function updateInbox() {
+  if (api.user?.role !== 'admin') return;
+  const n = await api.openFeedback().catch(() => 0);
+  for (const b of $$('#userMenuBtn, #adminBtn')) { b.querySelector('.count')?.remove(); if (n) b.append(h('span.count', { text: String(n), title: `${n} ${n === 1 ? 'ny tilbakemelding' : 'nye tilbakemeldinger'}` })); }
+}
+/** Administratoren minnes på sikkerhetskopi når det er over et år siden sist (eller den aldri er tatt). */
+async function remindBackup() {
+  if (api.user?.role !== 'admin') return;
+  const key = 'nrof-backup-snooze:' + api.user.id;
+  if (+localStorage.getItem(key) > Date.now()) return;
+  const last = await api.lastBackup().catch(() => undefined);
+  if (last === undefined || (last && Date.now() - new Date(last) < 365 * 864e5)) return;
+  showNotice('kopi', last ? `Det er over ett år siden siste sikkerhetskopi (${dmy(last.slice(0, 10))}).` : 'Det er ikke tatt sikkerhetskopi av stager og stevner ennå.',
+    [['Last ned sikkerhetskopi', async () => { const { takeBackup } = await import('./ui/admin.js'); takeBackup(api); }, true], ['Minn meg på det om en måned', () => localStorage.setItem(key, String(Date.now() + 30 * 864e5))]]);
 }
 
 function updateUserUi() {
@@ -99,6 +141,7 @@ function updateUserUi() {
   setText($('#userMenuBtn'), '👤 ' + (u.full_name || u.email || 'Konto') + ' ▾');
   $('#adminBtn').hidden = !can(u, 'manage_users') && !can(u, 'invite_members');
   setText($('#adminBtn'), can(u, 'manage_users') ? '⚙ Admin – medlemmer og tilganger …' : '⚙ Medlemmer …');
+  updateInbox();
   $('#logoutBtn').hidden = $('#logoutSep').hidden = api.mode !== 'supabase';
   const fac = $('#saveFacBtn');
   fac.disabled = !can(u, 'manage_facilities');
@@ -140,7 +183,7 @@ function startEditor() {
   setRightTab('props');
   loadMatches().then(() => { if (store.doc?.match_id) withMatchFlag(store.doc); updateTitle(); });
   requestAnimationFrame(() => plan.fit());
-  window.addEventListener('beforeunload', (e) => { if (store.dirty && api.mode === 'supabase') { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (store.dirty && api.mode === 'supabase' && !window.nrofReloading) { e.preventDefault(); e.returnValue = ''; } });
 }
 
 let sideTimer = null;
@@ -237,7 +280,7 @@ async function ensure3d() {
       view3d = new View3D($('#v3d'), store, editor);
       editor.views.push(view3d);
       return view3d;
-    }).catch((e) => { $('#load3d')?.remove(); $('#v3d').append(h('p.warn.pad', { text: '3D kunne ikke lastes: ' + e.message })); console.error(e); });
+    }).catch((e) => { $('#load3d')?.remove(); $('#v3d').append(h('p.warn.pad', { text: '3D kunne ikke lastes: ' + e.message })); console.error(e); reportError(e, '3D'); });
   }
   return view3dLoading;
 }
@@ -446,7 +489,7 @@ function bindMenus() {
   on('#importBtn', importJson);
   on('#printBtn', printFlow);
   on('#userBtn', () => openAccount(api));
-  on('#adminBtn', async () => { const { openAdmin } = await import('./ui/admin.js'); openAdmin(api); });
+  on('#adminBtn', async () => { const { openAdmin } = await import('./ui/admin.js'); openAdmin(api, { onFeedback: updateInbox }); });
   on('#logoutBtn', () => api.signOut().then(() => location.reload()));
   on('#matchBtn', () => showPage('match'));
   on('#builderBtn', () => showPage('editor'));
@@ -801,9 +844,11 @@ function validFacilityId() { const id = store.stage.facility?.id; return id && /
 let draftTimer = null;
 function saveDraft() {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ stage: store.stage, doc: store.doc, base: store.base, dirty: store.dirty, at: Date.now() })); } catch { /* full lagring – ignorer */ }
-  }, 400);
+  draftTimer = setTimeout(writeDraft, 400);
+}
+function writeDraft() {
+  clearTimeout(draftTimer);
+  try { localStorage.setItem(DRAFT, JSON.stringify({ stage: store.stage, doc: store.doc, base: store.base, dirty: store.dirty, at: Date.now() })); } catch { /* full lagring – ignorer */ }
 }
 function readDraft() { try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d?.stage?.format === FORMAT ? d : null; } catch { return null; } }
 
@@ -866,8 +911,17 @@ async function viewLinked(stage, title) {
   s.meta.rso = s.meta.rsoAss = ''; // navnene på skytebanelederne står bare på papiret, ikke i QR-visningen
   openStageViewer(s, { title });
 }
+/** QR-koden til resultatlista: …#res=<kode>. Koden blir stående i adressen til lista lukkes, så siden kan lastes på nytt. */
+function openResults() {
+  const code = /[#&]res=([0-9a-f-]{36})/i.exec(location.hash)?.[1];
+  if (!code) return false;
+  import('./ui/liveresults.js').then(({ openLiveResults }) => openLiveResults(api, code, { onClose: () => { if (/[#&]res=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); } }))
+    .catch(() => toast('Resultatene kunne ikke åpnes. Sjekk nettet og prøv igjen.', 'err', 8000));
+  return true;
+}
 /** Innlogget: stagen fra biblioteket (det man har tilgang til), ellers som stevnestage fra og med stevnedagen. */
 async function openDeepLink() {
+  if (openResults()) return;
   const id = pendingDeepLink();
   localStorage.removeItem(VIS_KEY);
   if (!id) return;
@@ -877,6 +931,7 @@ async function openDeepLink() {
 }
 /** Ikke innlogget (skytter som skanner QR-koden på stevnet): bare stevnestager, fra og med stevnedagen. */
 async function openDeepLinkAnon() {
+  if (openResults()) return;
   const id = pendingDeepLink();
   if (!id) return;
   try {
@@ -936,6 +991,9 @@ function showHelp() {
       h('p.muted', { text: 'Piler og korte forklaringer viser deg rundt i appen. Ta hele omvisningen, eller bare den delen du lurer på.' }),
       h('div.tour-btns', {}, ...CHAPTERS.map(([k, title, about]) => h('button' + (k === 'all' ? '.primary' : ''), { type: 'button', 'data-tour': k, onclick: () => { m.close(); runTour(k); } },
         h('strong', { text: (k === 'all' ? '▶ ' : '') + title }), h('small', { text: about }))))),
+    h('div.tour-pick.fb-pick', {}, h('h3', { text: 'Tilbakemelding til utvikleren' }),
+      h('p.muted', { text: 'Er det noe som ikke virker, eller noe som kunne vært bedre? Skriv det her, så havner det rett hos dem som utvikler appen.' }),
+      h('div.tour-btns', {}, ...[['feil', 'Meld fra om feil', 'Noe virker ikke som det skal'], ['forslag', 'Foreslå en forbedring', 'Noe du savner eller vil ha enklere']].map(([k, t, about]) => h('button', { type: 'button', 'data-fb': k, onclick: () => { m.close(); openFeedback(api, k); } }, h('strong', { text: t }), h('small', { text: about }))))),
     h('div', { html: `
     <h3>Kom i gang – fem steg</h3>
     <ol class="steps">
@@ -969,7 +1027,8 @@ function showHelp() {
       <tr><th>Rullehjul</th><td>Zoom (kikkert)</td></tr>
     </table>
     <p class="muted">2D og 3D bruker samme modell i meter. Det du ser ovenfra stemmer med 3D. Kontroll-fanen sjekker stagen mot reglementet. Lagre med Ctrl+S, skriv ut A4-brief og skåringsskjema med 🖨.</p>` }),
-    h('div.actions', {}, h('button', { type: 'button', text: 'Åpne eksempelstage', onclick: () => { m.close(); loadDemo(); } }))));
+    h('div.actions', {}, h('button', { type: 'button', text: 'Åpne eksempelstage', onclick: () => { m.close(); loadDemo(); } })),
+    h('p.muted.small', { text: 'Versjon ' + VERSION })));
 }
 
 // ---------- Tastatur ----------

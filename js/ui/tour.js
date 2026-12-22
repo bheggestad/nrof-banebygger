@@ -74,9 +74,11 @@ const STEPS = [
       <p><b>✏ Tegn i byggeren</b> åpner en ny stage med navn, type og banemal fra øvelsen, og kobler den til stevnet når du lagrer. Ferdige stager kan også hentes fra biblioteket.</p>` },
   { parts: ['all', 'match'], page: 'match', title: 'Skyttere, skåring og resultater',
     html: `<p>Inne i et stevne finner du fanene <b>Oppsett</b> (øvelser, tilgang og skytterlista – kan importeres fra Excel eller CSV), <b>Skåring</b> og <b>Resultater</b>.</p>
-      <p>Tid føres inn fra timeren, og tidstilleggene regnes ut etter reglementet. Skåringen virker uten nett – resultatene sendes når nettet er tilbake. Skåringsskjema og resultatliste kan skrives ut.</p>` },
+      <p>Tid føres inn fra timeren (<b>45,32</b> eller <b>1:23,45</b>), og tidstilleggene regnes ut etter reglementet. Skåringen virker uten nett – resultatene sendes når nettet er tilbake.</p>
+      <p>Under <b>Oppsett → Tilgang</b> kan du velge <b>skårere</b>: medlemmer som bare fører skåring på stevnedagen. Under <b>Resultater</b> lager du en QR-kode, så skytterne kan følge lista på mobilen.</p>` },
   { parts: ['all'], target: '#helpBtn', page: 'editor', title: '? Hjelp',
-    html: `<p>Her finner du omvisningen igjen – hele eller ett kapittel – sammen med hurtigtastene og en eksempelstage du kan prøve deg på.</p>` },
+    html: `<p>Her finner du omvisningen igjen – hele eller ett kapittel – sammen med hurtigtastene og en eksempelstage du kan prøve deg på.</p>
+      <p>Virker noe ikke, eller savner du noe? Velg <b>Meld fra om feil</b> eller <b>Foreslå en forbedring</b> samme sted.</p>` },
   { parts: ['all'], target: '#userMenuBtn', anyPage: true, title: 'Kontoen din',
     html: `<p>Kallenavnet ditt (vises for de andre), passord hvis du vil logge inn uten kode, og <b>Logg ut</b>.</p><p>Lykke til med banebyggingen!</p>` },
 ];

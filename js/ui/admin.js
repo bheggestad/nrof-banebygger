@@ -6,23 +6,27 @@ import { PERMS, ROLES, INVITE_ROLES, effectivePerms, can } from '../data/perms.j
 import { branchSelect, BRANCHES } from '../core/branches.js';
 import { startRestore, backupName } from './restore.js';
 import { setText } from './icons.js';
+import { feedbackBox } from './feedback.js';
+import { dmy } from '../core/matchaccess.js';
 
-export async function openAdmin(api) {
+/** opts.onFeedback: kalles når en tilbakemelding er behandlet (tallet på Admin-knappen). */
+export async function openAdmin(api, opts = {}) {
   const admin = can(api.user, 'manage_users');
   const body = h('div.admin', {}, h('p.muted', { text: 'Laster …' }));
   modal(admin ? 'Medlemmer og tilganger' : 'Medlemmer', body, { wide: true });
   if (api.mode !== 'supabase') {
-    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Medlemsadministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })), backupBox(api));
+    body.replaceChildren(h('div.pad', {}, h('p', { text: 'Medlemsadministrasjon krever at appen er koblet til Supabase. I lokal modus er du alene og har alle rettigheter.' }), h('p.muted', { text: 'Se README.md for oppsett (ca. 15 minutter).' })), feedbackBox(api, opts.onFeedback), backupBox(api));
     return;
   }
   let branchFilter = '';
+  const inbox = api.user.role === 'admin' ? feedbackBox(api, opts.onFeedback) : ''; // databasen viser dem bare for administratorer
 
   const load = async () => {
     let profiles, allowed;
     try { [profiles, allowed] = await Promise.all([api.profiles(), api.allowed()]); }
     catch (e) { body.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
     const registered = new Set(profiles.map((p) => (p.email || '').toLowerCase()));
-    body.replaceChildren(inviteBox(), usersBox(profiles), pendingBox(allowed.filter((a) => !registered.has(a.email))), roleHelp(), admin ? backupBox(api) : '');
+    body.replaceChildren(inviteBox(), usersBox(profiles), pendingBox(allowed.filter((a) => !registered.has(a.email))), roleHelp(), inbox, admin ? backupBox(api) : '');
   };
 
   const inviteBox = () => {
@@ -125,26 +129,36 @@ export async function openAdmin(api) {
   const roleHelp = () => h('details.box', {}, h('summary', { text: 'Hva betyr rollene?' }),
     h('table.data', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Tilgang' }), ...Object.values(ROLES).map((r) => h('th', { text: r.name })))),
       h('tbody', {}, ...PERMS.map(([k, l]) => h('tr', {}, h('td', { text: l }), ...Object.values(ROLES).map((r) => h('td', { text: r.perms[k] ? '✓' : '–' })))))),
-    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slett» legger stagen under «Slettet» i biblioteket, der den kan gjenopprettes. Administrator og superbruker ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
+    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slett» legger stagen under «Slettet» i biblioteket, der den kan gjenopprettes. Administrator og superbruker ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. En skårer er ingen rolle: arrangøren velger skårere for hvert stevne, og alle medlemmer kan velges. Tilgangene kontrolleres også i databasen.' }));
 
   await load();
 }
 
-/** Sikkerhetskopi (bare administrator): alt administrator kan se, i én JSON-fil. */
+/** Laster ned sikkerhetskopien (alt administrator kan se, i én JSON-fil) og husker når den ble tatt. */
+export async function takeBackup(api) {
+  try {
+    const data = await api.backup();
+    const n = Object.fromEntries(Object.entries(data.tables).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+    download(backupName(), JSON.stringify(data));
+    toast(`Sikkerhetskopien er lastet ned: ${n.stages || 0} stager, ${n.facilities || 0} banemaler, ${n.matches || 0} stevner.`, 'ok', 6000);
+    await api.markBackup();
+    return true;
+  } catch (e) { toast(e.message, 'err', 8000); return false; }
+}
+
+/** Sikkerhetskopi (bare administrator). */
 function backupBox(api) {
-  const btn = h('button.primary', { type: 'button', text: '⬇ Last ned sikkerhetskopi' });
+  const btn = h('button.primary', { type: 'button', text: '⬇ Last ned sikkerhetskopi' }), last = h('p.small');
+  const showLast = async () => { const t = await api.lastBackup().catch(() => undefined); last.textContent = t ? 'Sist tatt: ' + dmy(t.slice(0, 10)) + '.' : t === null ? 'Ikke tatt ennå.' : ''; };
+  showLast();
   btn.addEventListener('click', async () => {
     btn.disabled = true; btn.textContent = 'Henter …';
-    try {
-      const data = await api.backup();
-      const n = Object.fromEntries(Object.entries(data.tables).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
-      download(backupName(), JSON.stringify(data));
-      toast(`Sikkerhetskopien er lastet ned: ${n.stages || 0} stager, ${n.facilities || 0} banemaler, ${n.matches || 0} stevner.`, 'ok', 6000);
-    } catch (e) { toast(e.message, 'err', 8000); }
-    finally { btn.disabled = false; setText(btn, '⬇ Last ned sikkerhetskopi'); }
+    await takeBackup(api);
+    btn.disabled = false; setText(btn, '⬇ Last ned sikkerhetskopi');
+    showLast();
   });
   return h('fieldset.box.backup', {}, h('legend', { text: 'Sikkerhetskopi' }),
-    h('p.small', { text: 'Laster ned alle stager med historikk, banemaler, stevner med resultater og medlemslisten i én fil (JSON). Gjør det jevnlig, f.eks. etter hvert stevne.' }),
+    h('p.small', { text: 'Laster ned alle stager med historikk, banemaler, stevner med resultater og medlemslisten i én fil (JSON). Appen minner om det én gang i året. Ta gjerne en også etter et stevne.' }), last,
     h('p.muted.small', { text: 'Fila inneholder navn og e-postadresser: ta vare på den et trygt sted, og ikke del den. Private stager og private stevner som andre eier, kommer ikke med – dem ser ikke administrator heller.' }),
     h('div.actions', {}, btn, h('button', { type: 'button', text: '⬆ Gjenopprett fra sikkerhetskopi …', title: 'Velg en fil. Du får se hva som mangler, og velger selv hva som skal legges inn.', onclick: () => startRestore(api) })));
 }

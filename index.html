@@ -21,10 +21,81 @@
     }
   }
   </script>
-  <script type="module" src="js/app.js"></script>
+  <style>
+    #boot { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, #234d33, #4d7b5a); color: #fff; font: 16px/1.45 system-ui, sans-serif; text-align: center; }
+    #boot div { max-width: 420px; } #boot h1 { font-size: 22px; margin: 0 0 8px; } #boot button { font: inherit; font-weight: 600; padding: 12px 20px; margin-top: 12px; border: 0; border-radius: 8px; background: #e0b25a; color: #1f2a20; cursor: pointer; }
+  </style>
 </head>
 <body>
   <noscript>Banebyggeren krever JavaScript.</noscript>
+  <div id="boot"><div><h1>Ulveklubbens banebygger</h1><p id="bootText" role="status">Laster …</p></div></div>
+  <script>
+  // Oppstart: viser en beskjed i stedet for en tom side hvis noe går galt.
+  // Vanlig skript uten import, så det virker også når appens egne filer ikke kan lastes.
+  (function () {
+    var ready = false, failed = false, KEY = 'nrof-errors';
+    function remember(msg, stack) {
+      try {
+        var l = JSON.parse(localStorage.getItem(KEY) || '[]');
+        if (!Array.isArray(l) || l.length >= 10) return;
+        l.push({ m: 'Oppstart: ' + String(msg).slice(0, 300), c: { nettleser: navigator.userAgent, nett: navigator.onLine, tid: new Date().toISOString(), sted: String(stack || '').slice(0, 1200) } });
+        localStorage.setItem(KEY, JSON.stringify(l));
+      } catch (e) { /* ikke lagringsplass */ }
+    }
+    // Laster alt på nytt. Bare filene til appen slettes, aldri stager, utkast eller skåring som ligger på enheten.
+    function freshStart() {
+      window.nrofReloading = true;
+      var go = function () { location.reload(); };
+      if (navigator.onLine === false) return go();
+      // Kopien på enheten slettes bare når serveren faktisk svarer. sw.js går alltid rett til nettet.
+      fetch('sw.js', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; clear(go); }).catch(function () {
+        window.nrofReloading = false;
+        card('Får ikke kontakt med serveren. Det du har tegnet og ført, ligger trygt på enheten.');
+        var b = document.getElementById('bootBtn'); if (b) b.disabled = false;
+      });
+    }
+    function clear(go) {
+      var urls = performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (u) { return u.indexOf(location.origin) === 0; });
+      var jobs = [];
+      if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('banebygger-') === 0; }).map(function (k) { return caches.delete(k); })); }));
+      if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+      Promise.all(jobs).then(function () { return Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }); })); }).then(go, go);
+      setTimeout(go, 10000);
+    }
+    function card(text) {
+      var p = document.getElementById('bootText');
+      if (!p) return;
+      p.textContent = text;
+      if (document.getElementById('bootBtn')) return;
+      var b = document.createElement('button');
+      b.id = 'bootBtn'; b.type = 'button'; b.textContent = 'Last inn på nytt'; b.onclick = function () { b.disabled = true; p.textContent = 'Laster …'; freshStart(); };
+      p.parentNode.appendChild(b);
+    }
+    function fail() {
+      if (ready || failed) return;
+      failed = true;
+      // Første gang prøver appen selv (oftest filer fra to versjoner). Hjelper ikke det, vises beskjeden.
+      var last = 0; try { last = +sessionStorage.getItem('nrof-heal') || 0; sessionStorage.setItem('nrof-heal', String(Date.now())); } catch (e) { last = Date.now(); }
+      if (navigator.onLine !== false && Date.now() - last > 600000) return freshStart();
+      card(navigator.onLine === false ? 'Banebyggeren kunne ikke startes uten nett. Prøv igjen når du har dekning. Det du har tegnet og ført, ligger trygt på enheten.' : 'Banebyggeren kunne ikke startes. Det du har tegnet og ført, ligger trygt på enheten.');
+    }
+    window.addEventListener('error', function (e) {
+      if (ready) return; // etter oppstart tar js/data/errorlog.js over
+      if (e.target && e.target.id === 'main') { fail(); return; }
+      if (e.target && e.target !== window) return;
+      remember(e.message, e.error && e.error.stack);
+      if (e.error instanceof SyntaxError) fail(); else setTimeout(fail, 8000); // en utvidelse kan også gi feil her: vent og se om appen starter
+    }, true);
+    setTimeout(function () { if (!ready && !failed) card('Det tar lengre tid enn vanlig. Vent litt til, eller sjekk nettet og last inn på nytt.'); }, 15000);
+    window.nrofReady = function () { ready = true; clearInterval(look); var b = document.getElementById('boot'); if (b) b.remove(); };
+    // Vises appen eller innloggingen, er den i gang, også om js/app.js er fra en versjon som ikke kjenner nrofReady.
+    var look = setInterval(function () {
+      var app = document.getElementById('app'), gate = document.getElementById('gate');
+      if (app && (!app.hidden || (!gate.hidden && gate.childElementCount))) window.nrofReady();
+    }, 300);
+  })();
+  </script>
+  <script id="main" type="module" src="js/app.js"></script>
   <div id="gate" class="gate" hidden></div>
 
   <div id="app" hidden>
@@ -71,6 +142,7 @@
         </div>
       </div>
     </header>
+    <div id="notices"></div>
 
     <main id="page-editor" class="editor">
       <aside id="palette" class="palette" aria-label="Objekter"></aside>

@@ -1,7 +1,7 @@
 /* NROF Banebygger – oppsett, komponenter og utskrift. */
 :root {
-  --bg: #eef1ec; --panel: #ffffff; --line: #d5dcd5; --ink: #1d2a24; --muted: #637268;
-  --brand: #234d33; --brand2: #2f6b45; --accent: #0b7bd6; --warn: #b26a00; --err: #b3261e; --ok: #2e7d32;
+  --bg: #eef1ec; --panel: #ffffff; --line: #d5dcd5; --ink: #1d2a24; --muted: #5a685f;
+  --brand: #234d33; --brand2: #2f6b45; --accent: #0a66b4; --warn: #8f5400; --err: #b3261e; --ok: #2e7d32;
   --radius: 8px; --fs: 14px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: var(--fs); color: var(--ink);
 }
@@ -45,7 +45,11 @@ kbd { border: 1px solid #bbb; border-bottom-width: 2px; border-radius: 4px; padd
 .topbar button { background: #ffffff14; border-color: #ffffff30; color: #fff; }
 .topbar button:hover:not(:disabled) { background: #ffffff2a; border-color: #ffffff60; }
 .topbar button.primary { background: #e0b25a; border-color: #e0b25a; color: #1f2a20; font-weight: 600; }
-.topbar button.on { background: #fff; color: var(--brand); }
+.topbar button.on, .topbar button.on:hover:not(:disabled) { background: #fff; color: var(--brand); }
+.topbar .count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #e0b25a; color: #1f2a20; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+/* Beskjeder under toppfeltet (ui/notice.js) */
+.app-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; background: #fff6df; border-bottom: 1px solid #f0d58a; }
+.app-notice > span { flex: 1 1 260px; font-weight: 600; } .app-notice .actions { margin: 0; } .app-notice button { min-height: 38px; }
 .brand { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 16px; }
 .brand .logo { font-size: 20px; color: #e0b25a; }
 .pages { display: flex; gap: 2px; }
@@ -183,6 +187,7 @@ body.pal-dragging, body.pal-dragging * { cursor: grabbing !important; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .row4 { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr; gap: 8px; align-items: end; }
 .box { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px 10px; margin: 10px 0; }
+fieldset.box { min-width: 0; }
 .box > legend, details.box > summary { font-weight: 700; padding: 0 4px; color: #2d4236; }
 details.box > summary { cursor: pointer; padding: 4px 0; }
 .check { display: flex; gap: 6px; align-items: center; margin: 4px 0; cursor: pointer; }
@@ -318,7 +323,7 @@ table.users select { width: auto; }
 .stage-plan tr.planned td { background: #fafbf8; }
 .match-sum .totals { margin-bottom: 8px; }
 .match-setup table.comps tr.spare input::placeholder { font-style: italic; }
-.score-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; margin-top: 10px; }
+.score-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; margin-top: 10px; }
 .comp-list { display: grid; gap: 3px; max-height: 70vh; overflow: auto; }
 .comp { display: flex; justify-content: space-between; text-align: left; }
 .comp small { color: var(--muted); } .comp.done { background: #eef7ee; } .comp.on { background: #dcebf8; border-color: #7fb2de; }
@@ -364,13 +369,50 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sb-miss.none { color: var(--ok); font-weight: 600; }
 .sb-toggle { min-height: 50px; font-size: 16px; white-space: normal; border-radius: 10px; }
 .sb-toggle.on { background: #fde3e1; border-color: var(--err); color: #8e1c16; font-weight: 700; }
-.sb-flags { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sb-flags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .sb-bottom { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); margin: 0 -12px -12px; padding: 8px 12px 12px; border-radius: 0 0 12px 12px; display: grid; gap: 8px; box-shadow: 0 -4px 10px #0000000f; }
 .sb-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sb-sum > div { background: #f1f6f1; border-radius: 8px; padding: 5px 8px; display: grid; }
 .sb-sum span { font-size: 12px; } .sb-sum strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .sb-sum .total { background: #234d33; color: #fff; }
 .sb-save { min-height: 54px; font-size: 18px; }
+
+/* Tid, advarsler og påbegynt skåring */
+.time-hint { display: block; min-height: 1.3em; margin-top: 2px; color: var(--brand2); font-weight: 600; } .time-hint.err { color: var(--err); }
+.entry .time { font-size: 20px; font-variant-numeric: tabular-nums; }
+.entry .row.top { align-items: flex-start; } .entry .sb-t { margin: 10px 0; } .entry .sb-flags { max-width: 560px; } .entry .sb-flags .sb-toggle { min-height: 40px; font-size: 14px; }
+.draft-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 10px; background: #fff6df; border: 1px solid #f0d58a; border-radius: 8px; font-size: 13px; } .draft-note > span { flex: 1 1 200px; }
+.outbox-note.draft-bar button { margin-left: 0; }
+.warnings select, .warnings .warn-own { max-width: 460px; }
+.warn-list { display: flex; flex-wrap: wrap; gap: 6px; } .warn-list:empty { display: none; }
+.warn-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 10px; background: #fff0cf; border: 1px solid #e6c26a; border-radius: 16px; font-size: 14px; }
+.warn-chip button { border: 0; background: none; min-width: 36px; min-height: 36px; padding: 0; }
+.warn-own { display: flex; gap: 6px; } .warn-own input { flex: 1; min-width: 0; }
+.warn-hint { margin: 0; color: var(--warn); font-weight: 600; font-size: 13px; } .warn-before { margin: 0; color: #4a3b12; }
+small.flag { color: var(--err); white-space: nowrap; }
+.res-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 10px 0; } .res-bar .actions { margin: 0; }
+.deleted-matches { margin-top: 18px; background: #fff; }
+.access .scorers { margin: 10px 0 0; }
+.qr-big { width: min(280px, 80vw); margin: 10px auto; } .qr-big svg { width: 100%; height: auto; display: block; }
+.share-results { max-width: 520px; }
+
+/* Resultater på mobil (ui/liveresults.js) */
+.live-results .sv-body { background: var(--bg); padding: 10px 12px 40px; }
+.lr-info { margin: 0 0 8px; font-size: 14px; color: #3c4d43; }
+.lr-picks { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; margin-bottom: 10px; max-width: 720px; } .lr-picks select { min-height: 46px; font-size: 16px; }
+.lr-list { display: grid; gap: 6px; max-width: 720px; }
+.lr-row { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.lr-row > summary { display: grid; grid-template-columns: 2.4em 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 16px; } .lr-row > summary::-webkit-details-marker { display: none; }
+.lr-pl { font-weight: 700; color: var(--brand); } .lr-nm small { margin-left: 6px; color: var(--muted); } .lr-t { font-variant-numeric: tabular-nums; }
+.lr-row ul { list-style: none; margin: 0; padding: 4px 12px 10px; border-top: 1px solid #e8ece8; } .lr-row li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.lr-row.dq { opacity: .75; }
+
+/* Tilbakemeldinger */
+.feedback textarea { min-height: 130px; } .feedback .seg { margin-bottom: 10px; flex-wrap: wrap; }
+.fb-pick { margin-top: 12px; }
+.fb-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; background: #fff; } .fb-card.done { opacity: .65; }
+.fb-head { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; } .fb-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-card pre { margin: 6px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; } .fb-card .actions { margin: 6px 0 0; }
 
 /* ---------- Utskrift-forhåndsvisning ---------- */
 .print-dialog { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 12px; background: #eef0ec; }
@@ -439,6 +481,7 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 .sheet .ttable, .sheet .stable { width: 100%; border-collapse: collapse; font-size: 9pt; }
 .sheet .ttable th, .sheet .ttable td { border: .2mm solid #999; padding: 1mm 2mm; text-align: left; }
 .sheet .legend { font-size: 9pt; }
+.sheet.poster { text-align: center; } .sheet.poster h1 { font-size: 30pt; margin: 18mm 0 4mm; } .sheet.poster h2 { font-size: 18pt; margin: 0 0 10mm; } .sheet.poster .qr-big { width: 130mm; margin: 0 auto 8mm; } .sheet.poster p { font-size: 15pt; }
 .sheet .draft { color: #b3261e; font-weight: 700; }
 .sheet footer { margin-top: auto; font-size: 8pt; color: #666; border-top: .2mm solid #ccc; padding-top: 1mm; }
 .sheet .stable th, .sheet .stable td { border: .25mm solid #555; padding: 0 1mm; height: 8.5mm; text-align: center; }
@@ -453,6 +496,7 @@ table.results td, table.results th { text-align: center; } table.results td:nth-
 
 #toast { position: fixed; left: 50%; bottom: 40px; transform: translate(-50%, 30px); background: #1d2a24; color: #fff; padding: 9px 16px; border-radius: 8px; box-shadow: 0 6px 20px #0004; opacity: 0; pointer-events: none; transition: .2s; z-index: 1000; max-width: min(600px, 92vw); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; } #toast button { background: #ffffff24; border-color: #ffffff80; color: #fff; font-weight: 700; min-height: 38px; }
 body.on-match:has(#page-match .sb-bottom) #toast { bottom: auto; top: 70px; transform: translate(-50%, -30px); } /* ikke over «Lagre og neste» */
 body.on-match:has(#page-match .sb-bottom) #toast.show { transform: translate(-50%, 0); }
 #toast.err { background: var(--err); } #toast.warn { background: #8a5a00; } #toast.ok { background: var(--ok); }
@@ -507,6 +551,23 @@ h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-alig
 .empty-state button.primary { font-size: 15px; padding: 8px 18px; }
 
 /* ---------- Smale skjermer ---------- */
+/* Øvelsene i stevnet: én boks per øvelse i stedet for en bred tabell. */
+@media (max-width: 760px) {
+  .match-setup .stage-plan, .match-setup .stage-plan tbody { display: block; } .match-setup .stage-plan thead { display: none; }
+  .match-setup .stage-plan tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .match-setup .stage-plan tr.planned { background: #fafbf8; }
+  .match-setup .stage-plan td { display: block; border: 0; padding: 0; min-width: 0; width: auto; background: none; }
+  .match-setup .stage-plan td.no, .match-setup .stage-plan td.t, .match-setup .stage-plan td.acts { grid-column: 1 / -1; }
+  .match-setup .stage-plan td.no::before { content: 'Øvelse '; }
+  .match-setup .stage-plan td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; color: var(--muted); }
+  .match-setup .stage-plan input[type=text], .match-setup .stage-plan select { min-width: 0; }
+  .match-setup .stage-plan .actions.tight { flex-wrap: wrap; justify-content: flex-start; }
+  .page-inner { padding: 10px 10px 40px; }
+  .lib-card { grid-template-columns: minmax(0, 1fr); } .lib-card .actions { justify-content: flex-start; }
+  #page-match button, #page-match select, #page-match input:not([type=checkbox]):not([type=radio]) { min-height: 42px; }
+  #page-match label.check { min-height: 38px; }
+  .sb-flags { gap: 6px; } .sb-flags .sb-toggle { font-size: 14px; padding: 5px 4px; }
+}
 @media (max-width: 1100px) { .editor { --pal-w: 180px; --side-w: 290px; } .pal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Egenskapene står til høyre så lenge det er plass (som i den gamle banebyggeren). */
 @media (max-width: 900px) {
@@ -531,6 +592,9 @@ h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-alig
   .mob-bar button.on { background: var(--brand2); border-color: var(--brand2); color: #fff; }
   /* Toppfelt og verktøylinje: bare ikonene der det finnes et ikon, så alt får plass på én–to linjer. */
   .topbar { gap: 6px; padding: 5px 6px; }
+  body.on-match .topbar button { min-height: 40px; min-width: 40px; } /* i byggeren er det for mange knapper til det */
+  body.on-match .doc { display: none; }
+  dialog.modal button { min-height: 40px; } dialog.modal button.icon { min-width: 40px; }
   .brand .app-name { display: none; }
   .doc { order: 9; flex-basis: 100%; font-size: 13px; }
   .topbar .menus > button:has(.ico), .topbar .menu > button:has(.ico), .toolbar button:has(.ico), .v3d-bar button:has(.ico) { font-size: 0; padding-left: 9px; padding-right: 9px; }
@@ -541,7 +605,7 @@ h3 .ico, strong .ico, .lib-card h3 .ico { width: 1em; height: 1em; vertical-alig
   .toolbar { gap: 4px; padding: 4px 5px; }
   .toolbar button { min-height: 34px; }
   .v3d-bar .ghost-pct input { width: 60px; }
-  .score-layout { grid-template-columns: 1fr; }
+  .score-layout { grid-template-columns: minmax(0, 1fr); }
   .views[data-mode="split"] { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }
 

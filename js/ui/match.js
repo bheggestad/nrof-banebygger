@@ -2,6 +2,7 @@
 // Øvelser kan legges inn med bane, type og skytebaneleder før de er tegnet, og tegnes i byggeren senere.
 // Et stevne er privat eller delt med valgte medarrangører. Stager laget for stevnet er skjult
 // for resten av klubben til dagen etter stevnet (se core/matchaccess.js og supabase/schema.sql).
+// Skårere er medlemmer som bare kan føre skåring: de slipper inn fra stevnedagen og ser bare Skåring og Resultater.
 import { h, esc, toast, confirmBox, choiceBox, modal, download, dateFmt, hiddenTag } from './dom.js';
 import { can } from '../data/perms.js';
 import { normalizeStage, scoringTargets, totals, clone, newStage } from '../core/stage.js';
@@ -9,11 +10,14 @@ import { RULE_REFS } from '../core/rules.js';
 import { isPlanned, stageRules, stageMode, stageOrder, orderLabel, matchSummary, participantsFromRows, rowsFromText } from '../core/matchplan.js';
 import { listBanemaler } from './library.js';
 import { PENALTY } from '../core/catalog.js';
-import { scoreEntry, results } from '../core/scoring.js';
+import { scoreEntry, results, blankEntry, sameEntry, WARNING_REASONS } from '../core/scoring.js';
+import { parseTime, fmtSec, timeLabel, timeDoubt } from '../core/time.js';
 import { uid } from '../core/geometry.js';
-import { scoreSheetHtml, doPrint } from './print.js';
-import { isMember, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
+import { scoreSheetHtml, doPrint, qrCode } from './print.js';
+import { resultHeadHtml, resultRowsHtml } from './resulttable.js';
+import { isMember, isScorer, isReleased, releaseDate, accessText, dmy, osloToday } from '../core/matchaccess.js';
 import { outbox, isNetworkError, withTimeout } from '../data/outbox.js';
+import { drafts } from '../data/drafts.js';
 import { matchFields, merge3 } from '../core/matchmerge.js';
 
 // Klasse settes på stevnedagen, når man ser hvilke våpen skytteren har med. Tom til da.
@@ -82,12 +86,19 @@ export async function renderMatches(host, api, ctx = {}) {
   host.replaceChildren(h('p.muted.pad', { text: 'Laster stevner …' }));
   let rows;
   try { [rows] = await Promise.all([api.listMatches(), api.memberNames?.()]); } catch (e) { host.replaceChildren(h('p.warn.pad', { text: e.message })); return; }
-  const list = h('div.lib-list');
-  for (const r of rows.filter((x) => !x.archived)) {
-    list.append(h('article.lib-card', {}, h('div', {}, h('h3', {}, r.name, ' ', hiddenTag(r)), h('p.facts', { text: accessText(r) }),
+  const list = h('div.lib-list'), live = rows.filter((x) => !x.archived), today = osloToday();
+  for (const r of live) {
+    const run = isMember(r, user.id) && can(user, 'run_matches'), score = isScorer(r, user.id);
+    // Skårere går rett til skåringen. Arrangørene får samme snarvei på stevnedagen.
+    const quick = score || (run && r.match_date === today) ? h('button.primary', { type: 'button', text: 'Før skåring', onclick: () => openMatch(host, api, r.id, 'score', ctx) }) : null;
+    list.append(h('article.lib-card', {}, h('div', {}, h('h3', {}, r.name, ' ', hiddenTag(r)), h('p.facts', { text: score && !run ? 'Du er skårer på dette stevnet' : accessText(r) }),
       h('p.muted.small', { text: [dmy(r.match_date), r.created_by === user.id ? 'opprettet av deg' : 'opprettet av ' + api.name(r.created_by), 'endret ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') })),
-      h('div.actions', {}, h('button.primary', { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'setup', ctx) }))));
+      h('div.actions', {}, quick, score && !run && !isReleased(r) ? null : h('button' + (quick ? '' : '.primary'), { type: 'button', text: 'Åpne', onclick: () => openMatch(host, api, r.id, 'setup', ctx) }))));
   }
+  // Slettede stevner kan arrangørene hente tilbake (de er bare skjult).
+  const gone = rows.filter((x) => x.archived && isMember(x, user.id) && can(user, 'run_matches'));
+  const restore = async (r) => { try { await api.archiveMatch(r.id, false); toast(`«${r.name}» er tilbake.`, 'ok'); renderMatches(host, api, ctx); } catch (e) { toast(e.message, 'err', 6000); } };
+  const deleted = gone.length ? h('details.box.deleted-matches', {}, h('summary', { text: `Slettede stevner (${gone.length})` }), ...gone.map((r) => h('div.list-row', {}, h('span', { text: r.name }), h('small.muted', { text: [dmy(r.match_date), 'slettet ' + dateFmt(r.updated_at)].filter(Boolean).join(' · ') }), h('button', { type: 'button', text: 'Gjenopprett', onclick: () => restore(r) })))) : null;
   const create = async () => {
     try { const m = await api.saveMatch({ name: 'Nytt stevne', match_date: osloToday(), stages: [], competitors: [], organizers: [] }); openMatch(host, api, m.id, 'setup', ctx); } catch (e) { toast(e.message, 'err'); }
   };
@@ -95,10 +106,10 @@ export async function renderMatches(host, api, ctx = {}) {
     h('p', { text: 'Et stevne samler øvelsene, skytterlista, skåringen og resultatlista. Du kan legge inn øvelsene før de er tegnet, og tegne dem i byggeren etterpå.' }),
     can(user, 'run_matches') ? h('button.primary', { type: 'button', text: '+ Lag ditt første stevne', onclick: create }) : h('p.muted.small', { text: 'Arrangører kan lage stevner. Spør administratoren hvis du skal arrangere.' }));
   host.replaceChildren(h('div.page-inner', {},
-    h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') && rows.length ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: create }) : null),
+    h('div.page-head', {}, h('h2', { text: 'Stevner og skåring' }), can(user, 'run_matches') && live.length ? h('button.primary', { type: 'button', text: '+ Nytt stevne', onclick: create }) : null),
     h('p.muted', { text: 'Et nytt stevne er privat. Du kan dele det med medarrangører under «Oppsett». Stager du lager for stevnet, er skjult for resten av klubben til dagen etter stevnet.' }),
-    h('p.muted', { text: 'Tid føres inn manuelt (fra timeren). Tidstillegg regnes ut etter 6.2: A 0 · B 1 · C 3 · bom 10 s, NS 10 s, prosedyrefeil 10 s. Brutt øvelse = dårligste tid + 5 s.' }),
-    rows.length ? list : empty));
+    h('p.muted', { text: 'Tid føres inn manuelt (fra timeren). Tidstillegg regnes ut etter 6.2: A 0 · B 1 · C 3 · bom 10 s, NS 10 s, prosedyrefeil 10 s. Brutt øvelse = lengste tid + 5 s.' }),
+    live.length ? list : empty, deleted || ''));
 }
 
 async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
@@ -115,21 +126,23 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     }
   };
   mergePending();
-  /** ✓ = ført, ⏳ = ført, men ikke sendt ennå (ligger på enheten). */
-  const markOf = (stageId, cid) => { const e = entries.find((x) => x.stage_id === stageId && x.competitor_id === cid); return !e ? '' : e.conflict ? ' ⚠' : e.pending ? ' ⏳' : ' ✓'; };
+  /** ✓ = ført, ⏳ = ført, men ikke sendt ennå (ligger på enheten), ✎ = påbegynt, men ikke lagret. */
+  const markOf = (stageId, cid) => { const e = entries.find((x) => x.stage_id === stageId && x.competitor_id === cid); return e?.conflict ? ' ⚠' : drafts.get(m.id, stageId, cid) ? ' ✎' : !e ? '' : e.pending ? ' ⏳' : ' ✓'; };
   const mine = m.created_by === user.id;
   // Bare arrangørene kan endre stevnet. Etter stevnet kan resten av klubben se det.
   const mayRun = can(user, 'run_matches') && isMember(m, user.id);
+  // Skårerne kan bare føre skåring og sette klasse (can_score() i databasen).
+  const mayScore = mayRun || isScorer(m, user.id), onlyScorer = mayScore && !mayRun;
   const libById = new Map(lib.map((r) => [r.id, r]));
-  let tab = startTab;
-  const state = { stageId: m.stages[0]?.id || null, compId: null, sharing: m.organizers.length > 0, who: '' };
+  let tab = onlyScorer && startTab === 'setup' ? 'score' : startTab;
+  const state = { stageId: m.stages[0]?.id || null, compId: null, sharing: m.organizers.length > 0, who: {}, scorersOpen: false };
   const page = h('div.page-inner');
   host.replaceChildren(page);
 
   // Melding om resultater som venter på nett. Oppdateres for seg selv (skåringen tegnes ikke på nytt).
   const banner = h('div.outbox-note', { role: 'status', hidden: true });
   const updBanner = () => {
-    const all = outbox.forMatch(m.id), twice = all.filter((x) => x.conflict), q = all.filter((x) => !x.conflict), bad = q.filter((x) => x.error), pm = outbox.pendingMatch(m.id);
+    const all = outbox.forMatch(m.id), twice = all.filter((x) => x.conflict), q = all.filter((x) => !x.conflict), bad = q.filter((x) => x.error), pm = outbox.pendingMatch(m.id) || outbox.pendingClasses(m.id)[0];
     banner.hidden = !all.length && !pm;
     if (banner.hidden) { banner.replaceChildren(); return; }
     const parts = [q.length === 1 ? '1 resultat' : q.length ? q.length + ' resultater' : '', pm ? 'endringer i stevnet (f.eks. klasse)' : ''].filter(Boolean);
@@ -142,14 +155,14 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       ...(pm?.error ? [h('span.err', { text: ' Endringene i stevnet ble avvist: ' + pm.error })] : []),
       h('button', { type: 'button', text: outbox.isFlushing() ? 'Sender …' : 'Send nå', disabled: outbox.isFlushing(), onclick: async () => {
         const sent = await outbox.flush(api);
-        if (outbox.count(m.id) || outbox.pendingMatch(m.id)) toast(sent.length ? `Sendt ${sent.length}. ${outbox.count(m.id)} venter fortsatt.` : 'Fortsatt ikke kontakt med serveren. Det ligger trygt på enheten.', 'warn', 5000);
+        if (outbox.count(m.id) || outbox.pendingMatch(m.id) || outbox.pendingClasses(m.id).length) toast(sent.length ? `Sendt ${sent.length}. ${outbox.count(m.id)} venter fortsatt.` : 'Fortsatt ikke kontakt med serveren. Det ligger trygt på enheten.', 'warn', 5000);
         else toast('Alt er sendt.', 'ok');
       } }));
   };
   /** Samme skytter og øvelse ført to steder: hvilket resultat gjelder? Gir 'theirs', 'ours' eller null (avbrutt). */
   const askTwice = (row, cur) => {
     const i = m.stages.findIndex((s) => s.id === row.stage_id), s = m.stages[i], c = m.competitors.find((x) => x.id === row.competitor_id);
-    const show = (d) => { const r = scoreEntry(s && !isPlanned(s) ? s.targets || [] : [], d || {}); return r.dq ? 'diskvalifisert' : r.dnf ? 'brutt øvelse' : `totaltid ${r.total != null ? r.total.toFixed(2).replace('.', ',') : '–'} (tid ${r.time != null ? r.time.toFixed(2).replace('.', ',') : '–'}, tillegg ${r.penalty.toFixed(0)} s)`; };
+    const show = (d) => { const r = scoreEntry(s && !isPlanned(s) ? s.targets || [] : [], d || {}); return r.dq ? 'diskvalifisert fra stevnet' : r.dqStage ? 'diskvalifisert fra øvelsen' : r.dnf ? 'brutt øvelse' : `totaltid ${fmtSec(r.total) || '–'} (tid ${fmtSec(r.time) || '–'}, tillegg ${r.penalty.toFixed(0)} s)`; };
     const who = cur.entered_by === user.id ? 'av deg' : members.find((x) => x.id === cur.entered_by)?.full_name ? 'av ' + members.find((x) => x.id === cur.entered_by).full_name : 'på en annen enhet';
     return choiceBox(`${c?.name || 'Skytteren'} har allerede et resultat på øvelse ${i + 1}${s ? ` (${stageName(s, i)})` : ''}.\n\nFørt ${who}${cur.updated_at ? ' ' + dateFmt(cur.updated_at) : ''}: ${show(cur.data)}.\nDitt resultat: ${show(row.data)}.\n\nHvilket skal gjelde?`,
       [['theirs', 'Behold det som er ført'], ['ours', 'Bruk mitt resultat']], 'Skytteren er ført to ganger');
@@ -174,7 +187,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
         const c = m.competitors.find((x) => x.id === cid);
         el.textContent = [c?.cls, c?.squad].filter(Boolean).join(' · ') + markOf(s, cid);
         el.closest('.comp')?.classList.toggle('done', entries.some((e) => e.stage_id === s && e.competitor_id === cid));
-      } else el.textContent = el.textContent.replace(/ [⏳✓⚠]$/u, '') + markOf(s, cid);
+      } else el.textContent = el.textContent.replace(/ [⏳✓⚠✎]$/u, '') + markOf(s, cid);
     }
   };
   /** Tegner siden på nytt med det som er nytt – men ikke midt i noe brukeren skriver eller fører. */
@@ -185,6 +198,15 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     if (tab === 'results' || (tab === 'setup' && !busy)) render();
     else refreshMarks();
   };
+  // Påbegynt skåring hos andre skyttere enn den som er åpen: vises øverst, så ingen glemmes.
+  const draftBar = h('div.outbox-note.draft-bar', { role: 'status', hidden: true });
+  const updDrafts = () => {
+    const list = !mayScore ? [] : drafts.forMatch(m.id).filter((d) => !(tab === 'score' && d.stageId === state.stageId && d.compId === state.compId))
+      .map((d) => ({ ...d, i: m.stages.findIndex((s) => s.id === d.stageId), c: m.competitors.find((c) => c.id === d.compId) })).filter((d) => d.i >= 0 && d.c);
+    draftBar.hidden = !list.length;
+    draftBar.replaceChildren(h('span', { text: '✎ Ført, men ikke lagret:' }), ...list.slice(0, 8).map((d) => h('button', { type: 'button', text: `${d.c.name || 'Uten navn'} – øvelse ${d.i + 1}`, onclick: () => { tab = 'score'; state.stageId = d.stageId; state.compId = d.compId; render(); } })), list.length > 8 ? h('span', { text: `og ${list.length - 8} til` }) : '');
+  };
+  const offDrafts = drafts.onChange(() => { if (!page.isConnected) { offDrafts(); return; } updDrafts(); refreshMarks(); });
   const offOutbox = outbox.onChange(async () => {
     if (!page.isConnected) { offOutbox(); return; }
     updBanner();
@@ -207,7 +229,8 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       const old = new Map((m[k] || []).map((x) => [x.id, x]));
       m[k] = merged[k].map((x) => { const o = old.get(x.id); if (!o) return x; for (const key of Object.keys(o)) if (!(key in x)) delete o[key]; return Object.assign(o, x); });
     }
-    for (const k of ['name', 'match_date', 'archived', 'sameOrder', 'organizers']) m[k] = merged[k];
+    for (const k of ['name', 'match_date', 'archived', 'sameOrder', 'organizers', 'results_code']) m[k] = merged[k];
+    if (Array.isArray(m.scorers)) m.scorers = merged.scorers; // mangler når databasen ikke er oppdatert
     m.updated_at = remote.updated_at;
     base = matchFields(remote); baseAt = remote.updated_at;
   };
@@ -250,6 +273,16 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     return saving;
   };
   if (outbox.pendingMatch(m.id) && !m.fromCache) saveMatch();
+  /** Klassen settes på standplass. Skårere lagrer bare klassen, ikke resten av stevnet. */
+  const saveClass = async (c) => {
+    if (mayRun) return saveMatch();
+    try { await withTimeout(api.setClass(m.id, c.id, c.cls), 12000); poll(); }
+    catch (e) {
+      if (!isNetworkError(e)) { toast(e.message, 'err', 6000); return; }
+      outbox.queueClass(m.id, c.id, c.cls);
+      toast('Klassen er lagret på enheten og sendes når nettet er tilbake.', 'warn', 5000);
+    }
+  };
 
   // ---------- Oppdatering fra andre enheter (3A) ----------
   // Hvert 30. sekund (og når skjermen vekkes eller nettet kommer tilbake): hent stevnet og resultatene på nytt.
@@ -276,10 +309,11 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
 
   const render = () => {
     page.replaceChildren(
-      h('div.page-head', {}, h('button.link', { type: 'button', text: '← Alle stevner', onclick: () => renderMatches(host, api, ctx) }), h('h2', { text: m.name }), h('span.muted', { text: m.match_date || '' })),
-      banner,
-      h('div.tabs', {}, ...[['setup', 'Oppsett'], ['score', 'Skåring'], ['results', 'Resultater']].map(([k, l]) => h('button.tab' + (tab === k ? '.on' : ''), { type: 'button', text: l, onclick: () => { tab = k; render(); } }))),
+      h('div.page-head', {}, h('button.link', { type: 'button', text: '← Alle stevner', onclick: () => renderMatches(host, api, ctx) }), h('h2', { text: m.name }), h('span.muted', { text: dmy(m.match_date) })),
+      banner, draftBar,
+      h('div.tabs', {}, ...[['setup', 'Oppsett'], ['score', 'Skåring'], ['results', 'Resultater']].filter(([k]) => k !== 'setup' || !onlyScorer).map(([k, l]) => h('button.tab' + (tab === k ? '.on' : ''), { type: 'button', text: l, onclick: () => { tab = k; render(); } }))),
       tab === 'setup' ? setup() : tab === 'score' ? scoring() : resultsView());
+    updDrafts();
   };
 
   // ---------- Oppsett ----------
@@ -308,7 +342,13 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     date.addEventListener('change', () => { m.match_date = date.value; saveMatch(); render(); });
     wrap.append(h('fieldset.box', {}, h('legend', { text: 'Stevne' }), h('div.row', {}, h('div.field', {}, h('label', { text: 'Navn' }), name), h('div.field', {}, h('label', { text: 'Dato' }), date))));
     wrap.append(stagesBox(), summaryBox(), competitorsBox(), accessBox());
-    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Slett stevnet', onclick: async () => { if (await confirmBox('Slette stevnet?', 'Slett')) { m.archived = true; await saveMatch(); renderMatches(host, api, ctx); } } })));
+    if (mayRun) wrap.append(h('div.actions', {}, h('button.danger', { type: 'button', text: 'Slett stevnet', onclick: async () => {
+      if (!(await confirmBox('Slette stevnet? Det kan hentes tilbake under «Slettede stevner».', 'Slett'))) return;
+      m.archived = true;
+      const ok = await saveMatch(), id = m.id;
+      await renderMatches(host, api, ctx);
+      if (ok) toast(`«${m.name}» er slettet.`, 'info', 10000, { text: 'Angre', run: async () => { try { await api.archiveMatch(id, false); toast(`«${m.name}» er tilbake.`, 'ok'); renderMatches(host, api, ctx); } catch (e) { toast(e.message, 'err', 6000); } } });
+    } })));
     return wrap;
   };
 
@@ -319,7 +359,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     const names = [...new Set([...members.map((p) => p.full_name).filter(Boolean), ...named(m.competitors).map((c) => c.name)])].sort((a, b) => a.localeCompare(b, 'nb'));
     box.append(h('datalist#rsoList', {}, ...names.map((n) => h('option', { value: n }))));
     const change = (fn, again = true) => (e) => { fn(e.target); saveMatch(); if (again) render(); };
-    const sel = (opts, value, fn) => { const s = h('select', { disabled: !mayRun }, ...opts.map(([v, l]) => h('option', { value: v, text: l }))); s.value = value; s.addEventListener('change', change((t) => fn(t.value))); return s; };
+    const sel = (label, opts, value, fn) => { const s = h('select', { disabled: !mayRun, 'aria-label': label }, ...opts.map(([v, l]) => h('option', { value: v, text: l }))); s.value = value; s.addEventListener('change', change((t) => fn(t.value))); return s; };
     const chk = (label, on, fn, title) => { const c = h('input', { type: 'checkbox', disabled: !mayRun }); c.checked = !!on; c.addEventListener('change', change((t) => fn(t.checked))); return h('label.check', { title }, c, ' ' + label); };
     const tbody = h('tbody');
     m.stages.forEach((s, i) => {
@@ -331,8 +371,8 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       if (planned) {
         title = h('input', { type: 'text', value: s.title || '', maxlength: '120', placeholder: `Øvelse ${i + 1}`, disabled: !mayRun, 'aria-label': 'Navn på øvelsen' });
         title.addEventListener('change', change((t) => (s.title = t.value.trim()), false));
-        lane = sel([['', 'Ingen banemal'], ...facs.map((f) => [f.id, f.name])], s.facilityId || '', (v) => { s.facilityId = v; s.facilityName = facs.find((f) => f.id === v)?.name || ''; });
-        type = sel(MODES, stageMode(s), (v) => (s.mode = v));
+        lane = sel('Banemal', [['', 'Ingen banemal'], ...facs.map((f) => [f.id, f.name])], s.facilityId || '', (v) => { s.facilityId = v; s.facilityName = facs.find((f) => f.id === v)?.name || ''; });
+        type = sel('Type', MODES, stageMode(s), (v) => (s.mode = v));
         mags = h('div.mags', {}, chk('Alle medbringes', rules.allMagsCarried, (v) => (s.rules = { ...s.rules, allMagsCarried: v }), 'Alle magasiner skal medbringes gjennom hele øvelsen (2.3)'),
           chk('Tvungent bytte', rules.forcedMagChange, (v) => (s.rules = { ...s.rules, forcedMagChange: v }), 'Tvungent magasinbytte etter første og før siste skudd (8.12)'));
         shots = h('small.muted', { text: 'Ikke tegnet' });
@@ -358,7 +398,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
           if (scored && !(await confirmBox('Det er ført skåring på denne øvelsen. Fjerne den likevel? Skåringen slettes ikke, men vises ikke.', 'Fjern'))) return;
           m.stages.splice(i, 1); saveMatch(); render();
         } }) : null);
-      tbody.append(h('tr.stage-row' + (planned ? '.planned' : ''), {}, h('td.no', { text: String(i + 1) }), h('td', {}, title), h('td', {}, lane), h('td', {}, type), h('td', {}, rso), h('td', {}, mags), h('td.shots', {}, shots), h('td', {}, acts)));
+      tbody.append(h('tr.stage-row' + (planned ? '.planned' : ''), {}, h('td.no', { text: String(i + 1) }), h('td.t', {}, title), h('td', { 'data-l': 'Bane' }, lane), h('td', { 'data-l': 'Type' }, type), h('td', { 'data-l': 'Skytebaneleder' }, rso), h('td', { 'data-l': 'Magasiner' }, mags), h('td.shots', { 'data-l': 'Skudd (min.)' }, shots), h('td.acts', {}, acts)));
     });
     if (m.stages.length) box.append(h('div.table-wrap', {}, h('table.data.stage-plan', {}, h('thead', {}, h('tr', {}, ...['Nr.', 'Øvelse', 'Bane', 'Type', 'Skytebaneleder', 'Magasiner', 'Skudd (min.)', ''].map((t) => h('th', { text: t })))), tbody)));
     // Stager laget for stevnet som ikke er med (f.eks. fjernet, eller lagret av en medarrangør).
@@ -415,10 +455,10 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     }
     const tb = h('tbody');
     m.competitors.forEach((c, i) => {
-      const nm = h('input', { type: 'text', value: c.name || '', maxlength: '80', disabled: !mayRun, placeholder: 'Ledig plass' });
+      const nm = h('input', { type: 'text', value: c.name || '', maxlength: '80', disabled: !mayRun, placeholder: 'Ledig plass', 'aria-label': 'Navn på skytter ' + (i + 1) });
       nm.addEventListener('change', () => { c.name = nm.value.trim(); saveMatch(); render(); });
       const cl = classSelect(c, !mayRun, saveMatch);
-      const sq = h('input', { type: 'text', value: c.squad || '', maxlength: '10', size: '4', disabled: !mayRun, placeholder: 'Lag' });
+      const sq = h('input', { type: 'text', value: c.squad || '', maxlength: '10', size: '4', disabled: !mayRun, placeholder: 'Lag', 'aria-label': 'Lag for skytter ' + (i + 1) });
       sq.addEventListener('change', () => { c.squad = sq.value.trim(); saveMatch(); });
       tb.append(h('tr' + (c.name ? '' : '.spare'), {}, h('td', { text: String(i + 1) }), h('td', {}, nm), h('td', {}, cl), h('td', {}, sq),
         h('td', {}, mayRun ? h('button.icon.danger', { type: 'button', text: '✕', title: 'Fjern', onclick: async () => {
@@ -426,7 +466,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
           m.competitors.splice(i, 1); saveMatch(); render();
         } }) : null)));
     });
-    if (m.competitors.length) cp.append(h('table.data.comps', {}, h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'Navn' }), h('th', { text: 'Klasse' }), h('th', { text: 'Lag' }), h('th'))), tb));
+    if (m.competitors.length) cp.append(h('div.table-wrap', {}, h('table.data.comps', {}, h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'Navn' }), h('th', { text: 'Klasse' }), h('th', { text: 'Lag' }), h('th'))), tb)));
     if (mayRun) {
       const add = h('textarea', { rows: 3, placeholder: 'Ett navn per linje. «Navn; klasse; lag» går også.' });
       cp.append(h('details.box', {}, h('summary', { text: 'Skriv eller lim inn navn' }), add, h('button', { type: 'button', text: '+ Legg til skyttere', onclick: () => {
@@ -474,49 +514,57 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     saveMatch(); render();
   };
 
-  /** Hvem som har tilgang til stevnet. Bare den som opprettet det, kan endre. */
+  /** Hvem som har tilgang: medarrangører (velges av den som opprettet stevnet) og skårere (velges av alle arrangørene). */
   const accessBox = () => {
     const box = h('fieldset.box.access', {}, h('legend', { text: 'Tilgang' }));
     const rel = releaseDate(m.match_date);
     box.append(h('p.notice', { text: isReleased(m) ? 'Stevnet er over. Stagene og resultatene er delt med resten av klubben.'
       : rel ? `Stagene i stevnet er skjult for resten av klubben til ${dmy(rel)} (dagen etter stevnet).` : 'Stagene i stevnet er skjult for resten av klubben til dagen etter stevnet. Sett dato over.' }));
     const nameOf = (id) => { const p = members.find((x) => x.id === id); return p ? `${p.full_name || '(uten kallenavn)'} · ${p.email}` : api.name(id); };
+    /** Søk og avkryssing av medlemmer. key: 'organizers' eller 'scorers'. */
+    const picker = (key, label, hide = []) => {
+      const listHost = h('div.member-list'), count = h('small.muted');
+      const draw = () => {
+        const q = (state.who[key] || '').trim().toLowerCase();
+        const others = members.filter((p) => p.id !== m.created_by && !hide.includes(p.id)).filter((p) => !q || `${p.full_name} ${p.email}`.toLowerCase().includes(q));
+        listHost.replaceChildren(...others.map((p) => {
+          const c = h('input', { type: 'checkbox' });
+          c.checked = m[key].includes(p.id);
+          c.addEventListener('change', async () => { m[key] = c.checked ? [...new Set([...m[key], p.id])] : m[key].filter((x) => x !== p.id); await saveMatch(); draw(); });
+          return h('label.check.member', {}, c, h('span', {}, h('strong', { text: p.full_name || '(uten kallenavn)' }), h('small.muted', { text: ' ' + p.email })));
+        }), others.length ? '' : h('p.muted.small', { text: members.length > 1 ? 'Ingen treff.' : 'Ingen andre brukere ennå.' }));
+        count.textContent = m[key].length ? `${m[key].length} valgt` : 'Ingen valgt ennå';
+        const s = box.querySelector('.scorers-sum'); if (s) s.textContent = scorerTitle();
+      };
+      const search = h('input', { type: 'search', placeholder: 'Søk på kallenavn eller e-post', value: state.who[key] || '', 'aria-label': 'Søk etter ' + label.toLowerCase() });
+      search.addEventListener('input', () => { state.who[key] = search.value; draw(); });
+      draw();
+      return [h('div.field', {}, h('label', {}, label + ' ', count), search), listHost];
+    };
+    const scorerTitle = () => `Skårere (${(m.scorers || []).length || 'ingen valgt'})`;
     if (!mine) {
       box.append(h('p.small', { text: `Opprettet av ${api.name(m.created_by)}.` }), h('p.small', { text: m.organizers.length ? 'Medarrangører: ' + m.organizers.map(nameOf).join(', ') : 'Ingen medarrangører.' }),
-        h('p.muted.small', { text: 'Bare den som opprettet stevnet, kan endre hvem som har tilgang.' }));
-      return box;
+        h('p.muted.small', { text: 'Bare den som opprettet stevnet, kan endre medarrangørene.' }));
+    } else {
+      box.append(h('div.seg', { role: 'group', 'aria-label': 'Tilgang' }, ...[['private', 'Privat – bare meg'], ['shared', 'Del med medarrangører']].map(([k, l]) => h('button' + ((k === 'shared') === state.sharing ? '.on' : ''), {
+        type: 'button', text: l, 'aria-pressed': String((k === 'shared') === state.sharing),
+        onclick: async () => {
+          if (k === 'private' && m.organizers.length && !(await confirmBox('Gjøre stevnet privat? Medarrangørene mister tilgangen til stevnet og stagene i det.', 'Gjør privat'))) return;
+          state.sharing = k === 'shared';
+          if (!state.sharing && m.organizers.length) { m.organizers = []; await saveMatch(); }
+          render();
+        },
+      }))));
+      if (state.sharing) box.append(...picker('organizers', 'Medarrangører'), h('p.muted.small', { text: 'Medarrangørene kan se og endre stevnet og stagene i det, og føre skåring.' }));
     }
-    const save = async () => { await saveMatch(); renderList(); };
-    const seg = h('div.seg', { role: 'group', 'aria-label': 'Tilgang' }, ...[['private', 'Privat – bare meg'], ['shared', 'Del med medarrangører']].map(([k, l]) => h('button' + ((k === 'shared') === state.sharing ? '.on' : ''), {
-      type: 'button', text: l, 'aria-pressed': String((k === 'shared') === state.sharing),
-      onclick: async () => {
-        if (k === 'private' && m.organizers.length && !(await confirmBox('Gjøre stevnet privat? Medarrangørene mister tilgangen til stevnet og stagene i det.', 'Gjør privat'))) return;
-        state.sharing = k === 'shared';
-        if (!state.sharing && m.organizers.length) { m.organizers = []; await saveMatch(); }
-        render();
-      },
-    })));
-    box.append(seg);
-    const listHost = h('div.member-list');
-    const renderList = () => {
-      const q = state.who.trim().toLowerCase();
-      const others = members.filter((p) => p.id !== user.id).filter((p) => !q || `${p.full_name} ${p.email}`.toLowerCase().includes(q));
-      listHost.replaceChildren(...others.map((p) => {
-        const c = h('input', { type: 'checkbox' });
-        c.checked = m.organizers.includes(p.id);
-        c.addEventListener('change', () => { m.organizers = c.checked ? [...new Set([...m.organizers, p.id])] : m.organizers.filter((x) => x !== p.id); save(); });
-        return h('label.check.member', {}, c, h('span', {}, h('strong', { text: p.full_name || '(uten kallenavn)' }), h('small.muted', { text: ' ' + p.email })));
-      }), others.length ? '' : h('p.muted.small', { text: members.length > 1 ? 'Ingen treff.' : 'Ingen andre brukere ennå.' }));
-      count.textContent = m.organizers.length ? `${m.organizers.length} valgt` : 'Ingen valgt ennå';
-    };
-    const count = h('small.muted');
-    if (state.sharing) {
-      const search = h('input', { type: 'search', placeholder: 'Søk på kallenavn eller e-post', value: state.who, 'aria-label': 'Søk etter medarrangør' });
-      search.addEventListener('input', () => { state.who = search.value; renderList(); });
-      box.append(h('div.field', {}, h('label', {}, 'Medarrangører ', count), search), listHost,
-        h('p.muted.small', { text: 'Medarrangørene kan se og endre stevnet og stagene i det, og føre skåring.' }));
-      renderList();
-    }
+    if (mayRun && Array.isArray(m.scorers)) {
+      const d = h('details.box.scorers', { open: state.scorersOpen }, h('summary.scorers-sum', { text: scorerTitle() }),
+        h('p.small', { text: 'Skårere kan bare føre skåring: tid, treff, advarsler og klasse. De kan ikke endre eller slette stevnet, og trenger ikke å være redaktør.' }),
+        h('p.small' + (m.match_date ? '' : '.warn'), { text: m.match_date ? `De slipper inn fra og med stevnedagen, ${dmy(m.match_date)}, så øvelsene er hemmelige til da. Stevnet dukker opp under «Stevne» hos dem.` : 'Sett dato på stevnet. Skårerne slipper inn fra og med stevnedagen.' }),
+        ...picker('scorers', 'Skårere', m.organizers));
+      d.addEventListener('toggle', () => { state.scorersOpen = d.open; });
+      box.append(d);
+    } else if (mayRun && user.role === 'admin') box.append(h('p.muted.small', { text: 'Skårere (medlemmer som bare fører skåring) kan velges når databasen er oppdatert: kjør supabase/oppdatering-2026-12-skaaring.sql i Supabase.' }));
     return box;
   };
 
@@ -555,7 +603,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     return ss;
   };
   const scoring = () => {
-    if (!m.stages.length || !named(m.competitors).length) return h('p.muted.pad', { text: 'Legg til øvelser og skyttere under «Oppsett» først.' });
+    if (!m.stages.length || !named(m.competitors).length) return h('p.muted.pad', { text: mayRun ? 'Legg til øvelser og skyttere under «Oppsett» først.' : 'Arrangøren har ikke lagt inn øvelser og skyttere ennå.' });
     const stage = m.stages.find((s) => s.id === state.stageId) || m.stages[0];
     state.stageId = stage.id;
     const order = named(orderAt(m.stages.indexOf(stage)));
@@ -570,14 +618,107 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       comp ? entryForm(stage, comp, order) : h('p.muted.pad', { text: 'Velg en skytter.' })));
   };
 
+  /**
+   * Det som føres for én skytter på én øvelse: resultatet som er lagret, eller utkastet på enheten når noe er ført uten å
+   * være lagret (data/drafts.js). st.touch() kalles ved hver endring, så bytte av skytter, øvelse eller fane ikke mister noe.
+   */
+  const openEntry = (stage, comp) => {
+    const prev = entries.find((e) => e.stage_id === stage.id && e.competitor_id === comp.id);
+    const draft = mayScore ? drafts.get(m.id, stage.id, comp.id) : null;
+    const saved = { ...blankEntry(), ...clone(prev?.data || {}) };
+    const st = {
+      stage, comp, prev, data: { ...blankEntry(), ...clone(draft?.data || saved) }, saved,
+      time: draft ? draft.time || '' : fmtSec(saved.time),
+      // Det som lå på serveren da føringen startet. Har en annen enhet ført noe siden, spør vi før noe overskrives.
+      base: draft ? draft.base : prev ? (prev.pending ? prev.base ?? null : prev.updated_at) : null,
+    };
+    st.note = h('div.draft-note', { hidden: !draft }, h('span', { text: '✎ Ikke lagret ennå. Det du har ført, huskes på denne enheten til du trykker «Lagre og neste».' }),
+      h('button', { type: 'button', text: 'Forkast', title: prev ? 'Tilbake til resultatet som er lagret' : 'Fjern det som er ført', onclick: async () => {
+        if (!(await confirmBox(prev ? 'Forkaste endringene og gå tilbake til resultatet som er lagret?' : `Forkaste det som er ført for ${comp.name}?`, 'Forkast'))) return;
+        drafts.remove(m.id, stage.id, comp.id); render();
+      } }));
+    st.touch = () => {
+      if (!mayScore) return;
+      const p = parseTime(st.time);
+      st.data.time = p.sec ?? null;
+      const same = !p.error && sameEntry(st.data, saved);
+      if (same) drafts.remove(m.id, stage.id, comp.id); else drafts.set(m.id, stage.id, comp.id, { data: st.data, time: st.time, base: st.base });
+      st.note.hidden = same;
+    };
+    return st;
+  };
+
+  /** Tidsfeltet. Under står det hvordan appen har forstått tiden når den ikke er skrevet som 45,32. */
+  const timeField = (st, cls, recalc) => {
+    const hint = h('small.time-hint', { role: 'status' });
+    const input = h('input.' + cls, { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', 'aria-label': 'Tid fra timer (sekunder og hundredeler)', value: st.time, disabled: !mayScore });
+    const show = (final) => {
+      const p = parseTime(input.value);
+      hint.textContent = p.error ? (final ? p.error : '') : p.sec != null && input.value.trim().replace('.', ',') !== fmtSec(p.sec) ? '= ' + timeLabel(p.sec) : '';
+      hint.classList.toggle('err', !!p.error);
+    };
+    input.addEventListener('input', () => { st.time = input.value; st.touch(); show(false); recalc(); });
+    input.addEventListener('blur', () => show(true));
+    show(true);
+    st.timeEl = input;
+    return h('div.field', {}, h('label', { text: 'Tid fra timer (sekunder,hundredeler)' }), input, hint);
+  };
+
+  const FLAGS = [['dnf', 'Brutt øvelse'], ['dqStage', 'DQ fra øvelsen'], ['dq', 'DQ fra stevnet']];
+  /** Brutt, DQ fra øvelsen eller DQ fra stevnet: høyst én av dem. */
+  const flagButtons = (st, recalc) => {
+    const btns = FLAGS.map(([k, l]) => h('button.sb-toggle', { type: 'button', text: l, 'data-flag': k, disabled: !mayScore, onclick: () => {
+      const on = !st.data[k];
+      for (const [q] of FLAGS) st.data[q] = on && q === k;
+      sync(); st.touch(); recalc();
+    } }));
+    const sync = () => btns.forEach((b, i) => { const on = !!st.data[FLAGS[i][0]]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    sync();
+    return h('div', {}, h('div.sb-flags', {}, ...btns), h('p.muted.small', { text: 'Brutt øvelse og DQ fra øvelsen gir lengste totaltid på øvelsen + 5 s. To ganger DQ fra øvelsen blir DQ fra stevnet (2.5).' }));
+  };
+
+  /** Advarsler skal føres på skytterens resultatskjema (7.2). Viser også dem skytteren har fått på andre øvelser. */
+  const warningsBox = (st) => {
+    const { data, stage, comp } = st;
+    data.warnings ||= [];
+    const before = entries.filter((e) => e.competitor_id === comp.id && e.stage_id !== stage.id).flatMap((e) => (e.data?.warnings || []).map((w) => ({ w, no: m.stages.findIndex((s) => s.id === e.stage_id) + 1 }))).filter((x) => x.no);
+    const list = h('div.warn-list'), hint = h('p.warn-hint', { hidden: true });
+    const own = h('input', { type: 'text', maxlength: '120', placeholder: 'Hva gjaldt advarselen?', 'aria-label': 'Egen advarsel' });
+    const ownRow = h('div.warn-own', { hidden: true }, own, h('button', { type: 'button', text: 'Legg til', onclick: () => { if (give(own.value)) { own.value = ''; ownRow.hidden = true; } } }));
+    own.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ownRow.querySelector('button').click(); } });
+    const sel = h('select', { 'aria-label': 'Gi advarsel', disabled: !mayScore }, h('option', { value: '', text: '+ Gi advarsel …' }), ...WARNING_REASONS.map((r) => h('option', { value: r, text: r })), h('option', { value: '*', text: 'Annet (skriv selv) …' }));
+    sel.addEventListener('change', () => { const v = sel.value; sel.value = ''; if (v === '*') { ownRow.hidden = false; own.focus(); } else give(v); });
+    const give = (t) => { t = String(t || '').trim().slice(0, 120); if (!t || data.warnings.length >= 10) return false; data.warnings = [...data.warnings, t]; st.touch(); draw(); return true; };
+    const draw = () => {
+      list.replaceChildren(...data.warnings.map((w, i) => h('span.warn-chip', {}, w, mayScore ? h('button', { type: 'button', text: '✕', 'aria-label': 'Fjern advarselen: ' + w, onclick: () => { data.warnings = data.warnings.filter((_, j) => j !== i); st.touch(); draw(); } }) : null)));
+      const here = (w) => data.warnings.filter((x) => x === w).length;
+      const twice = data.warnings.find((w) => here(w) > 1), again = data.warnings.find((w) => before.some((b) => b.w === w));
+      hint.textContent = twice ? 'Samme advarsel flere ganger i øvelsen gir prosedyrefeil (7.3).' : again ? 'Skytteren har fått samme advarsel før. Flere advarsler for samme forseelse gir diskvalifisering (15.8).' : '';
+      hint.hidden = !hint.textContent;
+    };
+    draw();
+    return h('div.sb-t.warnings', {}, h('div.sb-t-head', {}, h('strong', { text: 'Advarsler' }), h('small.muted', { text: 'gir ikke tidstillegg' })), list, mayScore ? sel : null, mayScore ? ownRow : null, hint,
+      before.length ? h('p.small.warn-before', { text: 'Fra før i stevnet: ' + before.map((b) => `${b.w} (øvelse ${b.no})`).join(' · ') }) : null);
+  };
+
+  const sumCells = (st) => {
+    const r = scoreEntry(isPlanned(st.stage) ? [] : st.stage.targets, st.data);
+    return [
+      h('div', {}, h('span', { text: 'Tid' }), h('strong', { text: fmtSec(st.data.time) || '–' })),
+      h('div', {}, h('span', { text: 'Tillegg' }), h('strong', { text: r.penalty.toFixed(0) + ' s' })),
+      h('div.total', {}, h('span', { text: 'Totaltid' }), h('strong', { text: r.dq ? 'DQ' : r.dqStage ? 'DQ øvelse' : r.dnf ? 'Brutt' : fmtSec(r.total) || '–' }))];
+  };
+
   /** Lagrer resultatet og går til neste skytter i øvelsens rekkefølge. */
-  const saveEntry = async (stage, comp, data, order, prev) => {
-    if (!data.dnf && !data.dq && !(data.time > 0)) { toast('Skriv inn tiden (eller merk som brutt/DQ).', 'warn'); return; }
+  const saveEntry = async (st, order) => {
+    const { stage, comp, data } = st, noTime = data.dnf || data.dq || data.dqStage, p = parseTime(st.time);
+    data.time = p.sec ?? null;
+    if (!noTime && !(data.time > 0)) { toast(p.error || 'Skriv inn tiden (eller merk som brutt eller diskvalifisert).', 'warn', 5000); st.timeEl?.focus(); return; }
+    const doubt = noTime || data.time === st.saved.time ? '' : timeDoubt(data.time);
+    if (doubt && !(await confirmBox(doubt, 'Ja, lagre'))) { st.timeEl?.focus(); return; }
     // Uten nett (eller når serveren ikke svarer): resultatet legges i køen på enheten og sendes senere.
-    const row = { match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data: clone(data) };
-    // Det som lå på serveren da skjemaet ble åpnet. Har en annen enhet ført noe siden, spør vi før noe overskrives.
+    const row = { match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data: clone(data), base: st.base };
     let saved = null, kept = false;
-    row.base = prev ? (prev.pending ? prev.base ?? null : prev.updated_at) : null;
     for (let tries = 0; navigator.onLine !== false && !saved && tries < 5; tries++) {
       try { saved = await withTimeout(api.saveEntry(row, row.base), 12000); }
       catch (e) {
@@ -592,6 +733,7 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     else { outbox.add(row); saved = { id: 'local-' + keyOf(row), ...row, pending: true }; }
     entries = entries.filter((e) => e.id !== saved.id && !(e.stage_id === stage.id && e.competitor_id === comp.id));
     entries.push(saved);
+    drafts.remove(m.id, stage.id, comp.id);
     if (saved.pending) toast(`Lagret på enheten: ${comp.name}. Sendes når nettet er tilbake (${outbox.count(m.id)} venter).`, 'warn', 5000);
     else toast(kept ? `Beholdt det som var ført for ${comp.name}.` : `Lagret: ${comp.name}.`);
     const i = order.findIndex((c) => c.id === comp.id);
@@ -599,6 +741,28 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     render();
     if (scoreView() === 'big') host.scrollTo?.(0, 0);
   };
+
+  /** Sletter et resultat. Kan angres i meldingen etterpå. */
+  const deleteResult = async ({ stage, comp, prev }) => {
+    if (!(await confirmBox(`Slette resultatet til ${comp.name} på denne øvelsen?`, 'Slett'))) return;
+    const cur = entries.find((e) => e.stage_id === stage.id && e.competitor_id === comp.id) || prev;
+    try {
+      if (cur.pending) outbox.remove(cur); else await api.deleteEntry(cur.id);
+      entries = entries.filter((e) => e.id !== cur.id);
+      drafts.remove(m.id, stage.id, comp.id);
+      render();
+      toast(`Resultatet til ${comp.name} er slettet.`, 'info', 10000, { text: 'Angre', run: async () => {
+        const row = { match_id: m.id, competitor_id: comp.id, stage_id: stage.id, data: cur.data, base: null };
+        let saved;
+        try { saved = await withTimeout(api.saveEntry(row, null), 12000); }
+        catch (e) { if (!isNetworkError(e)) return toast(e.message, 'err', 6000); outbox.add(row); saved = { id: 'local-' + keyOf(row), ...row, pending: true }; }
+        entries = [...entries.filter((e) => keyOf(e) !== keyOf(row)), saved];
+        toast(`Resultatet til ${comp.name} er tilbake.`, 'ok');
+        render();
+      } });
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  const deleteBtn = (st) => (mayScore && st.prev ? h('button.danger', { type: 'button', text: 'Slett resultat', onclick: () => deleteResult(st) }) : null);
 
   // ---------- Skåring med store knapper (mobil og nettbrett) ----------
   const bigScoring = (stage, order, done) => {
@@ -619,23 +783,14 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
   };
 
   const entryBig = (stage, comp, order) => {
-    const planned = isPlanned(stage);
-    const prev = entries.find((e) => e.stage_id === stage.id && e.competitor_id === comp.id);
-    const data = clone(prev?.data || { time: null, hits: {}, pe: 0, dnf: false, dq: false, note: '' });
-    data.hits ||= {};
-    const dis = !mayRun;
+    const planned = isPlanned(stage), st = openEntry(stage, comp), { data } = st;
+    const dis = !mayScore;
     const sum = h('div.sb-sum');
-    const recalc = () => {
-      const r = scoreEntry(planned ? [] : stage.targets, data);
-      sum.replaceChildren(
-        h('div', {}, h('span', { text: 'Tid' }), h('strong', { text: r.time != null ? r.time.toFixed(2) : '–' })),
-        h('div', {}, h('span', { text: 'Tillegg' }), h('strong', { text: r.penalty.toFixed(0) + ' s' })),
-        h('div.total', {}, h('span', { text: 'Totaltid' }), h('strong', { text: r.dq ? 'DQ' : r.dnf ? 'Brutt' : r.total != null ? r.total.toFixed(2) : '–' })));
-    };
+    const recalc = () => sum.replaceChildren(...sumCells(st));
     /** − tall + (store knapper). */
     const stepper = (get, set, { max = 99, label = '' } = {}) => {
       const out = h('output.sb-val', { text: String(get() || 0) });
-      const upd = (d) => { const v = Math.max(0, Math.min(max, (get() || 0) + d)); set(v); out.textContent = String(v); recalc(); after(); };
+      const upd = (d) => { const v = Math.max(0, Math.min(max, (get() || 0) + d)); set(v); out.textContent = String(v); st.touch(); recalc(); after(); };
       let after = () => {};
       const el = h('div.stepper', { role: 'group', 'aria-label': label },
         h('button', { type: 'button', text: '−', 'aria-label': label + ' minus én', disabled: dis, onclick: () => upd(-1) }), out,
@@ -645,16 +800,15 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
     };
     const toggle = (on, text, set) => {
       const b = h('button.sb-toggle' + (on ? '.on' : ''), { type: 'button', text, 'aria-pressed': String(!!on), disabled: dis });
-      b.addEventListener('click', () => { const v = b.getAttribute('aria-pressed') !== 'true'; set(v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); recalc(); });
+      b.addEventListener('click', () => { const v = b.getAttribute('aria-pressed') !== 'true'; set(v); b.setAttribute('aria-pressed', String(v)); b.classList.toggle('on', v); st.touch(); recalc(); });
       return b;
     };
-    const time = h('input.sb-time', { type: 'text', inputmode: 'decimal', placeholder: '0,00', 'aria-label': 'Tid fra timer (sekunder)', value: data.time != null ? String(data.time).replace('.', ',') : '', disabled: dis });
-    time.addEventListener('input', () => { const n = parseFloat(time.value.replace(',', '.')); data.time = Number.isFinite(n) ? n : null; recalc(); });
+    const time = timeField(st, 'sb-time', recalc);
 
     const cards = h('div.sb-targets');
     if (planned) {
       const ex = h('input.sb-time', { type: 'number', inputmode: 'numeric', min: '0', step: '1', placeholder: '0', 'aria-label': 'Tillegg for treff, bom og NS (sekunder)', value: data.extra || '', disabled: dis });
-      ex.addEventListener('input', () => { data.extra = Math.max(0, Number(ex.value) || 0); recalc(); });
+      ex.addEventListener('input', () => { data.extra = Math.max(0, Number(ex.value) || 0); st.touch(); recalc(); });
       cards.append(h('p.notice', { text: 'Øvelsen er ikke tegnet i banebyggeren, så målene er ukjente her. Regn ut tillegget på skåringsskjemaet og før det samlet.' }), h('div.field', {}, h('label', { text: 'Tillegg for treff, bom og NS (sek)' }), ex));
     } else for (const t of stage.targets) {
       const hv = (data.hits[t.key] ||= {});
@@ -680,41 +834,30 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
       cards.append(card);
     }
     const pe = stepper(() => data.pe, (v) => (data.pe = v), { max: 50, label: 'Prosedyrefeil' });
-    const note = h('input', { type: 'text', maxlength: '200', value: data.note || '', placeholder: 'Merknad (valgfritt)', disabled: dis });
-    note.addEventListener('input', () => (data.note = note.value));
+    const note = h('input', { type: 'text', maxlength: '200', value: data.note || '', placeholder: 'Merknad (valgfritt)', 'aria-label': 'Merknad', disabled: dis });
+    note.addEventListener('input', () => { data.note = note.value; st.touch(); });
     recalc();
     return h('div.sb-entry', {},
-      h('div.sb-head', {}, h('h3', { text: comp.name }), h('label.check', { title: 'T1, T2 eller Åpen' }, 'Klasse ', classSelect(comp, dis, () => { saveMatch(); }))),
-      h('div.field', {}, h('label', { text: 'Tid fra timer (sek)' }), time),
+      h('div.sb-head', {}, h('h3', { text: comp.name }), h('label.check', { title: 'T1, T2 eller Åpen' }, 'Klasse ', classSelect(comp, dis, () => saveClass(comp)))),
+      st.note, time,
       cards,
       h('div.sb-t', {}, h('div.sb-t-head', {}, h('strong', { text: 'Prosedyrefeil' }), h('small.muted', { text: '10 s hver' })), pe),
-      h('div.sb-flags', {}, toggle(data.dnf, 'Brutt øvelse', (v) => (data.dnf = v)), toggle(data.dq, 'Diskvalifisert', (v) => (data.dq = v))),
-      note,
+      warningsBox(st), flagButtons(st, recalc),
+      note, deleteBtn(st),
       h('div.sb-bottom', {}, sum,
-        mayRun ? h('button.primary.sb-save', { type: 'button', text: 'Lagre og neste ▶', onclick: () => saveEntry(stage, comp, data, order, prev) }) : null));
+        mayScore ? h('button.primary.sb-save', { type: 'button', text: 'Lagre og neste ▶', onclick: () => saveEntry(st, order) }) : null));
   };
 
   const entryForm = (stage, comp, order) => {
-    const planned = isPlanned(stage);
-    const prev = entries.find((e) => e.stage_id === stage.id && e.competitor_id === comp.id);
-    const data = clone(prev?.data || { time: null, hits: {}, pe: 0, dnf: false, dq: false, note: '' });
-    data.hits ||= {};
+    const planned = isPlanned(stage), st = openEntry(stage, comp), { data } = st;
     const out = h('div.score-sum');
-    const recalc = () => {
-      const r = scoreEntry(stage.targets, data);
-      out.replaceChildren(
-        h('div', {}, h('span', { text: 'Tid' }), h('strong', { text: r.time != null ? r.time.toFixed(2) : '–' })),
-        h('div', {}, h('span', { text: 'Tillegg' }), h('strong', { text: r.penalty.toFixed(0) + ' s' })),
-        h('div.total', {}, h('span', { text: 'Totaltid' }), h('strong', { text: r.dq ? 'DQ' : r.dnf ? 'Brutt' : r.total != null ? r.total.toFixed(2) : '–' })));
-    };
-    const numIn = (val, on, attrs = {}) => {
-      const i = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: val ?? '', disabled: !mayRun, ...attrs });
-      i.addEventListener('input', () => { on(i.value === '' ? 0 : Math.max(0, Number(i.value.replace(',', '.')))); recalc(); });
+    const recalc = () => out.replaceChildren(...sumCells(st));
+    const numIn = (val, label, on, attrs = {}) => {
+      const i = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: val ?? '', 'aria-label': label, disabled: !mayScore, ...attrs });
+      i.addEventListener('input', () => { on(i.value === '' ? 0 : Math.max(0, Number(i.value.replace(',', '.')))); st.touch(); recalc(); });
       i.addEventListener('focus', () => i.select());
       return i;
     };
-    const time = h('input.time', { type: 'text', inputmode: 'decimal', placeholder: '0,00', value: data.time != null ? String(data.time).replace('.', ',') : '', disabled: !mayRun });
-    time.addEventListener('input', () => { const n = parseFloat(time.value.replace(',', '.')); data.time = Number.isFinite(n) ? n : null; recalc(); });
 
     const grid = h('table.score-grid', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Mål' }), h('th', { text: 'Krav' }), h('th', { colspan: '3', text: 'Treff' }), h('th', { text: 'Bom' }))));
     const body = h('tbody');
@@ -729,84 +872,101 @@ async function openMatch(host, api, id, startTab = 'setup', ctx = {}) {
         const n = PENALTY[t.scoring].zones.reduce((a, z) => a + (hv[z] || 0), 0);
         miss.textContent = String(Math.min(2, Math.max(0, t.required - n)));
       };
-      const box = (k, l) => h('td', { colspan: '3' }, h('label.check', {}, (() => { const c = h('input', { type: 'checkbox', disabled: !mayRun }); c.checked = !!hv[k]; c.addEventListener('change', () => { hv[k] = c.checked; recalc(); }); return c; })(), ' ' + l));
+      const box = (k, l) => h('td', { colspan: '3' }, h('label.check', {}, (() => { const c = h('input', { type: 'checkbox', disabled: !mayScore }); c.checked = !!hv[k]; c.addEventListener('change', () => { hv[k] = c.checked; st.touch(); recalc(); }); return c; })(), ' ' + l));
       if (t.scoring === 'ns') tr.append(box('ns', 'Truffet (+10 s)'));
       else if (t.scoring === 'task') tr.append(box('notDone', `Ikke utført (+${t.penalty} s)`));
-      else if (t.scoring === 'self') tr.append(h('td', { colspan: '3' }, h('label', {}, 'Falt: ', numIn(hv.down ?? '', (v) => { hv.down = v; updMiss(); }, { max: String(t.required) }), ` av ${t.required}`)));
+      else if (t.scoring === 'self') tr.append(h('td', { colspan: '3' }, h('label', {}, 'Falt: ', numIn(hv.down ?? '', `${t.label} falt`, (v) => { hv.down = v; updMiss(); }, { max: String(t.required) }), ` av ${t.required}`)));
       else {
         const zones = PENALTY[t.scoring].zones;
-        for (const z of ['A', 'B', 'C']) tr.append(zones.includes(z) ? h('td', {}, h('label.zone', {}, z, numIn(hv[z] ?? '', (v) => { hv[z] = v; updMiss(); }))) : h('td'));
+        for (const z of ['A', 'B', 'C']) tr.append(zones.includes(z) ? h('td', {}, h('label.zone', {}, z, numIn(hv[z] ?? '', `${t.label} ${z}`, (v) => { hv[z] = v; updMiss(); }))) : h('td'));
       }
       tr.append(miss);
       updMiss();
       body.append(tr);
     }
     grid.append(body);
-    const pe = numIn(data.pe || '', (v) => (data.pe = v));
-    const flag = (k, l) => { const c = h('input', { type: 'checkbox', disabled: !mayRun }); c.checked = !!data[k]; c.addEventListener('change', () => { data[k] = c.checked; recalc(); }); return h('label.check', {}, c, ' ' + l); };
-    const note = h('input', { type: 'text', maxlength: '200', value: data.note || '', placeholder: 'Merknad (valgfritt)', disabled: !mayRun });
-    note.addEventListener('input', () => (data.note = note.value));
+    const pe = numIn(data.pe || '', 'Prosedyrefeil (antall)', (v) => (data.pe = v));
+    const note = h('input', { type: 'text', maxlength: '200', value: data.note || '', placeholder: 'Merknad (valgfritt)', 'aria-label': 'Merknad', disabled: !mayScore });
+    note.addEventListener('input', () => { data.note = note.value; st.touch(); });
     recalc();
-    const extra = numIn(data.extra || '', (v) => (data.extra = v));
+    const extra = numIn(data.extra || '', 'Tillegg for treff, bom og NS (sekunder)', (v) => (data.extra = v));
     return h('div.entry', {},
       h('div.entry-head', {}, h('h3', { text: `${comp.name} – ${stageName(stage, m.stages.indexOf(stage))}` }),
-        h('label.check', { title: 'T1, T2 eller Åpen – etter våpnene skytteren stiller med' }, 'Klasse ', classSelect(comp, !mayRun, () => { saveMatch(); }))),
-      h('div.row', {}, h('div.field', {}, h('label', { text: 'Tid fra timer (sek)' }), time), h('div.field', {}, h('label', { text: 'Prosedyrefeil (antall)' }), pe),
+        h('label.check', { title: 'T1, T2 eller Åpen – etter våpnene skytteren stiller med' }, 'Klasse ', classSelect(comp, !mayScore, () => saveClass(comp)))),
+      st.note,
+      h('div.row.top', {}, timeField(st, 'time', recalc), h('div.field', {}, h('label', { text: 'Prosedyrefeil (antall)' }), pe),
         planned ? h('div.field', {}, h('label', { text: 'Tillegg for treff, bom og NS (sek)' }), extra) : null),
-      planned ? h('p.notice', { text: 'Øvelsen er ikke tegnet i banebyggeren, så målene er ukjente her. Regn ut tillegget på skåringsskjemaet og før det samlet.' }) : grid,
+      planned ? h('p.notice', { text: 'Øvelsen er ikke tegnet i banebyggeren, så målene er ukjente her. Regn ut tillegget på skåringsskjemaet og før det samlet.' }) : h('div.table-wrap', {}, grid),
       planned ? null : h('p.muted.small', { text: 'Skriv antall treff i hver sone. De beste treffene teller; manglende treff blir bom (maks 2 bom per skive, 5.3).' }),
-      h('div.row', {}, flag('dnf', 'Brutt øvelse (6.2)'), flag('dq', 'Diskvalifisert')), note,
+      warningsBox(st), flagButtons(st, recalc), note,
       out,
-      mayRun ? h('div.actions', {},
-        h('button.primary', { type: 'button', text: 'Lagre og neste', onclick: () => saveEntry(stage, comp, data, order, prev) }),
-        prev ? h('button.danger', { type: 'button', text: 'Slett resultat', onclick: async () => { if (await confirmBox('Slette resultatet?', 'Slett')) { try { if (prev.pending) outbox.remove(prev); else await api.deleteEntry(prev.id); entries = entries.filter((e) => e.id !== prev.id); render(); } catch (e) { toast(e.message, 'err'); } } } }) : null) : null);
+      mayScore ? h('div.actions', {},
+        h('button.primary', { type: 'button', text: 'Lagre og neste', onclick: () => saveEntry(st, order) }), deleteBtn(st)) : null);
   };
 
   // ---------- Resultater ----------
   const resultsView = () => {
-    const stg = m.stages.map((s) => ({ id: s.id, minShots: s.minShots, targets: s.targets }));
+    const stg = m.stages.map((s) => ({ id: s.id, minShots: s.minShots, targets: s.targets || [] }));
     const ents = entries.map((e) => ({ ...e.data, competitorId: e.competitor_id, stageId: e.stage_id }));
     const people = named(m.competitors);
+    const all = results(stg, people, ents); // «brutt» regnes alltid mot hele feltet, uansett hvilken klasse som vises
+    const inClass = (cls) => (cls === 'Alle' ? all : all.filter((r) => (r.competitor.cls || 'Uten klasse') === cls));
     const classes = ['Alle', ...new Set(people.map((c) => c.cls || 'Uten klasse'))];
     const wrap = h('div');
-    const csel = h('select', {}, ...classes.map((c) => h('option', { value: c, text: c })));
-    const table = h('div');
-    // Plassering innenfor lista som vises (sammenlagt eller én klasse). «Brutt» regnes alltid mot hele feltet.
-    const tableFor = (cls) => {
-      const comps = cls === 'Alle' ? people : people.filter((c) => (c.cls || 'Uten klasse') === cls);
-      const res = results(stg, comps, ents);
-      const rowsHtml = res.map((r, i) => `<tr><td>${r.dq ? 'DQ' : r.complete ? i + 1 : '–'}</td><td>${esc(r.competitor.name)}</td><td>${esc(r.competitor.cls || '')}</td>${m.stages.map((s) => `<td>${r.per[s.id] == null ? '' : r.per[s.id].toFixed(2)}</td>`).join('')}<td><strong>${r.complete ? r.total.toFixed(2) : ''}</strong></td></tr>`).join('');
-      return { res, rowsHtml };
-    };
-    const head = `<tr><th>Pl.</th><th>Navn</th><th>Klasse</th>${m.stages.map((s, i) => `<th title="${esc(stageName(s, i))}">Ø${i + 1}</th>`).join('')}<th>Total</th></tr>`;
-    const sheet = (title, rowsHtml) => `<article class="sheet results-sheet"><header><h1>${esc(title)} – ${esc(m.name)}</h1><p>${esc(dmy(m.match_date) || m.match_date || '')}</p></header><table class="data results">${head}${rowsHtml}</table><p class="key">${m.stages.map((s, i) => `Ø${i + 1}: ${esc(stageName(s, i))}`).join(' · ')}</p><p class="key">Totaltid = tid + tidstillegg. Kortest totaltid vinner (6.3). Likhet avgjøres på tyngste øvelse (6.4). Brutt øvelse = dårligste tid på øvelsen + 5 s (6.2).</p></article>`;
+    const csel = h('select', { 'aria-label': 'Klasse' }, ...classes.map((c) => h('option', { value: c, text: c })));
+    const table = h('div.table-wrap');
+    const names = m.stages.map(stageName);
+    const head = resultHeadHtml(names);
+    const rowsFor = (cls) => resultRowsHtml(inClass(cls), m.stages.map((s) => s.id)); // plassering innenfor lista som vises
+    const sheet = (title, rowsHtml) => `<article class="sheet results-sheet"><header><h1>${esc(title)} – ${esc(m.name)}</h1><p>${esc(dmy(m.match_date) || m.match_date || '')}</p></header><table class="data results">${head}${rowsHtml}</table><p class="key">${names.map((n, i) => `Ø${i + 1}: ${esc(n)}`).join(' · ')}</p><p class="key">Totaltid = tid + tidstillegg. Kortest totaltid vinner (6.3). Likhet avgjøres på tyngste øvelse (6.4). Brutt øvelse og DQ fra øvelsen = lengste totaltid på øvelsen + 5 s (6.2).</p></article>`;
+    const titleOf = (cls) => (cls === 'Alle' ? 'Resultater sammenlagt' : 'Resultater ' + cls);
     const printAll = () => {
-      const cls = [...CLASSES, ...new Set(people.map((c) => c.cls || 'Uten klasse'))].filter((c, i, a) => a.indexOf(c) === i && people.some((p) => (p.cls || 'Uten klasse') === c));
-      doPrint(sheet('Resultater sammenlagt', tableFor('Alle').rowsHtml) + cls.map((c) => sheet('Resultater ' + c, tableFor(c).rowsHtml)).join(''));
+      const cls = [...CLASSES, ...classes.slice(1)].filter((c, i, a) => a.indexOf(c) === i && classes.includes(c));
+      doPrint(['Alle', ...cls].map((c) => sheet(titleOf(c), rowsFor(c))).join(''));
     };
-    const draw = () => {
-      const comps = csel.value === 'Alle' ? people : people.filter((c) => (c.cls || 'Uten klasse') === csel.value);
-      const res = results(stg, comps, ents);
-      const rowsHtml = res.map((r, i) => `<tr><td>${r.dq ? 'DQ' : r.complete ? i + 1 : '–'}</td><td>${esc(r.competitor.name)}</td><td>${esc(r.competitor.cls || '')}</td>${m.stages.map((s) => `<td>${r.per[s.id] == null ? '' : r.per[s.id].toFixed(2)}</td>`).join('')}<td><strong>${r.complete ? r.total.toFixed(2) : ''}</strong></td></tr>`).join('');
-      const head = `<tr><th>Pl.</th><th>Navn</th><th>Klasse</th>${m.stages.map((s, i) => `<th title="${esc(stageName(s, i))}">Ø${i + 1}</th>`).join('')}<th>Total</th></tr>`;
-      table.innerHTML = `<table class="data results">${head}${rowsHtml}</table>`;
-      return { res, head, rowsHtml };
-    };
+    const draw = () => { table.innerHTML = `<table class="data results">${head}${rowsFor(csel.value)}</table>`; };
     csel.addEventListener('change', draw);
     draw();
-    wrap.append(h('div.row', {}, h('div.field', {}, h('label', { text: 'Klasse' }), csel),
+    const warned = mayScore ? entries.flatMap((e) => (e.data?.warnings || []).map((w) => ({ w, c: m.competitors.find((c) => c.id === e.competitor_id), i: m.stages.findIndex((s) => s.id === e.stage_id) }))).filter((x) => x.c && x.i >= 0).sort((a, b) => a.c.name.localeCompare(b.c.name, 'nb') || a.i - b.i) : [];
+    wrap.append(h('div.res-bar', {}, h('div.field', {}, h('label', { text: 'Klasse' }), csel),
       h('div.actions', {},
-        h('button', { type: 'button', text: '🖨 Skriv ut lista', title: 'Lista som vises (sammenlagt eller valgt klasse)', onclick: () => { draw(); doPrint(sheet(csel.value === 'Alle' ? 'Resultater sammenlagt' : 'Resultater ' + csel.value, tableFor(csel.value).rowsHtml)); } }),
+        mayRun && Array.isArray(m.scorers) ? h('button' + (m.results_code ? '.on' : ''), { type: 'button', text: '📱 Vis på mobil (QR)', title: 'Skytterne skanner en QR-kode og følger resultatene på sin egen mobil', onclick: shareResults }) : null,
+        h('button', { type: 'button', text: '🖨 Skriv ut lista', title: 'Lista som vises (sammenlagt eller valgt klasse)', onclick: () => doPrint(sheet(titleOf(csel.value), rowsFor(csel.value))) }),
         h('button', { type: 'button', text: '🖨 Sammenlagt og alle klasser', title: 'Én side sammenlagt og én side per klasse (T1, T2, Åpen), med plassering i klassen', onclick: printAll }),
         h('button', { type: 'button', text: '🖨 Skåringsskjemaer', title: 'Ett skåringsskjema per øvelse, med skytterne i øvelsens rekkefølge', onclick: () => doPrint(m.stages.map(sheetFor).join('')) }),
         h('button', { type: 'button', text: '⬇ CSV', onclick: () => {
-          const { res } = draw();
-          const lines = [['Plass', 'Navn', 'Klasse', ...m.stages.map(stageName), 'Total'].join(';'), ...res.map((r, i) => [r.complete && !r.dq ? i + 1 : '', r.competitor.name, r.competitor.cls || '', ...m.stages.map((s) => (r.per[s.id] == null ? '' : r.per[s.id].toFixed(2).replace('.', ','))), r.complete ? r.total.toFixed(2).replace('.', ',') : ''].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';'))];
-          download((m.name || 'resultater') + '.csv', '﻿' + lines.join('\r\n'), 'text/csv');
+          const lines = [['Plass', 'Navn', 'Klasse', ...names, 'Total'], ...inClass(csel.value).map((r, i) => [r.dq ? 'DQ' : r.complete ? i + 1 : '', r.competitor.name, r.competitor.cls || '', ...m.stages.map((s) => fmtSec(r.per[s.id])), r.complete && !r.dq ? fmtSec(r.total) : ''])].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';'));
+          download((m.name || 'resultater') + '.csv', '\ufeff' + lines.join('\r\n'), 'text/csv');
         } }))),
       table,
-      h('p.muted.small', { text: 'Brutt øvelse får dårligste totaltid på øvelsen + 5 s (6.2). Skyttere uten resultat på alle øvelser står uten plassering.' }));
+      h('p.muted.small', { text: 'Brutt øvelse og DQ fra øvelsen får lengste totaltid på øvelsen + 5 s (6.2). De som er diskvalifisert fra stevnet, regnes ikke med for de andre (15.9). Skyttere uten resultat på alle øvelser står uten plassering.' }),
+      warned.length ? h('details.box', {}, h('summary', { text: `Advarsler i stevnet (${warned.length})` }), h('table.data', {}, h('tbody', {}, ...warned.map((x) => h('tr', {}, h('td', { text: x.c.name }), h('td', { text: 'Øvelse ' + (x.i + 1) }), h('td', { text: x.w }))))), h('p.muted.small', { text: 'Vises bare for arrangører og skårere.' })) : '');
     return wrap;
+  };
+
+  /** Resultatlista på skytternes egne mobiler: av/på, QR-kode, lenke og plakat. */
+  const shareResults = () => {
+    const body = h('div.pad.share-results');
+    const url = () => location.origin + location.pathname + '#res=' + m.results_code;
+    const setCode = async (code) => { m.results_code = code; const ok = await saveMatch(); if (!ok && code) m.results_code = null; draw(); render(); };
+    const draw = async () => {
+      if (!m.results_code) {
+        body.replaceChildren(h('p', { text: 'Skytterne kan følge resultatene på sin egen mobil ved å skanne en QR-kode. De trenger ikke å logge inn.' }),
+          h('p', { text: 'Alle som har koden, ser navn, klasse, tider og plassering. Advarsler og merknader vises ikke. Lista kan åpnes fra og med stevnedagen til 30 dager etter, og du kan slå den av når du vil.' }),
+          h('div.actions', {}, h('button.primary', { type: 'button', text: 'Slå på', onclick: () => setCode(crypto.randomUUID()) })));
+        return;
+      }
+      const qr = await qrCode(url()).catch(() => '');
+      const today = osloToday(), soon = !m.match_date ? 'Sett dato på stevnet under «Oppsett», ellers kan lista ikke åpnes.' : m.match_date > today ? `Lista kan åpnes fra og med stevnedagen, ${dmy(m.match_date)}.` : '';
+      const poster = () => doPrint(`<article class="sheet poster"><h1>Følg resultatene på mobilen</h1><h2>${esc(m.name)}${m.match_date ? ' · ' + esc(dmy(m.match_date)) : ''}</h2><div class="qr-big">${qr}</div><p>Åpne kameraet på mobilen og pek på koden. Du trenger ikke å logge inn.</p></article>`);
+      body.replaceChildren(h('p.ok', { text: 'Resultatlista er slått på. Skann koden med mobilen:' }), qr ? h('div.qr-big', { html: qr }) : h('p.warn', { text: 'QR-koden kunne ikke lages (mangler nett). Lenken under virker likevel.' }),
+        soon ? h('p.notice', { text: soon }) : '', h('input', { type: 'text', readonly: true, value: url(), 'aria-label': 'Lenke til resultatlista', onfocus: (e) => e.target.select() }),
+        h('div.actions', {}, h('button.primary', { type: 'button', text: '🖨 Skriv ut plakat', disabled: !qr, onclick: poster }),
+          h('button', { type: 'button', text: 'Kopier lenken', onclick: async () => { try { await navigator.clipboard.writeText(url()); toast('Lenken er kopiert.', 'ok'); } catch { body.querySelector('input').select(); toast('Trykk Ctrl+C for å kopiere lenken.', 'warn'); } } }),
+          h('button.danger', { type: 'button', text: 'Slå av', onclick: async () => { if (await confirmBox('Slå av resultatlista? Koden og plakaten slutter å virke. Slår du den på igjen, får du en ny kode.', 'Slå av')) setCode(null); } })));
+    };
+    modal('Resultater på mobil', body);
+    draw();
   };
 
   render();

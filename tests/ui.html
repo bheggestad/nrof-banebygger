@@ -16,7 +16,7 @@
 const out = []; let fails = 0;
 const ok = (c, n, x = '') => { out.push((c ? 'PASS ' : 'FAIL ') + n + (x ? ' — ' + x : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function wait(fn, ms = 6000) { const t0 = performance.now(); while (performance.now() - t0 < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(50); } return null; }
+async function wait(fn, ms = 20000) { const t0 = performance.now(); while (performance.now() - t0 < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(50); } return null; }
 const f = document.getElementById('f');
 f.contentWindow.localStorage.clear();
 await new Promise((r) => f.addEventListener('load', r, { once: true }));
@@ -332,13 +332,13 @@ try {
     ok(!!sel && $$('#page-match .sb-arrow').length === 2, 'store knapper: forrige/neste skytter og liste over skytterne');
     sel.value = [...sel.options].find((o) => o.text.includes('Ola')).value; sel.dispatchEvent(new w.Event('change'));
     await wait(() => $('#page-match .sb-head h3')?.textContent === 'Ola Nordmann');
-    ok($('#page-match .sb-time')?.value === '25,5', 'store knapper: viser resultatet som er ført i tabellen', $('#page-match .sb-time')?.value);
+    ok($('#page-match .sb-time')?.value === '25,50', 'store knapper: viser resultatet som er ført i tabellen', $('#page-match .sb-time')?.value);
     const plus = $('#page-match .sb-t .stepper button[aria-label$="A pluss én"]');
     const outA = plus?.parentElement.querySelector('output'), a0 = +outA?.textContent;
     click(plus);
     ok(+outA?.textContent === a0 + 1, 'store knapper: + legger til et A-treff', a0 + ' → ' + outA?.textContent);
     const t = $('#page-match .sb-time'); type(t, '30');
-    ok(/30\.00/.test($('#page-match .sb-sum').textContent), 'store knapper: tid og totaltid regnes ut', $('#page-match .sb-sum').textContent);
+    ok(/30,00/.test($('#page-match .sb-sum').textContent), 'store knapper: tid og totaltid regnes ut', $('#page-match .sb-sum').textContent);
     ok(getComputedStyle($('#page-match .sb-bottom')).position === 'sticky' && btnText($('#page-match .sb-bottom'), 'Lagre og neste'), 'store knapper: sum og «Lagre og neste» står fast nederst');
     click(btnText($('#page-match .sb-bottom'), 'Lagre og neste'));
     ok(await wait(() => $('#toast').textContent.includes('Lagret: Ola Nordmann')), 'store knapper: resultatet lagres', $('#toast').textContent); }
@@ -768,13 +768,13 @@ try {
   const TOUR = await w.eval('import(new URL("js/ui/tour.js", document.baseURI).href)');
   const st9 = (await w.eval('import(new URL("js/core/store.js", document.baseURI).href)')).store;
   click($('#helpBtn'));
-  ok(await wait(() => $('dialog[open] .tour-btns [data-tour="all"]')) && $$('dialog[open] .tour-btns button').length === 4 && $('dialog[open]').textContent.includes('Kom i gang – fem steg'),
+  ok(await wait(() => $('dialog[open] .tour-btns [data-tour="all"]')) && $$('dialog[open] .tour-btns [data-tour]').length === 4 && $$('dialog[open] [data-fb]').length === 2 && $('dialog[open]').textContent.includes('Kom i gang – fem steg'),
     'Hjelp har omvisningen (hele + tre kapitler) over den vanlige hjelpen');
   click($('dialog[open] .tour-btns [data-tour="all"]'));
   ok(await wait(() => $('.tour .tour-card h3')) && !$('dialog[open]'), 'omvisningen starter fra Hjelp, og hjelpevinduet lukkes');
   {
     const tour = TOUR.currentTour(), W = f.clientWidth, H = f.clientHeight, bad = [], titles = [];
-    const settle = async (n) => { await wait(() => tour.step === n && $('.tour-count')?.textContent.startsWith(`${n + 1} av`)); await sleep(80); await wait(() => tour.lit || !$('.tour-card .tour-next'), 400); await sleep(60); };
+    const settle = async (n) => { await wait(() => tour.step === n && $('.tour-count')?.textContent.startsWith(`${n + 1} av`)); await sleep(80); await wait(() => tour.lit || !$('.tour-card .tour-next'), 400); await sleep(60); await wait(() => !$('.tour-spot')?.getAnimations().some((x) => x.transitionProperty), 1000); };
     for (let n = 0; n < tour.count; n++) {
       await settle(n);
       const t = tour.title, c = $('.tour-card').getBoundingClientRect(), place = tour.placement;

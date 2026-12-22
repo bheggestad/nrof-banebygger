@@ -4,6 +4,7 @@
 // Et stevne er privat (bare den som opprettet det) eller delt med valgte medarrangører.
 // Stager som hører til stevnet er skjult for resten av klubben til dagen etter stevnet
 // (norsk tid). Uten dato forblir stevnet skjult.
+// Skårere kan bare føre skåring. De slipper inn fra og med stevnedagen (can_score() i databasen).
 
 /** Dagens dato i Norge som «ÅÅÅÅ-MM-DD». */
 export function osloToday(now = new Date()) {
@@ -26,6 +27,11 @@ export function isReleased(match, now = new Date()) {
 /** Er brukeren den som opprettet stevnet, eller medarrangør? */
 export function isMember(match, userId) {
   return !!match && !!userId && (match.created_by === userId || (match.organizers || []).includes(userId));
+}
+
+/** Er brukeren skårer på stevnet (kan bare føre skåring), og har stevnedagen kommet? */
+export function isScorer(match, userId, now = new Date()) {
+  return !!match && !!userId && !match.archived && (match.scorers || []).includes(userId) && !!match.match_date && match.match_date <= osloToday(now);
 }
 
 /** Kan brukeren se stevnet og stagene i det? */

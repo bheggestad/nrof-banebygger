@@ -42,6 +42,9 @@ function rememberMatch(id) {
 }
 const offlineErr = (e) => !!e?.network || (typeof navigator !== 'undefined' && navigator.onLine === false);
 const NET = /Failed to fetch|NetworkError|Load failed|fetch failed/i;
+/** Mangler databasen kolonnen, tabellen eller funksjonen (oppdateringsfilen er ikke kjørt ennå)? */
+const lacks = (error, name) => !!error && new RegExp(`\\b${name}\\b`).test(error.message || '') && (/^(42703|42P01|42883|PGRST20[245])$/.test(error.code || '') || /column|schema cache|does not exist|Could not find/i.test(error.message || ''));
+const SCORING_SQL = 'Databasen må oppdateres først: kjør supabase/oppdatering-2026-12-skaaring.sql i Supabase (SQL Editor).';
 /** Stevnets innstillinger (kolonnen settings) som egne felt. local: brukes når databasen mangler kolonnen. */
 const withSettings = (row, local = null) => ({ ...row, sameOrder: local ? !!local.sameOrder : !!row?.settings?.sameOrder });
 
@@ -209,7 +212,10 @@ class SupabaseApi {
 
   // --- Stevner og skåring ---
   async listMatches() {
-    const { data, error } = await this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by, organizers').order('match_date', { ascending: false });
+    // Skårerne (scorers) kom med supabase/oppdatering-2026-12-skaaring.sql. Er den ikke kjørt, hentes lista uten.
+    const get = () => this.sb.from('matches').select('id, name, match_date, archived, updated_at, created_by, organizers' + (this.noScorers ? '' : ', scorers')).order('match_date', { ascending: false });
+    let { data, error } = await get();
+    if (!this.noScorers && lacks(error, 'scorers')) { this.noScorers = true; ({ data, error } = await get()); }
     if (error) { const e = friendly(error), c = offlineErr(e) && cacheGet('matches'); if (c) return c; throw e; }
     cacheSet('matches', data);
     return data;
@@ -225,7 +231,8 @@ class SupabaseApi {
     const row = { name: m.name, match_date: m.match_date || null, stages: m.stages, competitors: m.competitors, archived: !!m.archived };
     // Innstillinger (samme rekkefølge på alle øvelser). Kolonnen kommer med supabase/oppdatering-2026-12-stevne-innstillinger.sql.
     if (!this.noSettings) row.settings = { sameOrder: !!m.sameOrder };
-    // Hvem som har tilgang, endres bare av den som opprettet stevnet (håndheves også i databasen).
+    if (!this.noScorers && Array.isArray(m.scorers)) { row.scorers = m.scorers; row.results_code = m.results_code || null; }
+    // Hvem som er medarrangører, endres bare av den som opprettet stevnet (håndheves også i databasen).
     if (!m.id || m.created_by === this.user.id) row.organizers = (m.organizers || []).filter((x) => x && x !== this.user.id);
     const run = async () => {
       if (!m.id) return this.sb.from('matches').insert({ ...row, created_by: this.user.id }).select();
@@ -234,7 +241,8 @@ class SupabaseApi {
       return q.select();
     };
     let { data, error } = await run();
-    if (error && row.settings && /settings/.test(error.message || '') && /column|schema cache/i.test(error.message || '')) {
+    if (row.scorers && (lacks(error, 'scorers') || lacks(error, 'results_code'))) { this.noScorers = true; delete row.scorers; delete row.results_code; ({ data, error } = await run()); }
+    if (row.settings && lacks(error, 'settings')) {
       // Databasen har ikke kolonnen ennå: lagre resten (innstillingen lagres bare på denne enheten til da).
       this.noSettings = true; delete row.settings; ({ data, error } = await run());
     }
@@ -243,6 +251,40 @@ class SupabaseApi {
     cacheSet('match:' + data[0].id, data[0]);
     return withSettings(data[0], this.noSettings ? m : null);
   }
+  /** Slett (arkiver) eller gjenopprett et stevne. */
+  async archiveMatch(id, archived) {
+    const { data, error } = await this.sb.from('matches').update({ archived }).eq('id', id).select('id');
+    if (error) throw friendly(error);
+    if (!data.length) throw new Error('Bare arrangørene kan ' + (archived ? 'slette' : 'gjenopprette') + ' stevnet.');
+  }
+  /** Skårere kan ikke lagre selve stevnet, bare sette klassen til en skytter. */
+  async setClass(matchId, competitorId, cls) {
+    const { error } = await this.sb.rpc('set_competitor_class', { p_match: matchId, p_competitor: competitorId, p_class: cls || '' });
+    if (error) throw friendly(error);
+  }
+  /** Resultatlista bak QR-koden (også uten innlogging). Gir null når den ikke finnes, og bare { version } når ikke noe er nytt. */
+  async resultsByCode(code, version = null) {
+    const { data, error } = await this.sb.rpc('match_results', { p_code: code, p_version: version });
+    if (error) throw friendly(error);
+    return data || null;
+  }
+
+  // --- Tilbakemeldinger og feil ---
+  async sendFeedback({ kind, message, context }) { const { error } = await this.sb.from('feedback').insert({ kind, message, context: context || {} }); if (error) throw lacks(error, 'feedback') ? Object.assign(new Error(SCORING_SQL), { notReady: true }) : friendly(error); }
+  async listFeedback() { const { data, error } = await this.sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(300); if (error) throw lacks(error, 'feedback') ? new Error(SCORING_SQL) : friendly(error); await this.memberNames(); return data; }
+  async setFeedbackDone(id, done) { const { error } = await this.sb.from('feedback').update({ done }).eq('id', id); if (error) throw friendly(error); }
+  async deleteFeedback(id) { const { error } = await this.sb.from('feedback').delete().eq('id', id); if (error) throw friendly(error); }
+  /** Antall som ikke er behandlet (bare administrator ser noen). */
+  async openFeedback() { const { count, error } = await this.sb.from('feedback').select('id', { count: 'exact', head: true }).eq('done', false); return error ? 0 : count || 0; }
+
+  // --- Når sikkerhetskopien sist ble lastet ned (av en administrator) ---
+  /** Tidspunkt, null (aldri) eller undefined (vet ikke: uten nett, eller databasen er ikke oppdatert). */
+  async lastBackup() {
+    const { data, error } = await this.sb.from('profiles').select('backup_at').not('backup_at', 'is', null).order('backup_at', { ascending: false }).limit(1);
+    return error ? undefined : data[0]?.backup_at || null;
+  }
+  async markBackup() { const { error } = await this.sb.from('profiles').update({ backup_at: new Date().toISOString() }).eq('id', this.user.id); if (error) console.warn(error); }
+
   async entries(matchId) {
     const { data, error } = await this.sb.from('match_entries').select('*').eq('match_id', matchId);
     if (error) { const e = friendly(error), c = offlineErr(e) && cacheGet('entries:' + matchId); if (c) return c; throw e; }
@@ -390,7 +432,31 @@ class LocalApi {
   async invite() { throw new Error('Invitasjoner krever Supabase (se README).'); }
 
   async listMatches() { return this.#table(this.#db(), 'matches').map(({ stages, competitors, ...r }) => r); }
-  async getMatch(id) { return this.#table(this.#db(), 'matches').find((m) => m.id === id); }
+  async getMatch(id) { const m = this.#table(this.#db(), 'matches').find((x) => x.id === id); return m && { scorers: [], results_code: null, ...m }; }
+  async archiveMatch(id, archived) { const db = this.#db(), m = this.#table(db, 'matches').find((x) => x.id === id); if (m) { m.archived = archived; m.updated_at = new Date().toISOString(); } this.#save(db); }
+  async setClass(matchId, competitorId, cls) {
+    const db = this.#db(), m = this.#table(db, 'matches').find((x) => x.id === matchId), c = m?.competitors?.find((x) => x.id === competitorId);
+    if (!c) throw new Error('Finner ikke skytteren.');
+    c.cls = cls; m.updated_at = new Date(Math.max(Date.now(), Date.parse(m.updated_at) + 1)).toISOString(); this.#save(db);
+  }
+  /** Samme regler som match_results i databasen. */
+  async resultsByCode(code, version = null) {
+    const db = this.#db(), day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+    const m = code && this.#table(db, 'matches').find((x) => x.results_code === code && !x.archived && x.match_date && x.match_date <= day(0) && x.match_date >= day(-30));
+    if (!m) return null;
+    const ents = this.#table(db, 'entries').filter((e) => e.match_id === m.id), v = [m.updated_at, ents.length, ents.map((e) => e.updated_at).sort().pop()].join('|');
+    if (v === version) return { version: v };
+    return { version: v, name: m.name, match_date: m.match_date, stages: m.stages.map(({ id, title, minShots, targets }) => ({ id, title, minShots, targets: targets || [] })),
+      competitors: m.competitors.filter((c) => String(c.name || '').trim()).map(({ id, name, cls }) => ({ id, name, cls })),
+      entries: ents.map(({ competitor_id, stage_id, data: { note, warnings, ...data } }) => ({ competitor_id, stage_id, data })) };
+  }
+  async sendFeedback({ kind, message, context }) { const db = this.#db(); this.#table(db, 'feedback').push({ id: this.#id(), kind, message, context: context || {}, done: false, created_by: this.user.id, created_at: new Date().toISOString() }); this.#save(db); }
+  async listFeedback() { return this.#table(this.#db(), 'feedback').slice().sort((a, b) => b.created_at.localeCompare(a.created_at)); }
+  async setFeedbackDone(id, done) { const db = this.#db(), r = this.#table(db, 'feedback').find((x) => x.id === id); if (r) r.done = done; this.#save(db); }
+  async deleteFeedback(id) { const db = this.#db(); db.feedback = this.#table(db, 'feedback').filter((x) => x.id !== id); this.#save(db); }
+  async openFeedback() { return this.#table(this.#db(), 'feedback').filter((x) => !x.done).length; }
+  async lastBackup() { return this.#db().backup_at; } // aldri tatt: undefined, så lokal modus maser ikke
+  async markBackup() { const db = this.#db(); db.backup_at = new Date().toISOString(); this.#save(db); }
   async saveMatch(m, baseUpdatedAt = null) {
     const db = this.#db(), rows = this.#table(db, 'matches');
     let out = m.id && rows.find((r) => r.id === m.id);
@@ -458,7 +524,7 @@ function friendly(err) {
   else if (/rate limit|too many/i.test(m)) text = 'For mange forsøk. Vent litt og prøv igjen.';
   else if (/Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) text = 'Får ikke kontakt med serveren. Sjekk nettforbindelsen. Arbeidet ditt er beholdt.';
   // Ny kolonne/funksjon i appen som databasen ikke har ennå (oppdateringsfilen er ikke kjørt).
-  else if (/schema cache|column .* does not exist|Could not find the function/i.test(m)) text = 'Databasen er ikke oppdatert til denne versjonen av appen. Administrator må kjøre supabase/oppdatering-2026-12-banemaler.sql i Supabase (SQL Editor). (' + m + ')';
+  else if (/schema cache|column .* does not exist|Could not find the function/i.test(m)) text = 'Databasen er ikke oppdatert til denne versjonen av appen. Administrator må kjøre den nyeste filen supabase/oppdatering-… i Supabase (SQL Editor). (' + m + ')';
   const e = new Error(text);
   e.raw = m;
   e.network = /Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m);

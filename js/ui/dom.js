@@ -31,12 +31,14 @@ export function hiddenTag(match) {
 }
 
 let toastTimer;
-export function toast(text, kind = 'info', ms = 3800) {
+/** Melding nederst. action: { text, run } gir en knapp i meldingen, f.eks. «Angre». */
+export function toast(text, kind = 'info', ms = 3800, action = null) {
   let t = $('#toast');
   if (!t) { t = h('div#toast', { role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
   t.textContent = text;
   if (hasEmoji(text)) iconize(t);
-  t.className = 'show ' + kind;
+  if (action) t.append(h('button', { type: 'button', text: action.text, onclick: () => { t.className = ''; action.run(); } }));
+  t.className = 'show ' + kind + (action ? ' act' : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = ''), ms);
 }

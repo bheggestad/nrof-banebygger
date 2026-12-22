@@ -1,0 +1,4 @@
+# Samme linjeskift overalt (LF). Filversjonene i sw.js regnes ut av innholdet, så det må være likt her og på nett.
+* text=auto eol=lf
+*.webp binary
+*.png binary

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>Stevnetest – NROF Banebygger</title>
+<style>
+  body { margin: 0; font: 12px monospace; }
+  iframe { width: 420px; height: 860px; border: 0; display: block; }
+  #out { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<iframe id="f"></iframe>
+<pre id="out">Kjører …</pre>
+<script type="module">
+// Skåring på mobil: påbegynt skåring, tid, DQ, advarsler, skårere, angring, resultatliste på mobil og tilbakemelding.
+const out = []; let fails = 0;
+const ok = (c, n, x = '') => { out.push((c ? 'PASS ' : 'FAIL ') + n + (x ? ' — ' + x : '')); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function wait(fn, ms = 20000) { const t0 = performance.now(); while (performance.now() - t0 < ms) { try { const v = fn(); if (v) return v; } catch {} await sleep(40); } return null; }
+const f = document.getElementById('f'), DBK = 'nrof-banebygger-db-v1';
+let w, d;
+const $ = (s) => d.querySelector(s), $$ = (s) => [...d.querySelectorAll(s)], P = (s) => $('#page-match ' + s), PP = (s) => $$('#page-match ' + s);
+const errors = [];
+const load = async (hash = '') => {
+  const tag = 'r=' + Math.random();
+  f.src = '../index.html?test=1&' + tag + hash;
+  await wait(() => f.contentWindow.location.search.endsWith(tag) && f.contentDocument.readyState === 'complete'); // ikke siden som lå der fra før
+  w = f.contentWindow; d = w.document;
+  w.addEventListener('error', (e) => errors.push(e.message)); w.addEventListener('unhandledrejection', (e) => errors.push('promise: ' + (e.reason?.message || e.reason)));
+  await wait(() => !$('#app').hidden && !$('#boot'));
+};
+const click = (el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); el.dispatchEvent(new w.Event('change', { bubbles: true })); };
+const pick = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
+const btn = (root, t) => root && [...root.querySelectorAll('button')].find((b) => b.textContent.includes(t));
+const db = () => JSON.parse(w.localStorage.getItem(DBK)), setDb = (fn) => { const x = db(); fn(x); w.localStorage.setItem(DBK, JSON.stringify(x)); };
+const drafts = () => Object.keys(JSON.parse(w.localStorage.getItem('nrof-score-drafts-v1') || '{}')).length;
+const dlg = () => $('dialog[open]');
+const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' });
+
+try {
+  localStorage.clear(); // samme lager som i rammen
+  await load();
+  ok(!$('#boot') && !$('#app').hidden, 'appen starter, og «Laster …» er borte');
+  // Et stevne med to øvelser og fire skyttere, lagt rett i den lokale databasen
+  const T = [{ key: 'a', label: 'T1', scoring: 'paper3', required: 2 }], id = '00000000-0000-4000-8000-0000000000aa';
+  const { newStage } = await import('../js/core/stage.js'), stage = newStage();
+  const base = (x = {}) => ({ id, name: 'Prøvestevne', match_date: day(0), archived: false, organizers: [], sameOrder: true, updated_at: new Date().toISOString(),
+    stages: [{ id: 's1', title: 'Første', minShots: 10, targets: T, stage }, { id: 's2', title: 'Andre', minShots: 8, targets: T, stage }],
+    competitors: ['Ola', 'Kari', 'Per', 'Anne'].map((name, i) => ({ id: 'c' + (i + 1), name, cls: 'T1' })), ...x });
+  // Brukeren i lokal modus: lag et stevne via appen for å få riktig form på raden
+  click($('#matchBtn')); click(await wait(() => btn(P('.empty-state'), 'stevne')));
+  await wait(() => P('.match-setup'));
+  const uid = db().matches[0].created_by;
+  setDb((x) => { x.matches = [{ ...x.matches[0], ...base(), created_by: uid }]; x.entries = []; });
+  click($('#builderBtn')); await sleep(100); click($('#matchBtn'));
+  const card = await wait(() => PP('.lib-card').find((c) => c.textContent.includes('Prøvestevne')));
+  ok(btn(card, 'Før skåring') && btn(card, 'Åpne'), 'på stevnedagen har arrangøren snarveien «Før skåring»');
+  click(btn(card, 'Før skåring'));
+  ok(await wait(() => P('.sb-entry')), 'store knapper på mobil');
+  ok(d.documentElement.scrollWidth <= 421, 'skåringen er ikke bredere enn skjermen', String(d.documentElement.scrollWidth));
+
+  // ---------- Tid ----------
+  const time = () => P('.sb-time'), hint = () => P('.time-hint').textContent, who = () => P('.sb-head h3')?.textContent, save = () => click(btn(P('.sb-bottom'), 'Lagre'));
+  type(time(), '1:23,45');
+  ok(hint() === '= 1 min 23,45 s = 83,45 sekunder' && P('.sb-sum').textContent.includes('83,45'), 'minutter regnes om', hint());
+  type(time(), '1:75,00'); time().dispatchEvent(new w.Event('blur')); save(); await sleep(80);
+  ok(who() === 'Ola' && !db().entries?.length && /under 60/.test(hint()), 'ugyldig tid lagres ikke, og feilen forklares', hint());
+  type(time(), '4,53'); save();
+  ok(await wait(() => /uvanlig kort/.test(dlg()?.textContent || '')), 'uvanlig kort tid må bekreftes', dlg()?.textContent);
+  click(btn(dlg(), 'Avbryt')); await sleep(60);
+  ok(!db().entries?.length && who() === 'Ola', 'nei: ikke lagret');
+
+  // ---------- Påbegynt skåring går ikke tapt ----------
+  type(time(), '45,32'); click(P('.stepper button[aria-label$="A pluss én"]'));
+  ok(!P('.draft-note').hidden && drafts() === 1, 'påbegynt skåring merkes som ikke lagret');
+  click(P('.sb-arrow[aria-label="Neste skytter"]')); await wait(() => who() === 'Kari');
+  ok(/Ola – øvelse 1/.test(P('.draft-bar').textContent) && !P('.draft-bar').hidden && P('.sb-pick').options[0].text.includes('✎'), 'andre skyttere med påbegynt skåring vises øverst og i lista', P('.draft-bar').textContent);
+  await load(); click($('#matchBtn')); click(btn(await wait(() => PP('.lib-card')[0]), 'Før skåring'));
+  click(await wait(() => btn(P('.draft-bar'), 'Ola')) || (await wait(() => P('.sb-entry')), P('.sb-pick')));
+  ok(await wait(() => who() === 'Ola' && time().value === '45,32' && P('.stepper output').textContent === '1'), 'påbegynt skåring er der etter at siden er lastet på nytt', `${who()} ${time()?.value}`);
+  click(P('.stepper button[aria-label$="A pluss én"]')); save();
+  ok(await wait(() => db().entries?.length === 1 && who() === 'Kari') && db().entries[0].data.time === 45.32 && drafts() === 0, 'lagret: utkastet er borte, og neste skytter vises');
+
+  // ---------- DQ og advarsler ----------
+  const flag = (k) => P(`.sb-toggle[data-flag="${k}"]`);
+  click(flag('dnf')); click(flag('dqStage'));
+  ok(!flag('dnf').classList.contains('on') && flag('dqStage').classList.contains('on') && P('.sb-sum').textContent.includes('DQ øvelse'), 'brutt, DQ fra øvelsen og DQ fra stevnet utelukker hverandre');
+  const ws = P('.warnings select'); pick(ws, ws.options[1].value); pick(P('.warnings select'), ws.options[1].value);
+  ok(PP('.warn-chip').length === 2 && /prosedyrefeil/.test(P('.warn-hint').textContent), 'to like advarsler: appen minner om prosedyrefeil (7.3)', P('.warn-hint').textContent);
+  click(P('.warn-chip button')); pick(P('.warnings select'), '*');
+  type(P('.warn-own input'), 'Egen tekst'); click(btn(P('.warn-own'), 'Legg til'));
+  ok(PP('.warn-chip').length === 2 && P('.warn-hint').hidden, 'egen advarsel kan skrives inn, og en advarsel kan fjernes');
+  save(); await wait(() => who() === 'Per');
+  type(time(), '60'); save(); await wait(() => who() === 'Anne'); click(flag('dq')); save(); await wait(() => db().entries.length === 4);
+  { const e = db().entries.find((x) => x.competitor_id === 'c2').data; ok(e.dqStage && !e.dnf && !e.dq && e.warnings.length === 2, 'DQ fra øvelsen og advarslene er lagret', JSON.stringify(e)); }
+  pick(P('.sb-stage select'), 's2'); await sleep(60); pick(P('.sb-pick'), 'c2');
+  ok(await wait(() => /Fra før i stevnet: .*øvelse 1/.test(P('.warn-before')?.textContent || '')), 'advarsler fra tidligere øvelser vises', P('.warn-before')?.textContent);
+  pick(P('.warnings select'), ws.options[1].value);
+  ok(/diskvalifisering/.test(P('.warn-hint').textContent), 'samme advarsel på en ny øvelse: appen minner om 15.8');
+  click(btn(P('.draft-note'), 'Forkast')); click(await wait(() => btn(dlg(), 'Forkast'))); await sleep(80);
+  ok(drafts() === 0 && !PP('.warn-chip').length, 'påbegynt skåring kan forkastes');
+  // Slett resultat med angring
+  pick(P('.sb-stage select'), 's1'); await sleep(60); pick(P('.sb-pick'), 'c3'); await wait(() => who() === 'Per');
+  click(btn(P('.sb-entry'), 'Slett resultat')); click(await wait(() => btn(dlg(), 'Slett')));
+  ok(await wait(() => db().entries.length === 3 && btn($('#toast'), 'Angre')), 'resultat kan slettes i «Store knapper», med angreknapp');
+  click(btn($('#toast'), 'Angre'));
+  ok(await wait(() => db().entries.find((x) => x.competitor_id === 'c3')?.data.time === 60), 'angre: resultatet er tilbake');
+
+  // ---------- Resultater ----------
+  click(btn(P('.tabs'), 'Resultater'));
+  const cells = await wait(() => PP('table.results tr').length === 5 && PP('table.results tr').every((r) => r.cells[1].textContent !== 'Per' || r.cells[3].textContent) && PP('table.results tr').slice(1).map((r) => [...r.cells].map((c) => c.textContent)));
+  const row = (n) => cells.find((c) => c[1] === n);
+  ok(row('Kari')[3].startsWith('85,00') && /DQ øvelse/.test(row('Kari')[3]) && row('Anne')[0] === 'DQ' && row('Ola')[3].includes('45,32'), 'resultatlista: lengste totaltid (60 s + 2 bom = 80) + 5 s for DQ fra øvelsen, merket i cella', JSON.stringify(cells));
+  ok(P('details.box summary')?.textContent === 'Advarsler i stevnet (2)', 'arrangøren ser alle advarslene samlet', P('details.box summary')?.textContent);
+  ok(!PP('*').some((e) => [...e.childNodes].some((n) => n.nodeType === 3 && /^(null|undefined)$/.test(n.data.trim()))), 'ingen «null» på siden');
+  click(btn(P('.res-bar'), 'Vis på mobil')); click(await wait(() => btn(dlg(), 'Slå på')));
+  ok(await wait(() => db().matches[0].results_code && dlg().querySelector('.qr-big svg'), 9000), 'resultatlista kan slås på, og QR-koden vises');
+  const code = db().matches[0].results_code; click(dlg().querySelector('header button'));
+  await load('#res=' + code);
+  ok(await wait(() => $$('.live-results .lr-row').length === 4), 'QR-koden åpner resultatlista', $('.live-results')?.textContent.slice(0, 200));
+  ok(/Foreløpig: 4 av 8/.test($('.lr-info').textContent) && !/Egen tekst|Finger/.test($('.live-results').textContent), 'den viser hvor mye som er ført, og ingen advarsler', $('.lr-info').textContent);
+  pick($('.lr-picks select'), 's1');
+  ok($$('.lr-row').map((r) => r.querySelector('.lr-nm').firstChild.textContent).join(',') === 'Ola,Per,Kari,Anne', 'én øvelse om gangen, DQ sist', $$('.lr-row').map((r) => r.textContent).join(' | '));
+  ok($('.live-results').scrollWidth <= 421, 'resultatlista passer på mobil');
+  click($('.live-results .sv-close')); ok(!w.location.hash && !$('.live-results'), 'lukket: koden er borte fra adressen');
+
+  // ---------- Slette stevnet og hente det tilbake ----------
+  click($('#matchBtn')); click(btn(await wait(() => PP('.lib-card')[0]), 'Åpne'));
+  await wait(() => P('.match-setup'));
+  ok(P('.page-head').textContent.includes(day(0).split('-').reverse().join('.')), 'datoen vises på norsk', P('.page-head').textContent);
+  ok(d.documentElement.scrollWidth <= 421 && P('.page-inner').scrollWidth <= P('.page-inner').clientWidth + 1, 'Oppsett er ikke bredere enn skjermen', `${P('.page-inner').scrollWidth}/${P('.page-inner').clientWidth}`);
+  ok(P('.access .scorers') && !P('.access .scorers').open, 'Oppsett → Tilgang har Skårere');
+  const del = async () => { click(btn(P('.match-setup'), 'Slett stevnet')); click(await wait(() => btn(dlg(), 'Slett'))); return wait(() => db().matches[0].archived && btn($('#toast'), 'Angre')); };
+  ok(await del(), 'stevnet slettes, med angreknapp'); click(btn($('#toast'), 'Angre'));
+  ok(await wait(() => !db().matches[0].archived && PP('.lib-card').length === 1), 'angre: stevnet er tilbake');
+  click(btn(PP('.lib-card')[0], 'Åpne')); await wait(() => P('.match-setup')); await del();
+  const gone = await wait(() => P('.deleted-matches'));
+  ok(gone?.textContent.includes('Slettede stevner (1)'), 'slettede stevner ligger nederst på Stevne-siden');
+  click(btn(gone, 'Gjenopprett')); ok(await wait(() => !db().matches[0].archived && PP('.lib-card').length === 1), 'og kan gjenopprettes');
+
+  // ---------- Skårer ----------
+  setDb((x) => { x.matches[0].created_by = 'en-annen'; x.matches[0].scorers = [uid]; x.matches[0].organizers = []; });
+  click($('#builderBtn')); await sleep(80); click($('#matchBtn'));
+  const sc = await wait(() => PP('.lib-card').find((c) => c.textContent.includes('Du er skårer')));
+  ok(sc && btn(sc, 'Før skåring'), 'skåreren ser stevnet med «Før skåring»', P('.lib-list')?.textContent);
+  click(btn(sc, 'Før skåring')); await wait(() => P('.sb-entry'));
+  ok(PP('.page-inner > .tabs button').map((b) => b.textContent).join(',') === 'Skåring,Resultater', 'skåreren har bare Skåring og Resultater', PP('.page-inner > .tabs button').map((b) => b.textContent).join(','));
+  pick(P('.sb-stage select'), 's2'); await sleep(60); pick(P('.sb-pick'), 'c1'); await wait(() => who() === 'Ola');
+  pick(P('.sb-head select'), 'T2'); ok(await wait(() => db().matches[0].competitors[0].cls === 'T2' && db().matches[0].name === 'Prøvestevne'), 'skåreren kan sette klassen');
+  type(time(), '50'); save(); ok(await wait(() => db().entries.some((e) => e.stage_id === 's2' && e.data.time === 50)), 'skåreren kan føre resultat');
+  setDb((x) => { x.matches[0].match_date = day(2); });
+  click($('#builderBtn')); await sleep(80); click($('#matchBtn')); await sleep(300);
+  ok(!PP('.lib-card').some((c) => btn(c, 'Før skåring')), 'før stevnedagen kan skåreren ikke føre noe');
+
+  // ---------- Tilbakemelding ----------
+  click($('#helpBtn')); click(await wait(() => $('dialog[open] [data-fb="forslag"]')));
+  type(await wait(() => $('#fbText')), 'Større knapper'); click(btn(dlg(), 'Send'));
+  ok(await wait(() => db().feedback?.length === 1) && db().feedback[0].kind === 'forslag' && db().feedback[0].context.versjon && !dlg(), 'forslag kan sendes fra «? Hjelp»', JSON.stringify(db().feedback));
+  w.dispatchEvent(new w.ErrorEvent('error', { message: 'Testfeil', error: new w.Error('Testfeil') })); w.dispatchEvent(new w.ErrorEvent('error', { message: 'Failed to fetch', error: new w.TypeError('Failed to fetch') }));
+  ok(await wait(() => db().feedback.length === 2) && db().feedback[1].kind === 'auto' && db().feedback[1].message === 'Testfeil', 'feil i appen meldes av seg selv, men ikke nettbrudd', JSON.stringify(db().feedback.at(-1)));
+  errors.splice(0, errors.length, ...errors.filter((e) => !/Testfeil|Failed to fetch/.test(e)));
+  $('#adminBtn').hidden = false; click($('#adminBtn'));
+  const box = await wait(() => dlg()?.querySelector('.feedback-list .fb-card') && dlg());
+  ok(box?.querySelectorAll('.fb-card').length === 2 && /2 åpne/.test(box.textContent), 'administratoren ser meldingene');
+  click(btn(box.querySelector('.fb-card'), 'Ferdig')); ok(await wait(() => db().feedback.filter((x) => x.done).length === 1 && /1 åpne/.test(box.textContent)), 'en melding kan merkes som ferdig');
+  ok(!errors.length, 'ingen feil i konsollen', errors.join(' | '));
+} catch (e) { ok(false, 'uventet feil', e.stack || e.message); }
+document.getElementById('out').textContent = (fails ? `FEIL: ${fails}` : 'ALT OK') + '\n' + out.join('\n');
+</script>
+</body>
+</html>

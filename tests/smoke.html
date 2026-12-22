@@ -368,6 +368,26 @@ try {
   ok(e2.penalty === 0 + 10 + 10 + 20 + 10, 'skåring: beste treff teller, stål ikke falt, NS, 2 bom, PF', 'penalty ' + e2.penalty);
   const e3 = scoreEntry(tg, { time: 20, hits: { a: { B: 1 } } });
   ok(e3.lines.find((l) => l.key === 'a').sec === 11, 'skåring: B + 1 bom = 11 s');
+  { const T = await import('../js/core/time.js'), sec = (t) => { const r = T.parseTime(t); return r.error ? 'feil' : r.sec; };
+    const cases = [['45,32', 45.32], ['45.32', 45.32], ['45', 45], ['45,3', 45.3], ['1:23,45', 83.45], ['1.23,45', 83.45], ['1,23,45', 83.45], ['1:23', 83], ['4532', 45.32], ['12345', 123.45], [' 45,32 s', 45.32], ['', null], ['0,5', 0.5]];
+    ok(cases.every(([t, v]) => sec(t) === v), 'tid: sekunder, hundredeler og minutter leses riktig', cases.filter(([t, v]) => sec(t) !== v).map(([t]) => t + '→' + sec(t)).join(' '));
+    ok(['1:75,00', 'abc', '45,325', '-4', '1:2', '45,,3'].every((t) => sec(t) === 'feil'), 'tid: ugyldig tid gir beskjed i stedet for å bli noe annet', ['1:75,00', 'abc', '45,325', '-4', '1:2', '45,,3'].map((t) => t + '→' + sec(t)).join(' '));
+    ok(T.fmtSec(83.4) === '83,40' && T.fmtSec(null) === '' && T.timeLabel(83.45) === '1 min 23,45 s = 83,45 sekunder' && T.timeLabel(45.3) === '45,30 sekunder', 'tid: vises med komma og to desimaler', T.timeLabel(83.45));
+    ok(!T.timeDoubt(30) && !T.timeDoubt(120) && !T.timeDoubt(180) && /kort/.test(T.timeDoubt(4.5)) && /langt/.test(T.timeDoubt(453.2)), 'tid: 30 s–2 min er vanlig, 4,5 s og 453 s må bekreftes'); }
+  { const SC = await import('../js/core/scoring.js'), st = [{ id: 's1', targets: [] }, { id: 's2', targets: [] }], P = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id.toUpperCase() }));
+    const E = (c, s, d) => ({ competitorId: c, stageId: s, hits: {}, ...d });
+    const list = SC.results(st, P, [E('a', 's1', { time: 40 }), E('a', 's2', { time: 40 }), E('b', 's1', { time: 50 }), E('b', 's2', { dqStage: true }), E('c', 's1', { time: 90 }), E('c', 's2', { dq: true }), E('d', 's1', { dnf: true }), E('d', 's2', { time: 60 })]);
+    const by = Object.fromEntries(list.map((r) => [r.competitor.id, r]));
+    ok(by.d.per.s1 === 55 && by.b.per.s2 === 65, 'brutt og DQ fra øvelsen: lengste tid + 5 s, uten den som er diskvalifisert (90 s teller ikke)', `${by.d.per.s1} / ${by.b.per.s2}`);
+    ok(by.c.dq && list.at(-1) === by.c && by.b.flags.s2 === 'dqStage' && by.d.flags.s1 === 'dnf' && !by.a.flags.s1, 'DQ fra stevnet står sist, og cellene merkes', list.map((r) => r.competitor.id).join(','));
+    ok(list[0] === by.a && by.a.total === 80 && by.b.complete && by.b.total === 115, 'rekkefølge og sum', `${by.a.total} / ${by.b.total}`);
+    ok([[{ dqStage: true }, { dqStage: true }], [{ dqStage: true }, { dnf: true }], [{ dq: true }]].map((l) => SC.matchDq(l.map((e) => ({ competitorId: 'x', ...e }))).size).join('') === '101', 'to ganger DQ fra øvelsen er DQ fra stevnet (2.5)');
+    ok(SC.sameEntry(SC.blankEntry(), {}) && SC.sameEntry({ time: 40, hits: { a: { A: 0 } } }, { time: 40, pe: 0 }) && !SC.sameEntry({ time: 40 }, { time: 41 }), 'tomme felt er ikke en endring');
+    ok(SC.stageResults(list, 's1').map((r) => r.competitor.id).join('') === 'abdc', 'liste for én øvelse, DQ sist', SC.stageResults(list, 's1').map((r) => r.competitor.id).join(''));
+    const { drafts } = await import('../js/data/drafts.js'); const K = 'nrof-score-drafts-v1', keep = localStorage.getItem(K);
+    drafts.set('m', 's', 'c', { data: { time: 1 }, time: '1', base: null });
+    ok(drafts.get('m', 's', 'c')?.time === '1' && drafts.forMatch('m')[0]?.compId === 'c' && !drafts.forMatch('x').length, 'påbegynt skåring huskes på enheten');
+    drafts.remove('m', 's', 'c'); ok(!drafts.get('m', 's', 'c'), 'og fjernes når den er lagret'); if (keep) localStorage.setItem(K, keep); }
   const res = results([{ id: 's1', minShots: 10, targets: tg }], [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }], [{ competitorId: 'x', stageId: 's1', time: 30, hits: {} }, { competitorId: 'y', stageId: 's1', dnf: true }]);
   ok(res[0].competitor.id === 'x' && res[1].per.s1 === res[0].per.s1 + 5, 'brutt øvelse = dårligste + 5 s', JSON.stringify(res.map((r) => r.per)));
 
@@ -587,7 +607,7 @@ try {
     const sh2 = scoreSheetHtml(sP), bh2 = briefHtml(sP, '<svg></svg>');
     ok(bh2.includes('sumtable') && bh2.includes('Ikke skyt') && bh2.includes('Rifle (min.)') && bh2.includes('Pistol (min.)') && sh2.includes('sumtable'), 'brief og skåringsskjema har sammendraget');
     const shHead = sh2.split('class="stable">')[1].split('</thead>')[0].replace(/<[^>]+>/g, '|').split('|').filter(Boolean).join(',');
-    ok(shHead === 'Skytter,Klasse,Tid (s),Tillegg (s),Prosedyrefeil (s),Totaltid (s)' && sh2.includes('før tidstillegget i sekunder'), 'skåringsskjema: tid, tillegg, prosedyrefeil (sekunder) og totaltid – ingen signatur eller skår per blink', shHead);
+    ok(shHead === 'Skytter,Klasse,Tid (s),Tillegg (s),Prosedyrefeil (s),Totaltid (s),Advarsler' && sh2.includes('før tidstillegget i sekunder'), 'skåringsskjema: tid, tillegg, prosedyrefeil (sekunder) og totaltid – ingen signatur eller skår per blink', shHead);
     ok(scoreSheetHtml(sP, [], { land: true }).includes('sheet score land') && !sh2.includes('score land'), 'skåringsskjema stående eller liggende');
     { const sh3 = scoreSheetHtml(sP, [{ name: 'Ola', cls: 'T2' }, { name: 'Kari', cls: '' }, { name: '', cls: '' }]);
       ok(sh3.includes('<td class="cls">T2</td>') && (sh3.match(/T1 · T2 · Åpen/g) || []).length === 2, 'skåringsskjema: klassen står der den er satt, ellers T1 · T2 · Åpen å ringe rundt'); }
@@ -674,6 +694,8 @@ try {
   // ---------- 9c. Stevner: tilgang og skjulte stager ----------
   {
     const MA = await import('../js/core/matchaccess.js');
+    { const m = (d, x = {}) => ({ created_by: 'a', organizers: [], scorers: ['s'], match_date: d, ...x }), now = new Date('2026-12-22T12:00:00Z');
+      ok(MA.isScorer(m('2026-12-22'), 's', now) && MA.isScorer(m('2026-12-20'), 's', now) && !MA.isScorer(m('2026-12-23'), 's', now) && !MA.isScorer(m(null), 's', now) && !MA.isScorer(m('2026-12-22', { archived: true }), 's', now) && !MA.isScorer(m('2026-12-22'), 'b', now) && !MA.isScorer({ match_date: '2026-12-22' }, 's', now), 'skårer: fra og med stevnedagen, ikke uten dato og ikke i slettet stevne'); }
     const { can } = await import('../js/data/perms.js');
     ok(MA.releaseDate('2026-12-14') === '2026-12-15' && MA.releaseDate('2026-12-31') === '2027-01-01' && MA.releaseDate('') === null, 'stagene deles dagen etter stevnet');
     ok(MA.osloToday(new Date('2026-12-14T23:30:00Z')) === '2026-12-15', 'stevnedagen regnes i norsk tid');

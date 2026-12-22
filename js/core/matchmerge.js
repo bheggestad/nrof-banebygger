@@ -3,7 +3,7 @@
 // remote = slik det er på serveren nå. Våre endringer (local ≠ base) legges oppå remote, felt for felt.
 // Skyttere og øvelser slås sammen per id, så Karis klasse og Pers klasse begge blir stående.
 
-const FIELDS = ['name', 'match_date', 'archived', 'sameOrder', 'organizers', 'stages', 'competitors'];
+const FIELDS = ['name', 'match_date', 'archived', 'sameOrder', 'organizers', 'scorers', 'results_code', 'stages', 'competitors'];
 const LISTS = new Set(['stages', 'competitors']);
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -11,7 +11,7 @@ const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)
 /** Bare feltene som lagres (det som sammenlignes og slås sammen). */
 export function matchFields(m) {
   const out = {};
-  for (const k of FIELDS) out[k] = clone(m?.[k] ?? (LISTS.has(k) || k === 'organizers' ? [] : k === 'archived' || k === 'sameOrder' ? false : null));
+  for (const k of FIELDS) out[k] = clone(m?.[k] ?? (LISTS.has(k) || k === 'organizers' || k === 'scorers' ? [] : k === 'archived' || k === 'sameOrder' ? false : null));
   return out;
 }
 
