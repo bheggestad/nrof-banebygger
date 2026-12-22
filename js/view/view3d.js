@@ -11,6 +11,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { CATALOG, dims, figureBoard, feetDepth } from '../core/catalog.js';
 import { pose, elevation, worldAnchors, center, moveItem, overlayOffset, worldFootprint, supportOf, extentPoints, linkRopes, terrainAt, labelShown } from '../core/stage.js';
 import { buildObject, buildLine } from './models3d.js';
+import { mergeModel } from './merge3d.js';
 import { Scenery } from './scenery.js';
 import { photoEvents, photosReady } from './photo.js';
 import { offsetPolyline, frontSign } from '../core/track.js';
@@ -179,7 +180,7 @@ export class View3D {
       let c = this.cache.get(o.id);
       if (!c || c.shapeKey !== shapeKey) {
         if (c) this.#dispose(c.obj);
-        const obj = o.points ? buildLine(o, ctx) : buildObject(o, ctx);
+        const obj = mergeModel(o.points ? buildLine(o, ctx) : buildObject(o, ctx)); // færre tegnekall
         obj.traverse((m) => { m.userData.id = o.id; });
         this.world.add(obj);
         c = { shapeKey, obj, label: c?.label || null, ghostKey: 0 };
@@ -394,7 +395,7 @@ export class View3D {
     for (const id of this.store.selection) {
       const c = this.cache.get(id);
       if (!c) continue;
-      const b = new THREE.Box3().setFromObject(c.obj);
+      const b = new THREE.Box3().setFromObject(c.obj, true); // nøyaktig: modellene er slått sammen, boksen rundt delene ville blitt for stor når de er rotert
       if (!b.isEmpty()) this.helpers.add(new THREE.Box3Helper(b.expandByScalar(.03), '#0b7bd6'));
       const o = this.store.item(id);
       // Roteringshåndtak: ring på bakken rundt objektet med et grep bak, som i 2D.

@@ -78,16 +78,23 @@ try {
         if (c.noFootprint || o.points || c.kind === 'line') continue;
         const obj = view3d.cache.get(o.id)?.obj;
         if (!obj) { bad.push(o.type + ': mangler'); continue; }
-        obj.updateMatrixWorld(true);
-        const b3 = new THREE.Box3().setFromObject(obj);
-        const fb = bounds(S.worldFootprint(st, o));
+        // Sammenlignes i objektets egne akser: nøyaktig boks rundt modellen mot 2D-fotavtrykket ført over i de samme aksene.
+        // (Feil dreieretning i 3D gir et skjevt fotavtrykk her og blir oppdaget.)
+        const [p0, q0, s0] = [obj.position.clone(), obj.quaternion.clone(), obj.scale.clone()];
+        obj.position.set(0, 0, 0); obj.quaternion.identity(); obj.scale.set(1, 1, 1); obj.updateMatrixWorld(true);
+        const b3 = new THREE.Box3().setFromObject(obj, true);
+        obj.position.copy(p0); obj.quaternion.copy(q0); obj.scale.copy(s0); obj.updateMatrixWorld(true);
+        const inv = obj.matrixWorld.clone().invert();
+        const fb = bounds(S.worldFootprint(st, o).map((p) => { const v = new THREE.Vector3(p.x, 0, p.y).applyMatrix4(inv); return { x: v.x, y: v.z }; }));
         const d = Math.max(Math.abs(b3.min.x - fb.minX), Math.abs(b3.max.x - fb.maxX), Math.abs(b3.min.z - fb.minY), Math.abs(b3.max.z - fb.maxY));
         checked++;
         // Frittstående paneler har føtter (±0,2 m) som tegnes som streker i 2D, men ikke er del av fotavtrykket.
         const tol = c.panel && o.type !== 'net' ? Math.max(0.12, 0.2 - dims(o).d / 2 + 0.03) : 0.12;
-        if (d > tol) bad.push(`${o.type} avvik ${d.toFixed(2)} m (3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
+        if (d > tol) bad.push(`${o.type} avvik ${d.toFixed(2)} m (lokalt: 3D x ${b3.min.x.toFixed(2)}..${b3.max.x.toFixed(2)} z ${b3.min.z.toFixed(2)}..${b3.max.z.toFixed(2)} / 2D x ${fb.minX.toFixed(2)}..${fb.maxX.toFixed(2)} y ${fb.minY.toFixed(2)}..${fb.maxY.toFixed(2)})`);
       }
       ok(!bad.length, `3D-modell innenfor 2D-fotavtrykk (±12 cm) for ${checked} objekter, rotert 30°`, bad.join('\n   '));
+      { const rO = st.items.find((o) => o.type === 'propRifle'); let k = 0; view3d.cache.get(rO.id).obj.traverse((m) => { if (m.isMesh) k++; });
+        ok(k < 25, '3D-visningen bruker sammenslåtte modeller (få tegnekall per objekt)', k + ' deler i riflen'); }
       // Blafring: ingen flater i samme plan som overlapper med ulikt utseende (alle typer og bilmodeller).
       {
         const { coplanarOverlaps } = await import('./zscan.js');
@@ -514,6 +521,20 @@ try {
     ok(meshes > 60 && near(szR.x, dims(rif).w, .01) && near(szR.y, dims(rif).h, .01) && near(bbR.min.y, 0, .002), 'rifla er detaljert og ligger på siden innenfor sine mål', `${meshes} deler, ${szR.x.toFixed(3)} × ${szR.z.toFixed(3)} × ${szR.y.toFixed(3)}`);
     let pm = 0; buildObject(pis).traverse((m) => { if (m.isMesh) pm++; });
     ok(pm > 20, 'pistolen er detaljert', pm + ' deler');
+    { // Raskere 3D: delene slås sammen per materiale før de legges i scenen (samme form, færre tegnekall)
+      const { mergeModel } = await import('../js/view/merge3d.js');
+      const tri = (g) => { let n = 0; g.traverse((m) => { if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return n; };
+      const gM = mergeModel(buildObject(rif)); let mm = 0; gM.traverse((m) => { if (m.isMesh) mm++; });
+      const bbM = new THREE.Box3().setFromObject(gM);
+      ok(mm * 4 < meshes && tri(gM) === tri(buildObject(rif)) && bbM.min.distanceTo(bbR.min) < 1e-6 && bbM.max.distanceTo(bbR.max) < 1e-6, '3D: delene i en modell slås sammen per materiale, samme form', `${meshes} → ${mm} deler`);
+      // Speilvendt del (negativ skala): trekantene snus, så forsiden fortsatt vender utover.
+      const G = new THREE.Group(), mt = new THREE.MeshStandardMaterial(), a = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mt), b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mt);
+      b.position.x = 2; b.scale.x = -1; G.add(a, b);
+      const MG = mergeModel(G), one = MG.children[0], p = one.geometry.attributes.position, nn = one.geometry.attributes.normal, ix = one.geometry.index;
+      let wrong = 0; const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), Nv = new THREE.Vector3();
+      for (let i = 0; i < ix.count; i += 3) { A.fromBufferAttribute(p, ix.getX(i)); B.fromBufferAttribute(p, ix.getX(i + 1)); C.fromBufferAttribute(p, ix.getX(i + 2)); Nv.fromBufferAttribute(nn, ix.getX(i)); if (B.sub(A).cross(C.sub(A)).dot(Nv) <= 0) wrong++; }
+      ok(MG.children.length === 1 && ix.count === 72 && wrong === 0, '3D: speilvendte deler får riktig forside når de slås sammen', wrong + ' feil');
+    }
   }
 
   // ---------- 7c. Oppgaver, M72 og drone som utstyr ----------
@@ -982,7 +1003,7 @@ try {
       view3d.sync();
       const THREE = await import('three');
       const bo = view3d.cache.get(bk.id).obj, bb = new THREE.Box3().setFromObject(bo);
-      let parts = 0; bo.traverse((m) => m.isMesh && parts++);
+      let parts = bo.userData.parts || 0; if (!parts) bo.traverse((m) => m.isMesh && parts++); // delene før sammenslåing
       ok(near(bb.max.y, .8, .005) && parts >= 12, 'skytebukk etter bildet: topplanke, skjørt, hylle, to bord foran, A-bukker', `${parts} deler, h ${bb.max.y.toFixed(3)}`);
     }
     // Skytelinje knyttet til stålmål (9.2)
