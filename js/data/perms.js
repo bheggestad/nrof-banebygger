@@ -15,15 +15,16 @@ export const PERMS = [
 const none = Object.fromEntries(PERMS.map(([k]) => [k, false]));
 const editor = { ...none, create_stages: true, edit_own: true, delete_own: true, run_matches: true };
 
-// Rekkefølgen er fra mest til minst tilgang. Banemester ligger mellom redaktør og administrator.
+// Rekkefølgen er fra mest til minst tilgang. Superbruker ligger mellom redaktør og administrator.
+// Superbruker heter «banemester» i databasen (det gamle navnet), derfor nøkkelen under.
 export const ROLES = {
   admin: { name: 'Administrator', perms: Object.fromEntries(PERMS.map(([k]) => [k, true])) },
-  banemester: { name: 'Banemester', perms: { ...editor, manage_facilities: true, invite_members: true } },
+  banemester: { name: 'Superbruker', perms: { ...editor, manage_facilities: true, invite_members: true } },
   editor: { name: 'Redaktør', perms: editor },
   viewer: { name: 'Leser', perms: none },
 };
 
-/** Roller en banemester (uten brukeradministrasjon) kan invitere til. */
+/** Roller en superbruker (uten brukeradministrasjon) kan invitere til. */
 export const INVITE_ROLES = ['editor', 'viewer'];
 
 /** Ser alle medlemmer (alle lokalavdelinger)? Redaktører og lesere ser bare sin egen avdeling. */

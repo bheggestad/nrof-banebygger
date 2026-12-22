@@ -45,7 +45,7 @@ try {
   ok((await as('red', 'delete from public.stages where id = $1 returning id', [S1])).rows.length === 0, 'redaktør kan ikke slette en klubbstage for godt');
   ok(!!(await as('red', "update public.profiles set role = 'admin' where id = $1 returning id", [U.red])).err, 'redaktør kan ikke gjøre seg selv til administrator');
   ok(!!(await as('red', "insert into public.allowed_emails (email, role) values ('x@test.no', 'editor')")).err, 'redaktør kan ikke invitere');
-  ok(!!(await as('red', "insert into public.facilities (id, name, data) values ($1, 'B', '{}')", [F1])).err && !(await as('admin', "insert into public.facilities (id, name, data) values ($1, 'Bane B', '{\"v\":1}')", [F1])).err, 'bare banemester/administrator lager banemaler');
+  ok(!!(await as('red', "insert into public.facilities (id, name, data) values ($1, 'B', '{}')", [F1])).err && !(await as('admin', "insert into public.facilities (id, name, data) values ($1, 'Bane B', '{\"v\":1}')", [F1])).err, 'bare superbruker/administrator lager banemaler');
   ok(!!(await as(null, 'select * from public.stages')).err && !!(await as(null, 'select * from public.profiles')).err, 'uten innlogging: ingen tilgang til tabellene');
   // Privat stevne fram i tid
   const when = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);

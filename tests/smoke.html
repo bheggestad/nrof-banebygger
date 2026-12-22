@@ -702,8 +702,8 @@ try {
       ok(e2.includes('Bare administrator'), 'bare administrator kan bytte eier', e2); }
     const P = await import('../js/data/perms.js');
     const role = (r, extra = {}) => ({ id: 'u1', role: r, active: true, perms: {}, ...extra });
-    ok(Object.keys(P.ROLES).join(',') === 'admin,banemester,editor,viewer' && P.ROLES.banemester.name === 'Banemester', 'rollene: administrator, banemester, redaktør, leser');
-    ok(P.can(role('banemester'), 'manage_facilities') && P.can(role('banemester'), 'invite_members') && !P.can(role('banemester'), 'manage_users') && !P.can(role('editor'), 'manage_facilities') && !P.can(role('editor'), 'invite_members'), 'banemester lager banemaler og inviterer medlemmer; redaktør gjør ikke det');
+    ok(Object.keys(P.ROLES).join(',') === 'admin,banemester,editor,viewer' && P.ROLES.banemester.name === 'Superbruker', 'rollene: administrator, superbruker (banemester i databasen), redaktør, leser');
+    ok(P.can(role('banemester'), 'manage_facilities') && P.can(role('banemester'), 'invite_members') && !P.can(role('banemester'), 'manage_users') && !P.can(role('editor'), 'manage_facilities') && !P.can(role('editor'), 'invite_members'), 'superbruker lager banemaler og inviterer medlemmer; redaktør gjør ikke det');
     ok(P.seesAllMembers(role('banemester')) && P.seesAllMembers(role('admin')) && !P.seesAllMembers(role('editor')) && !P.seesAllMembers(role('viewer')), 'redaktører og lesere ser bare egen lokalavdeling');
     ok(!P.can(role('editor'), 'edit', { created_by: 'u2', visibility: 'private' }) && P.can(role('editor'), 'edit', { created_by: 'u1', visibility: 'private' }) && !P.can(role('admin'), 'deleteForever', { created_by: 'u2', visibility: 'private' }), 'private stager: bare eieren');
     ok(!P.PERMS.some(([k]) => /template/.test(k)) && P.PERMS.every(([, l]) => !/anlegg/i.test(l)), 'ingen stagemaler og ikke ordet «anlegg» i tilgangene');

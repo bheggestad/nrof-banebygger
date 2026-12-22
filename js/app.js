@@ -102,7 +102,7 @@ function updateUserUi() {
   $('#logoutBtn').hidden = $('#logoutSep').hidden = api.mode !== 'supabase';
   const fac = $('#saveFacBtn');
   fac.disabled = !can(u, 'manage_facilities');
-  fac.title = fac.disabled ? 'Krever rollen banemester eller administrator' : 'Lagre voller, trekasser og andre faste ting i banemalbiblioteket';
+  fac.title = fac.disabled ? 'Krever rollen superbruker eller administrator' : 'Lagre voller, trekasser og andre faste ting i banemalbiblioteket';
   $('#modeBadge').hidden = api.mode !== 'local';
   updateTitle();
 }
@@ -550,7 +550,7 @@ async function newStageFlow(opts = {}) {
     targetsRow.hidden = !(nT + nA);
     targetsRow.lastChild.textContent = ` Ta med ${extrasText(nT, nA)} fra banemalen`;
     if (!facs) facPick.replaceChildren(h('p.muted.small', { text: 'Henter banemaler …' }));
-    else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen banemaler ennå. En banemester lager dem med Fil → «Lagre som banemal».' }));
+    else if (!facs.length) facPick.replaceChildren(h('p.muted.small', { text: 'Ingen banemaler ennå. En superbruker eller administrator lager dem under 💾 Lagre ▾ → «Lagre som banemal …».' }));
     else facPick.replaceChildren(...facs.map((f) => btn(facility?.id === f.id, [f.site_name, f.range_name ? 'bane ' + f.range_name : '', f.description].filter(Boolean).join(' · ') || f.name, facilityThumb(f.data) + `<span>${esc(f.name)}</span>`, () => {
       facility = f;
       if (f.data?.site?.width) width.value = f.data.site.width;

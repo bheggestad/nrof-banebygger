@@ -1,5 +1,5 @@
 // Medlemmer: invitere, roller, egne tilgangsbrytere, lokalavdeling og sperring.
-// Administrator gjør alt. Banemester kan invitere nye medlemmer (som leser eller redaktør) og se medlemslisten.
+// Administrator gjør alt. Superbruker kan invitere nye medlemmer (som leser eller redaktør) og se medlemslisten.
 // Redaktører og lesere ser bare medlemmer i sin egen lokalavdeling (styres i databasen).
 import { h, modal, toast, confirmBox, dateFmt, download } from './dom.js';
 import { PERMS, ROLES, INVITE_ROLES, effectivePerms, can } from '../data/perms.js';
@@ -49,7 +49,7 @@ export async function openAdmin(api) {
       h('div.field', {}, h('label', { for: 'invName', text: 'Kallenavn' }), name),
       h('div.field', {}, h('label', { for: 'invRole', text: 'Rolle' }), role),
       h('div.field', {}, h('label.check', {}, send, ' Send e-post nå'), h('button.primary', { type: 'submit', text: 'Inviter' }))),
-      h('p.muted.small', { text: 'Bare inviterte adresser kan logge inn. Personen får en e-post med kode og lenke – ikke noe passord å huske – og velger lokalavdeling første gang.' + (admin ? '' : ' Som banemester kan du invitere lesere og redaktører.') }));
+      h('p.muted.small', { text: 'Bare inviterte adresser kan logge inn. Personen får en e-post med kode og lenke – ikke noe passord å huske – og velger lokalavdeling første gang.' + (admin ? '' : ' Som superbruker kan du invitere lesere og redaktører.') }));
   };
 
   const usersBox = (profiles) => {
@@ -125,7 +125,7 @@ export async function openAdmin(api) {
   const roleHelp = () => h('details.box', {}, h('summary', { text: 'Hva betyr rollene?' }),
     h('table.data', {}, h('thead', {}, h('tr', {}, h('th', { text: 'Tilgang' }), ...Object.values(ROLES).map((r) => h('th', { text: r.name })))),
       h('tbody', {}, ...PERMS.map(([k, l]) => h('tr', {}, h('td', { text: l }), ...Object.values(ROLES).map((r) => h('td', { text: r.perms[k] ? '✓' : '–' })))))),
-    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slett» legger stagen under «Slettet» i biblioteket, der den kan gjenopprettes. Administrator og banemester ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
+    h('p.muted.small', { text: 'Alle innloggede kan se og skrive ut stagene i klubbiblioteket og banemalene. Private stager ser bare den som eier dem. «Slett» legger stagen under «Slettet» i biblioteket, der den kan gjenopprettes. Administrator og superbruker ser alle medlemmer; redaktører og lesere ser bare medlemmer i sin egen lokalavdeling. Tilgangene kontrolleres også i databasen.' }));
 
   await load();
 }

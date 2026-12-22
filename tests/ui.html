@@ -162,7 +162,7 @@ try {
   if (!st0.stage.items.some((o) => o.type === 'left')) { click(palV()); await sleep(60); }
   // Operasjonsområdet kan lagres i banemalen (vanlig objekt som kan endres når banemalen brukes).
   st0.mutate((s) => { s.items = s.items.filter((o) => o.type !== 'ao'); s.items.push({ id: 'aoTest', type: 'ao', layer: 'stage', label: 'AO – operasjonsområde 1', points: [{ x: 6, y: 16 }, { x: 20, y: 16 }, { x: 20, y: 24 }, { x: 6, y: 24 }], closed: true }); }, 'test');
-  // Lagre som banemal (krever banemester/administrator): skyteanlegg og bane er påkrevd.
+  // Lagre som banemal (krever superbruker/administrator): skyteanlegg og bane er påkrevd.
   click($('#saveFacBtn'));
   { const site = await wait(() => $('dialog[open] #facSite'));
     ok(!!site && !!$('dialog[open] #facRange'), 'Lagre som banemal: skyteanlegg og bane/banenummer');

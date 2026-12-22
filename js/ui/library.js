@@ -67,7 +67,7 @@ export async function openLibrary(ctx, startTab = 'club') {
     intro.textContent = {
       club: 'Stager som er delt med alle i klubben. Stager i et stevne er skjult til dagen etter stevnet.',
       private: 'Stager bare du ser. Flytt dem til klubbiblioteket når de er klare.',
-      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne malen» lager en ny stage der de ligger låst, og selve stagen bygges oppå.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler med Fil → «Lagre som banemal».' : ' Banemester og administrator lager og endrer banemaler.'),
+      banemal: 'En banemal er de faste tingene på en bane: voller, trekasser, faste vegger. «Ny stage med denne malen» lager en ny stage der de ligger låst, og selve stagen bygges oppå.' + (can(user, 'manage_facilities') ? ' Lagre nye banemaler under 💾 Lagre ▾ → «Lagre som banemal …».' : ' Superbruker og administrator lager og endrer banemaler.'),
       archive: 'Slettede stager og banemaler. De kan gjenopprettes herfra.',
     }[tab];
   };
@@ -103,7 +103,7 @@ export async function openLibrary(ctx, startTab = 'club') {
         .sort(sorters[sortSel.value] || sorters.created);
       if (!facs.length) list.append(emptyBox('Ingen banemaler ennå', can(user, 'manage_facilities')
         ? 'En banemal er de faste tingene på en bane: voll, trekasse, venstre- og høyrebegrensning. Tegn dem én gang og velg 💾 Lagre ▾ → «Lagre som banemal». Så kan alle bygge stager oppå.'
-        : 'En banemal er de faste tingene på en bane: voll, trekasse, venstre- og høyrebegrensning. Banemester og administrator lager banemaler.'));
+        : 'En banemal er de faste tingene på en bane: voll, trekasse, venstre- og høyrebegrensning. Superbruker og administrator lager banemaler.'));
       else if (!shown.length) list.append(h('p.muted.pad', { text: 'Ingen banemaler funnet.' }));
       for (const f of shown) list.append(facCard(f));
       return;
@@ -337,10 +337,10 @@ function facilityForm(init = {}) {
   };
 }
 
-/** Fil → «Lagre som banemal»: ny banemal, eller erstatt en eksisterende. Krever banemester eller administrator. */
+/** Lagre ▾ → «Lagre som banemal»: ny banemal, eller erstatt en eksisterende. Krever superbruker eller administrator. */
 export async function saveFacilityFlow(ctx) {
   const { api, store } = ctx;
-  if (!can(api.user, 'manage_facilities')) return toast('Å lagre banemaler krever rollen banemester (eller administrator).', 'warn', 6000);
+  if (!can(api.user, 'manage_facilities')) return toast('Å lagre banemaler krever rollen superbruker (eller administrator).', 'warn', 6000);
   SEL = new Set(store.selection);
   const n = factLayer(store.stage).length;
   if (!n) return toast('Stagen har ingen voller, trekasser eller objekter fra en banemal. Merk de faste tingene på banen først.', 'warn', 7000);

@@ -60,7 +60,7 @@ const STEPS = [
     html: `<p>Alle målene i stagen med nummer, type og treffkrav. Klikk en rad for å velge målet i skissen.</p>` },
   { parts: ['all', 'brief'], target: ['#lagreMenu > button', '#lagreMenu .menu-list'], menu: 'lagreMenu', title: '💾 Lagre ▾',
     html: `<p>Første gang velger du om stagen skal ligge i <b>klubbiblioteket</b> eller i ditt <b>private</b> bibliotek. Etterpå lagres endringene automatisk noen sekunder etter at du slutter å endre. <kbd>Ctrl</kbd>+<kbd>S</kbd> lagrer med en gang.</p>
-      <p><b>Lagre som ny stage</b> lager en kopi. <b>Lagre som banemal</b> tar vare på voller, trekasser og andre faste ting (banemester og administrator). Jobber flere i samme stage, hentes de andres endringer inn av seg selv.</p>` },
+      <p><b>Lagre som ny stage</b> lager en kopi. <b>Lagre som banemal</b> tar vare på voller, trekasser og andre faste ting (superbruker og administrator). Jobber flere i samme stage, hentes de andres endringer inn av seg selv.</p>` },
   { parts: ['all', 'brief'], target: '#printBtn', title: '🖨 Skriv ut',
     html: `<p>A4-brief med skisse. Velg om du vil ha en egen side med stor 2D-skisse eller 3D-bilde, stående eller liggende, og skåringsskjema til slutt.</p>
       <p>Lagrede stager får en QR-kode som åpner stagen på mobilen. <kbd>Ctrl</kbd>+<kbd>P</kbd> gjør det samme.</p>` },
