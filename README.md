@@ -137,7 +137,7 @@ Er det ført et resultat for samme skytter og øvelse på en annen enhet, spør 
 
 ### Databasen holdes våken
 
-Gratisversjonen av Supabase settes på pause etter omtrent en uke uten bruk. [.github/workflows/hold-databasen-vaken.yml](.github/workflows/hold-databasen-vaken.yml) gjør ett ufarlig oppslag mandag, onsdag og fredag. Feiler det, sender GitHub e-post til eieren av repoet. Står databasen på pause, startes den igjen med «Restore project» på supabase.com.
+Gratisversjonen av Supabase settes på pause når databasen er for lite brukt i løpet av en uke. [.github/workflows/hold-databasen-vaken.yml](.github/workflows/hold-databasen-vaken.yml) gjør noen få ufarlige oppslag fire ganger i døgnet. Feiler det, sender GitHub e-post til eieren av repoet. Står databasen på pause, startes den igjen med «Resume project» på supabase.com. Betalt versjon (Pro) settes aldri på pause.
 
 ## Publisering (GitHub Pages)
 
